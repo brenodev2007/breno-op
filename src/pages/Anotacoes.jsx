@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { TAGS } from '../data.js';
 import { nextId, agora } from '../store.js';
 import { IconDel, SemPersonagem } from '../ui.jsx';
+import { useDialog } from '../components/Modal.jsx';
 
 const PADRAO = [{ id: 1, tag: 'Missão', titulo: 'Missão 1 — sessão 1', texto: '' }];
 
@@ -11,6 +12,7 @@ export default function Anotacoes({ ativo: c, mudar }) {
   const [q, setQ] = useState('');
   // no celular: lista OU editor
   const [editando, setEditando] = useState(false);
+  const dialog = useDialog();
 
   useEffect(() => { if (c && !c.notas) mudar((p) => { p.notas = PADRAO; }); }, [c?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!c) return <SemPersonagem />;
@@ -26,8 +28,8 @@ export default function Anotacoes({ ativo: c, mudar }) {
     mudar((p) => { p.notas = [{ id, tag: tag === 'Todas' ? 'Missão' : tag, titulo: 'Nova anotação', texto: '', quando: 'Criada ' + agora() }, ...(p.notas || [])]; });
     setSel(id); setEditando(true);
   };
-  const apagar = () => {
-    if (!confirm('Apagar esta anotação?')) return;
+  const apagar = async () => {
+    if (!(await dialog.confirmar({ titulo: 'Apagar anotação', mensagem: `"${atual.titulo || 'Sem título'}" será apagada. Isso não pode ser desfeito.`, ok: 'Apagar', perigo: true }))) return;
     mudar((p) => { p.notas = p.notas.filter((n) => n.id !== atual.id); });
     setSel(null); setEditando(false);
   };

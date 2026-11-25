@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { ATRS, PERICIAS_BASE, COM_ESP, PERFIS, ESC_ATR, PRONTOS, GRAUS } from '../data.js';
-import { clone, vazio, nomeCompleto, lerImagem } from '../store.js';
+import { clone, vazio, nomeCompleto, lerImagem, lerBackup, migrar } from '../store.js';
 import { DicePicker, Avatar } from '../ui.jsx';
+import { useDialog } from '../components/Modal.jsx';
 
 const PASSOS = ['Início', 'Identidade', 'Atributos', 'Perícias', 'Habilidades', 'Revisão'];
 const INICIO = { step: 0, c: null, erro: '', ok: false };
 
-export default function Personagens({ db, setDb, salvar, editId }) {
+export default function Personagens({ db, setDb, salvar, editId, doGrupo, camp, exportar }) {
   const [w, setW] = useState(INICIO);
+  const dialog = useDialog();
 
   // abre o assistente quando vem de "Editar ficha" (#editar/ID)
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function Personagens({ db, setDb, salvar, editId }) {
     salvar(n); setW({ ...w, c: n, ok: true });
   };
 
-  if (w.step === 0) return <Inicio db={db} setDb={setDb} iniciar={iniciar} />;
+  if (w.step === 0) return <Inicio db={db} setDb={setDb} iniciar={iniciar} lista={doGrupo} camp={camp} exportar={exportar} />;
   const c = w.c;
 
   return (
@@ -53,7 +55,7 @@ export default function Personagens({ db, setDb, salvar, editId }) {
                 <label className="btn">{c.retrato ? 'Trocar imagem' : 'Enviar imagem'}
                   <input type="file" accept="image/*" className="sr" onChange={async (e) => {
                     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-                    try { const url = await lerImagem(f); upd((x) => { x.retrato = url; }); } catch (err) { alert('Não foi possível ler essa imagem.'); }
+                    try { const url = await lerImagem(f); upd((x) => { x.retrato = url; }); } catch (err) { dialog.avisar({ titulo: 'Imagem inválida', mensagem: 'Não foi possível ler essa imagem. Tente um arquivo JPG ou PNG.' }); }
                   }} />
                 </label>
                 {c.retrato && <button type="button" className="btn" onClick={() => upd((x) => { x.retrato = null; })}>Remover</button>}
@@ -208,40 +210,35 @@ function Revisao({ c, ok }) {
   );
 }
 
-function Inicio({ db, setDb, iniciar }) {
+function Inicio({ db, setDb, iniciar, lista, camp, exportar }) {
+  const dialog = useDialog();
   const abrir = (id) => { setDb((d) => ({ ...d, ativo: id })); location.hash = '#ficha'; };
-  const apagar = (p) => {
-    if (!confirm('Apagar ' + nomeCompleto(p) + '? Isso não pode ser desfeito.')) return;
+  const apagar = async (p) => {
+    if (!(await dialog.confirmar({ titulo: 'Apagar personagem', mensagem: `${nomeCompleto(p)} será apagado junto com inventário, anotações e sessões. Dá para desfazer logo em seguida.`, ok: 'Apagar', perigo: true }))) return;
     setDb((d) => {
-      const lista = d.lista.filter((x) => x.id !== p.id);
-      return { lista, ativo: d.ativo === p.id ? (lista[0] ? lista[0].id : null) : d.ativo };
+      const resto = d.lista.filter((x) => x.id !== p.id);
+      const prox = resto.find((x) => x.campanhaId === d.campanhaAtiva);
+      return { ...d, lista: resto, ativo: d.ativo === p.id ? (prox ? prox.id : null) : d.ativo };
     });
   };
-  const exportar = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
-    a.download = 'grimorio-backup.json'; a.click(); URL.revokeObjectURL(a.href);
-  };
-  const importar = (e) => {
+  const mover = (p, campanhaId) => setDb((d) => ({ ...d, lista: d.lista.map((x) => (x.id === p.id ? { ...x, campanhaId } : x)) }));
+  const importar = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const r = new FileReader();
-    r.onload = () => {
-      try {
-        const d = JSON.parse(r.result); if (!Array.isArray(d.lista)) throw new Error();
-        if (confirm('Substituir todos os personagens deste navegador pelo backup?')) setDb({ ...d, seeded: true });
-      } catch (err) { alert('Arquivo de backup inválido.'); }
-    };
-    r.readAsText(f);
+    try {
+      const d = await lerBackup(f);
+      if (await dialog.confirmar({ titulo: 'Importar backup', mensagem: `O backup tem ${d.lista.length} personagem(ns). Todos os dados atuais deste navegador serão substituídos.`, ok: 'Substituir', perigo: true })) setDb(migrar({ ...d, seeded: true }));
+    } catch (err) { dialog.avisar({ titulo: 'Backup inválido', mensagem: 'Esse arquivo não é um backup do RPG Fichas.' }); }
   };
 
   return (
     <div className="narrow stack">
-      <section className="head" style={{ marginBottom: 0 }}><h1 className="disp">Personagens</h1></section>
-      {db.lista.length > 0 && (
+      <section className="head" style={{ marginBottom: 0 }}><h1 className="disp">Personagens</h1><span className="muted ml">{camp.nome}</span></section>
+      {lista.length === 0 && <p className="muted" style={{ margin: 0 }}>Nenhum personagem nesta campanha ainda. Crie um abaixo.</p>}
+      {lista.length > 0 && (
         <section>
           <span className="plate">Seus personagens</span>
           <div className="cards">
-            {db.lista.map((p) => (
+            {lista.map((p) => (
               <div key={p.id} className="panel stack s">
                 <div className="flex nowrap" style={{ gap: 14 }}>
                   <Avatar c={p} size={64} />
@@ -253,7 +250,13 @@ function Inicio({ db, setDb, iniciar }) {
                 <div className="flex">
                   <button type="button" className="btn solid" onClick={() => abrir(p.id)}>Abrir ficha</button>
                   <a className="btn" href={'#editar/' + p.id}>Editar</a>
-                  <button type="button" className="btn ml" onClick={() => apagar(p)}>Apagar</button>
+                  {db.campanhas.length > 1 && (
+                    <select className="field slim ml" style={{ width: 'auto' }} aria-label="Mover para campanha" value="" onChange={(ev) => ev.target.value && mover(p, ev.target.value)}>
+                      <option value="">Mover…</option>
+                      {db.campanhas.filter((k) => k.id !== p.campanhaId).map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
+                    </select>
+                  )}
+                  <button type="button" className={'btn' + (db.campanhas.length > 1 ? '' : ' ml')} onClick={() => apagar(p)}>Apagar</button>
                 </div>
               </div>
             ))}
@@ -278,6 +281,7 @@ function Inicio({ db, setDb, iniciar }) {
       </section>
       <section className="flex">
         <button type="button" className="btn" onClick={exportar}>Exportar backup (.json)</button>
+        <a className="btn" href="#ajustes">Mais opções de backup</a>
         <label className="btn">Importar backup<input type="file" accept=".json,application/json" className="sr" onChange={importar} /></label>
       </section>
     </div>

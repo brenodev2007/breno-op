@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { nextId } from '../store.js';
 import { IconDel, SemPersonagem } from '../ui.jsx';
+import { useDialog } from '../components/Modal.jsx';
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 const dataBR = (iso) => (iso ? iso.split('-').reverse().join('/') : 'Sem data');
@@ -16,6 +17,7 @@ export default function Sessoes({ ativo: c, mudar }) {
   const [sel, setSel] = useState(null);
   const [editando, setEditando] = useState(false);
   const [q, setQ] = useState('');
+  const dialog = useDialog();
   if (!c) return <SemPersonagem />;
 
   const sessoes = c.sessoes || [];
@@ -30,8 +32,8 @@ export default function Sessoes({ ativo: c, mudar }) {
     setSel(id); setEditando(true);
   };
   const editar = (k) => (ev) => { const v = ev.target.value; mudar((p) => { const s = p.sessoes.find((x) => x.id === atual.id); s[k] = v; }); };
-  const apagar = () => {
-    if (!confirm('Apagar o registro desta sessão?')) return;
+  const apagar = async () => {
+    if (!(await dialog.confirmar({ titulo: 'Apagar sessão', mensagem: `O registro da sessão ${atual.numero} será apagado. Isso não pode ser desfeito.`, ok: 'Apagar', perigo: true }))) return;
     mudar((p) => { p.sessoes = p.sessoes.filter((s) => s.id !== atual.id); });
     setSel(null); setEditando(false);
   };

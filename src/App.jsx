@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
-import { loadDB, saveDB, clone, estadoDe, nomeCompleto } from './store.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { loadDB, saveDB, clone, estadoDe, normalizar, nomeCompleto, copiaAutomatica, baixarBackup } from './store.js';
+import { configurarSom } from './som.js';
+import { DialogProvider } from './components/Modal.jsx';
+import CampanhaBar from './components/CampanhaBar.jsx';
 import Personagens from './pages/Personagens.jsx';
 import Ficha from './pages/Ficha.jsx';
 import Inventario from './pages/Inventario.jsx';
 import Anotacoes from './pages/Anotacoes.jsx';
 import Sessoes from './pages/Sessoes.jsx';
+import Galeria from './pages/Galeria.jsx';
+import Ajustes from './pages/Ajustes.jsx';
 import { Avatar } from './ui.jsx';
 
 const ABAS = [
@@ -12,8 +17,12 @@ const ABAS = [
   ['ficha', 'Ficha', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'],
   ['inventario', 'Inventário', 'M20 7H4v13h16zM16 7V4H8v3M4 12h16'],
   ['anotacoes', 'Anotações', 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
-  ['sessoes', 'Sessões', 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18M8 15h8']
+  ['sessoes', 'Sessões', 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18M8 15h8'],
+  ['galeria', 'Galeria', 'M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21']
 ];
+const ENGRENAGEM = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
+const DIA = 86400000;
+const MAX_DESFAZER = 30;
 
 function useHash() {
   const [h, setH] = useState(() => location.hash.slice(1));
@@ -26,53 +35,137 @@ function useHash() {
 }
 
 export default function App() {
-  const [db, setDb] = useState(loadDB);
-  useEffect(() => { saveDB(db); }, [db]);
+  const [db, setDbBruto] = useState(loadDB);
   const hash = useHash();
-  const ativo = db.lista.find((c) => c.id === db.ativo) || null;
 
-  // "editar/ID" abre o assistente com um personagem
+  // ---- Desfazer: guarda os estados anteriores (alterações em sequência rápida, como digitar, viram uma só) ----
+  const pilha = useRef([]);
+  const ultimo = useRef(0);
+  const [toast, setToast] = useState(0);
+  const setDb = useCallback((fn, opt = {}) => {
+    setDbBruto((d) => {
+      const n = typeof fn === 'function' ? fn(d) : fn;
+      if (n !== d && !opt.semDesfazer) {
+        const t = Date.now(), topo = pilha.current[pilha.current.length - 1];
+        if (topo !== d && t - ultimo.current > 900) pilha.current = [...pilha.current, d].slice(-MAX_DESFAZER);
+        ultimo.current = t;
+      }
+      return n;
+    });
+    if (!opt.semDesfazer) setToast(Date.now());
+  }, []);
+  const desfazer = useCallback(() => {
+    const anterior = pilha.current[pilha.current.length - 1];
+    if (!anterior) return;
+    pilha.current = pilha.current.slice(0, -1);
+    ultimo.current = 0;
+    setDbBruto(anterior);
+    setToast(pilha.current.length ? Date.now() : 0);
+  }, []);
+  useEffect(() => {
+    const f = (e) => {
+      const alvo = e.target, digitando = alvo && (alvo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName));
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !digitando) { e.preventDefault(); desfazer(); }
+    };
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, [desfazer]);
+  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(0), 6000); return () => clearTimeout(t); }, [toast]);
+
+  // ---- Persistência, cópia automática e ajustes visuais ----
+  useEffect(() => { saveDB(db); }, [db]);
+  useEffect(() => { const t = setTimeout(() => copiaAutomatica(db), 3000); return () => clearTimeout(t); }, [db]);
+  const cfg = db.config;
+  useEffect(() => {
+    const r = document.documentElement;
+    r.dataset.theme = cfg.tema === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'escuro') : cfg.tema;
+    r.style.setProperty('--zoom', String((cfg.fonte || 100) / 100));
+    configurarSom(cfg);
+  }, [cfg]);
+
+  // ---- Campanha ativa ----
+  const camp = db.campanhas.find((k) => k.id === db.campanhaAtiva) || db.campanhas[0];
+  const doGrupo = db.lista.filter((c) => c.campanhaId === camp.id);
+  const ativo = doGrupo.find((c) => c.id === db.ativo) || null;
+
   const [rotaBase, editId] = hash.split('/');
-  const rota = ABAS.some(([k]) => k === rotaBase) ? rotaBase : rotaBase === 'editar' ? 'personagens' : (ativo ? 'ficha' : 'personagens');
+  const rota = ABAS.some(([k]) => k === rotaBase) || rotaBase === 'ajustes' ? rotaBase : rotaBase === 'editar' ? 'personagens' : (ativo ? 'ficha' : 'personagens');
 
   const salvar = (c) => setDb((d) => {
-    const lista = d.lista.some((x) => x.id === c.id) ? d.lista.map((x) => (x.id === c.id ? c : x)) : [...d.lista, c];
-    return { ativo: c.id, lista };
+    const n = { ...c, campanhaId: c.campanhaId || d.campanhaAtiva };
+    const lista = d.lista.some((x) => x.id === n.id) ? d.lista.map((x) => (x.id === n.id ? n : x)) : [...d.lista, n];
+    return { ...d, ativo: n.id, lista };
   });
   // altera o personagem ativo: fn(personagem, estadoDaSessao)
   const mudar = (fn) => setDb((d) => ({
     ...d,
     lista: d.lista.map((c) => {
       if (c.id !== d.ativo) return c;
-      const n = clone(c); n.estado = estadoDe(n); fn(n, n.estado);
-      // recuperou PV: sai do estado "morrendo"
-      if (n.estado.pv > 0 && n.estado.morte) n.estado.morte = null;
+      const n = clone(c); n.estado = estadoDe(n); n.marcas = n.marcas || []; n.evolucoes = n.evolucoes || [];
+      fn(n, n.estado);
+      normalizar(n.estado);
       return n;
     })
   }));
+  const config = (patch) => setDb((d) => ({ ...d, config: { ...d.config, ...patch } }), { semDesfazer: true });
 
-  const props = { db, setDb, ativo, salvar, mudar };
+  // ---- Lembrete de backup ----
+  const base = cfg.ultimoBackup || cfg.criado;
+  const lembrar = cfg.lembreteDias > 0 && Date.now() - base > cfg.lembreteDias * DIA && (!cfg.lembrarEm || Date.now() > cfg.lembrarEm);
+  const diasSem = Math.floor((Date.now() - base) / DIA);
+  const exportar = () => { baixarBackup(db); config({ ultimoBackup: Date.now(), lembrarEm: null }); };
+
+  const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar };
   return (
-    <>
+    <DialogProvider>
       <header className="top">
         <div className="wrap top-in">
-          <a className="disp logo" href="#personagens">Grimório</a>
+          <a className="logo" href="#personagens" aria-label="RPG Fichas — início">
+            <svg className="logo-mark" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 2v6l9-1M12 8L3 7M12 8l5 9H7zM7 17l-4 0M17 17l4 0M12 22v-5" /></svg>
+            <span className="disp">RPG Fichas</span>
+          </a>
           <nav className="tabs" aria-label="Seções">
             {ABAS.map(([k, l]) => (
               <a key={k} href={'#' + k} className={'tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
             ))}
           </nav>
           {ativo && <a href="#ficha" className="quem flex nowrap muted small" style={{ textDecoration: 'none', gap: 8 }}><Avatar c={ativo} size={32} />{nomeCompleto(ativo)} · Nível {ativo.nivel}</a>}
+          <a href="#ajustes" className={'gear' + (rota === 'ajustes' ? ' on' : '')} aria-label="Ajustes" title="Ajustes">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ENGRENAGEM} /></svg>
+          </a>
         </div>
       </header>
+      <CampanhaBar db={db} setDb={setDb} camp={camp} />
 
-      <main key={rota} className="wrap page page-in">
+      {lembrar && (
+        <div className="wrap">
+          <div className="backup-banner" role="status">
+            <span>💾 {cfg.ultimoBackup ? `Seu último backup foi há ${diasSem} dias.` : 'Você ainda não fez nenhum backup.'} Os dados ficam só neste navegador.</span>
+            <span className="flex nowrap" style={{ gap: 6 }}>
+              <button type="button" className="btn sm solid" onClick={exportar}>Exportar agora</button>
+              <button type="button" className="btn sm" onClick={() => config({ lembrarEm: Date.now() + 3 * DIA })}>Lembrar depois</button>
+            </span>
+          </div>
+        </div>
+      )}
+
+      <main key={rota + camp.id} className="wrap page page-in">
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}
         {rota === 'ficha' && <Ficha {...props} />}
         {rota === 'inventario' && <Inventario {...props} />}
         {rota === 'anotacoes' && <Anotacoes {...props} />}
         {rota === 'sessoes' && <Sessoes {...props} />}
+        {rota === 'galeria' && <Galeria {...props} />}
+        {rota === 'ajustes' && <Ajustes {...props} />}
       </main>
+
+      {toast > 0 && pilha.current.length > 0 && (
+        <div className="undo-toast" role="status">
+          <span className="small">Alteração salva</span>
+          <button type="button" className="btn sm solid" onClick={desfazer}>↶ Desfazer</button>
+          <button type="button" className="x" aria-label="Fechar" onClick={() => setToast(0)}>✕</button>
+        </div>
+      )}
 
       <nav className="bottomnav" aria-label="Seções">
         {ABAS.map(([k, l, d]) => (
@@ -82,6 +175,6 @@ export default function App() {
           </a>
         ))}
       </nav>
-    </>
+    </DialogProvider>
   );
 }
