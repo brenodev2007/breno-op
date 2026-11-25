@@ -454,3 +454,4 @@ kbd{font:600 12px Barlow,sans-serif;border:1px solid var(--line3);border-bottom-
 [data-theme=claro] .note-box.bad{color:#8a3328}
 [data-theme=claro] .note-box.good{color:#24573a}
 [data-theme=claro] .die.pavor,[data-theme=claro] .prep-die.pavor .die{background:#7a3b5c;color:#fff}
+.hab{padding-bottom:14px;border-bottom:1px solid var(--line)}.hab:last-child{border-bottom:0;padding-bottom:0}

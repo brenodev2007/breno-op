@@ -11,6 +11,7 @@ import TestModal from '../components/TestModal.jsx';
 import { Modal, useDialog } from '../components/Modal.jsx';
 import Evolucao from '../components/Evolucao.jsx';
 import Marcas from '../components/Marcas.jsx';
+import Habilidades from '../components/Habilidades.jsx';
 
 const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
 const VIDA = {
@@ -443,13 +444,7 @@ export default function Ficha({ ativo: c, mudar }) {
                 </div>
               </div>
             )}
-            {c.habilidades.filter((h) => h.nome || h.texto).length === 0 && <p className="muted" style={{ margin: 0 }}>Nenhuma habilidade cadastrada.</p>}
-            {c.habilidades.filter((h) => h.nome || h.texto).map((h, i) => (
-              <div key={i}>
-                <div className="plate" style={{ marginBottom: 8 }}>{h.nome}</div>
-                <p style={{ margin: 0, lineHeight: 1.5, color: 'var(--tx2)', whiteSpace: 'pre-line' }}>{h.texto}</p>
-              </div>
-            ))}
+            <Habilidades c={c} mudar={mudar} />
           </div>
 
           <div className="panel">
