@@ -11,6 +11,7 @@ import Sessoes from './pages/Sessoes.jsx';
 import Galeria from './pages/Galeria.jsx';
 import Ajustes from './pages/Ajustes.jsx';
 import { Avatar } from './ui.jsx';
+import { usePWA, atualizar } from './pwa.js';
 
 const ABAS = [
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
@@ -37,6 +38,7 @@ function useHash() {
 export default function App() {
   const [db, setDbBruto] = useState(loadDB);
   const hash = useHash();
+  const pwa = usePWA();
 
   // ---- Desfazer: guarda os estados anteriores (alterações em sequência rápida, como digitar, viram uma só) ----
   const pilha = useRef([]);
@@ -137,6 +139,15 @@ export default function App() {
       </header>
       <CampanhaBar db={db} setDb={setDb} camp={camp} />
 
+      {(!pwa.online || pwa.atualizacao) && (
+        <div className="wrap">
+          <div className="backup-banner" role="status">
+            {pwa.atualizacao
+              ? <><span>✨ Há uma versão nova do RPG Fichas.</span><button type="button" className="btn sm solid" onClick={atualizar}>Atualizar agora</button></>
+              : <span>📴 Sem internet — tudo continua funcionando e salvando neste aparelho.</span>}
+          </div>
+        </div>
+      )}
       {lembrar && (
         <div className="wrap">
           <div className="backup-banner" role="status">

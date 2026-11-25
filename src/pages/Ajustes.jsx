@@ -1,6 +1,7 @@
 import { lerBackup, lerCopiaAutomatica, migrar, tamanhoDB } from '../store.js';
 import { somTeste, configurarSom } from '../som.js';
 import { useDialog } from '../components/Modal.jsx';
+import { usePWA, instalar, ehIOS } from '../pwa.js';
 
 const TEMAS = [['escuro', 'Escuro'], ['claro', 'Claro'], ['auto', 'Automático']];
 const FONTES = [[90, 'A−'], [100, 'Normal'], [112, 'A+'], [125, 'A++']];
@@ -8,6 +9,7 @@ const data = (t) => (t ? new Date(t).toLocaleString('pt-BR') : 'nunca');
 
 export default function Ajustes({ db, setDb, config, exportar }) {
   const dialog = useDialog();
+  const pwa = usePWA();
   const cfg = db.config;
   const copia = lerCopiaAutomatica();
 
@@ -55,6 +57,25 @@ export default function Ajustes({ db, setDb, config, exportar }) {
           </label>
           <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={testarSom}>🎲 Testar som</button>
           <p className="muted small" style={{ margin: 0 }}>Sucesso crítico toca um acorde; falha crítica, um tom grave.</p>
+        </section>
+
+        <section className="panel stack s wide">
+          <span className="plate">Instalar app</span>
+          {pwa.instalado ? (
+            <p style={{ margin: 0 }}>✓ O RPG Fichas está instalado neste aparelho e funciona sem internet.</p>
+          ) : pwa.podeInstalar ? (
+            <>
+              <p style={{ margin: 0 }}>Instale o RPG Fichas para abrir pelo ícone, em tela cheia, e jogar mesmo sem internet.</p>
+              <button type="button" className="btn solid" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await instalar()) dialog.avisar({ titulo: 'Instalado!', mensagem: 'Procure o ícone do RPG Fichas na tela inicial ou no menu de apps.' }); }}>📲 Instalar no aparelho</button>
+            </>
+          ) : ehIOS() ? (
+            <p style={{ margin: 0 }}>No iPhone/iPad: abra no <b>Safari</b>, toque em <b>Compartilhar</b> (□↑) e escolha <b>Adicionar à Tela de Início</b>.</p>
+          ) : (
+            <p style={{ margin: 0 }}>No Chrome ou Edge, use o ícone de instalar na barra de endereço ou o menu <b>⋮ → Instalar RPG Fichas</b>. {import.meta.env.DEV && <span className="muted small">(No modo de desenvolvimento a instalação fica desativada — use <code>npm run build</code> e <code>npm run preview</code>.)</span>}</p>
+          )}
+          <p className="muted small" style={{ margin: 0 }}>
+            {pwa.online ? 'Online' : 'Offline agora'} · Armazenamento {pwa.persistente ? 'protegido (o navegador não apaga sozinho)' : 'comum (o navegador pode limpar se faltar espaço — faça backup)'}.
+          </p>
         </section>
 
         <section className="panel stack s wide">

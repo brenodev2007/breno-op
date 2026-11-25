@@ -1,0 +1,23 @@
+{
+  "name": "RPG Fichas",
+  "short_name": "RPG Fichas",
+  "description": "Fichas, combate, rolagens e anotações para campanhas de RPG. Funciona offline.",
+  "lang": "pt-BR",
+  "start_url": "./#ficha",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#141617",
+  "theme_color": "#111314",
+  "categories": ["games", "entertainment", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Ficha", "url": "./#ficha", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Sessões", "url": "./#sessoes", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Galeria", "url": "./#galeria", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
