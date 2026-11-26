@@ -10,10 +10,12 @@ import Anotacoes from './pages/Anotacoes.jsx';
 import Sessoes from './pages/Sessoes.jsx';
 import Galeria from './pages/Galeria.jsx';
 import Ajustes from './pages/Ajustes.jsx';
+import Inicio from './pages/Inicio.jsx';
 import { Avatar } from './ui.jsx';
 import { usePWA, atualizar } from './pwa.js';
 
 const ABAS = [
+  ['inicio', 'Início', 'M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6'],
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   ['ficha', 'Ficha', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'],
   ['inventario', 'Inventário', 'M20 7H4v13h16zM16 7V4H8v3M4 12h16'],
@@ -91,7 +93,7 @@ export default function App() {
   const ativo = doGrupo.find((c) => c.id === db.ativo) || null;
 
   const [rotaBase, editId] = hash.split('/');
-  const rota = ABAS.some(([k]) => k === rotaBase) || rotaBase === 'ajustes' ? rotaBase : rotaBase === 'editar' ? 'personagens' : (ativo ? 'ficha' : 'personagens');
+  const rota = ABAS.some(([k]) => k === rotaBase) || rotaBase === 'ajustes' ? rotaBase : rotaBase === 'editar' ? 'personagens' : 'inicio';
 
   const salvar = (c) => setDb((d) => {
     const n = { ...c, campanhaId: c.campanhaId || d.campanhaAtiva };
@@ -122,7 +124,7 @@ export default function App() {
     <DialogProvider>
       <header className="top">
         <div className="wrap top-in">
-          <a className="logo" href="#personagens" aria-label="RPG Fichas — início">
+          <a className="logo" href="#inicio" aria-label="RPG Fichas — início">
             <svg className="logo-mark" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 2v6l9-1M12 8L3 7M12 8l5 9H7zM7 17l-4 0M17 17l4 0M12 22v-5" /></svg>
             <span className="disp">RPG Fichas</span>
           </a>
@@ -137,7 +139,7 @@ export default function App() {
           </a>
         </div>
       </header>
-      <CampanhaBar db={db} setDb={setDb} camp={camp} />
+      {rota !== 'inicio' && <CampanhaBar db={db} setDb={setDb} camp={camp} />}
 
       {(!pwa.online || pwa.atualizacao) && (
         <div className="wrap">
@@ -161,6 +163,7 @@ export default function App() {
       )}
 
       <main key={rota + camp.id} className="wrap page page-in">
+        {rota === 'inicio' && <Inicio {...props} />}
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}
         {rota === 'ficha' && <Ficha {...props} />}
         {rota === 'inventario' && <Inventario {...props} />}
