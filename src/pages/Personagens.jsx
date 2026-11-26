@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ATRS, PERICIAS_BASE, COM_ESP, PERFIS, ESC_ATR, PRONTOS, GRAUS } from '../data.js';
-import { clone, vazio, nomeCompleto, lerImagem, lerBackup, migrar } from '../store.js';
+import { clone, vazio, nomeCompleto, estadoDe, lerImagem, lerBackup, migrar } from '../store.js';
 import { DicePicker, Avatar } from '../ui.jsx';
 import { useDialog } from '../components/Modal.jsx';
 
@@ -237,29 +237,46 @@ function Inicio({ db, setDb, iniciar, lista, camp, exportar }) {
       {lista.length > 0 && (
         <section>
           <span className="plate">Seus personagens</span>
-          <div className="cards">
-            {lista.map((p) => (
-              <div key={p.id} className="panel stack s">
-                <div className="flex nowrap" style={{ gap: 14 }}>
-                  <Avatar c={p} size={64} />
-                  <div style={{ minWidth: 0 }}>
-                    <div className="flex"><span className="disp" style={{ fontSize: 24 }}>{nomeCompleto(p)}</span>{p.id === db.ativo && <span className="chip">Ativo</span>}</div>
-                    <div className="muted small">{p.perfil} · {p.vocacao || '—'} · Nível {p.nivel}</div>
-                  </div>
+          <div className="pcards">
+            {lista.map((p) => {
+              const e = estadoDe(p);
+              const ativo = p.id === db.ativo;
+              const barra = (v, max, cls, rot) => (
+                <div className="pbar-row">
+                  <span className="cap">{rot}</span>
+                  <div className={'pbar ' + cls}><i style={{ width: (max ? Math.max(0, Math.min(100, (v / max) * 100)) : 0) + '%' }} /></div>
+                  <span className="pbar-v">{v}/{max}</span>
                 </div>
-                <div className="flex">
-                  <button type="button" className="btn solid" onClick={() => abrir(p.id)}>Abrir ficha</button>
-                  <a className="btn" href={'#editar/' + p.id}>Editar</a>
-                  {db.campanhas.length > 1 && (
-                    <select className="field slim ml" style={{ width: 'auto' }} aria-label="Mover para campanha" value="" onChange={(ev) => ev.target.value && mover(p, ev.target.value)}>
-                      <option value="">Mover…</option>
-                      {db.campanhas.filter((k) => k.id !== p.campanhaId).map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
-                    </select>
-                  )}
-                  <button type="button" className={'btn' + (db.campanhas.length > 1 ? '' : ' ml')} onClick={() => apagar(p)}>Apagar</button>
-                </div>
-              </div>
-            ))}
+              );
+              return (
+                <article key={p.id} className={'pcard' + (ativo ? ' on' : '') + (e.vida === 'morto' ? ' morto' : '')}>
+                  <button type="button" className="pcard-main" onClick={() => abrir(p.id)} aria-label={'Abrir ficha de ' + nomeCompleto(p)}>
+                    <div className="pcard-art">
+                      {p.retrato ? <img src={p.retrato} alt="" /> : <span className="disp">{(p.nome || '?').charAt(0).toUpperCase()}</span>}
+                      <span className="pcard-nv cap">Nv {p.nivel}</span>
+                      {ativo && <span className="pcard-ativo cap">Ativo</span>}
+                    </div>
+                    <div className="pcard-body">
+                      <span className="disp pcard-nome ellipsis">{nomeCompleto(p) || 'Sem nome'}</span>
+                      <span className="cap muted pcard-meta ellipsis">{p.perfil} · {p.vocacao || 'sem vocação'}</span>
+                      {barra(e.pv, p.pv, 'pv', 'PV')}
+                      {barra(e.pd, p.pd, 'pd', 'PD')}
+                      <span className="pcard-cta cap">Abrir ficha →</span>
+                    </div>
+                  </button>
+                  <details className="pcard-menu">
+                    <summary aria-label={'Opções de ' + nomeCompleto(p)}>⋯</summary>
+                    <div className="pcard-pop">
+                      <a href={'#editar/' + p.id}>Editar</a>
+                      {db.campanhas.filter((k) => k.id !== p.campanhaId).map((k) => (
+                        <button key={k.id} type="button" onClick={() => mover(p, k.id)}>Mover para {k.nome}</button>
+                      ))}
+                      <button type="button" className="perigo" onClick={() => apagar(p)}>Apagar</button>
+                    </div>
+                  </details>
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
