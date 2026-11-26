@@ -514,3 +514,19 @@ kbd{font:600 12px Barlow,sans-serif;border:1px solid var(--line3);border-bottom-
 .pcard-pop a:hover,.pcard-pop button:hover{background:var(--line2)}
 .pcard-pop .perigo{color:var(--err)}
 @media (max-width:760px){.pcards{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}.pcard-nome{font-size:19px}.pcard-body{padding:2px 12px 12px}}
+
+/* ---- Contexto: campanha › personagem ---- */
+.tabs{align-items:center}
+.tabs-sep{width:1px;height:24px;background:var(--line3)}
+.tabs-pers{display:flex;align-items:center;gap:18px;padding:0 14px;border-radius:6px;border:1px solid transparent}
+.tabs-pers.on{border-color:var(--line2);background:rgba(217,180,106,.05)}
+.tabs-quem{display:flex;align-items:center;gap:8px;max-width:150px;text-decoration:none;color:var(--gold);font:600 13px Barlow,sans-serif}
+.contexto{background:linear-gradient(90deg,rgba(217,180,106,.1),transparent 70%);border-bottom:1px solid var(--line)}
+.contexto-in{display:flex;align-items:center;gap:10px;min-height:52px;flex-wrap:wrap;padding-top:6px;padding-bottom:6px}
+.contexto-camp{font-size:12px;color:var(--mut);text-decoration:none}
+.contexto-camp:hover{color:var(--tx)}
+.contexto-txt{display:flex;align-items:baseline;gap:6px;min-width:0}
+.contexto-txt b{font-size:20px;font-weight:400;color:var(--tx)}
+.contexto-sel{width:auto;margin-left:auto}
+@media (max-width:1100px){.tabs-quem{display:none}.tabs-pers{padding:0 8px;gap:14px}}
+@media (max-width:760px){.contexto-txt b{font-size:17px}.contexto-sel{margin-left:0;flex:1 1 100%}}

@@ -24,6 +24,7 @@ const ABAS = [
   ['galeria', 'Galeria', 'M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21']
 ];
 const ENGRENAGEM = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
+const DO_PERS = ['ficha', 'inventario', 'anotacoes', 'sessoes'];
 const DIA = 86400000;
 const MAX_DESFAZER = 30;
 
@@ -129,17 +130,44 @@ export default function App() {
             <span className="disp">RPG Fichas</span>
           </a>
           <nav className="tabs" aria-label="Seções">
-            {ABAS.map(([k, l]) => (
+            {ABAS.filter(([k]) => !DO_PERS.includes(k)).map(([k, l]) => (
               <a key={k} href={'#' + k} className={'tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
             ))}
+            <span className="tabs-sep" aria-hidden="true" />
+            <div className={'tabs-pers' + (DO_PERS.includes(rota) ? ' on' : '')}>
+              <a href="#personagens" className="tabs-quem" title="Trocar personagem">
+                {ativo ? <><Avatar c={ativo} size={26} /><span className="ellipsis">{ativo.nome || 'Sem nome'}</span></> : <span className="muted">Nenhum personagem</span>}
+              </a>
+              {ABAS.filter(([k]) => DO_PERS.includes(k)).map(([k, l]) => (
+                <a key={k} href={'#' + k} className={'tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
+              ))}
+            </div>
           </nav>
-          {ativo && <a href="#ficha" className="quem flex nowrap muted small" style={{ textDecoration: 'none', gap: 8 }}><Avatar c={ativo} size={32} />{nomeCompleto(ativo)} · Nível {ativo.nivel}</a>}
           <a href="#ajustes" className={'gear' + (rota === 'ajustes' ? ' on' : '')} aria-label="Ajustes" title="Ajustes">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ENGRENAGEM} /></svg>
           </a>
         </div>
       </header>
       {rota !== 'inicio' && <CampanhaBar db={db} setDb={setDb} camp={camp} />}
+      {DO_PERS.includes(rota) && (
+        <div className="contexto">
+          <div className="wrap contexto-in">
+            <a href="#inicio" className="contexto-camp cap">← {camp.nome}</a>
+            <span className="muted" aria-hidden="true">›</span>
+            {ativo ? (
+              <>
+                <Avatar c={ativo} size={30} />
+                <span className="contexto-txt"><span className="muted small">{(ABAS.find(([k]) => k === rota) || [])[1]} de</span> <b className="disp">{nomeCompleto(ativo)}</b></span>
+                {doGrupo.length > 1 && (
+                  <select className="field slim contexto-sel" aria-label="Trocar personagem" value={ativo.id} onChange={(ev) => setDb((d) => ({ ...d, ativo: ev.target.value }))}>
+                    {doGrupo.map((c) => <option key={c.id} value={c.id}>{nomeCompleto(c) || 'Sem nome'}</option>)}
+                  </select>
+                )}
+              </>
+            ) : <a href="#personagens" className="small">Escolha um personagem</a>}
+          </div>
+        </div>
+      )}
 
       {(!pwa.online || pwa.atualizacao) && (
         <div className="wrap">
