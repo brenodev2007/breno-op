@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { loadDB, saveDB, clone, estadoDe, normalizar, nomeCompleto, copiaAutomatica, baixarBackup } from './store.js';
 import { configurarSom } from './som.js';
 import { DialogProvider } from './components/Modal.jsx';
@@ -15,6 +15,8 @@ import Login from './pages/Login.jsx';
 import Mesa from './pages/Mesa.jsx';
 import Campanha from './pages/Campanha.jsx';
 import Escudo from './pages/Escudo.jsx';
+// o tabuleiro 3D é pesado: só carrega quando a aba é aberta
+const Grid = lazy(() => import('./pages/Grid.jsx'));
 import EscolhaModo from './pages/EscolhaModo.jsx';
 import { Avatar } from './ui.jsx';
 import { usePWA, atualizar } from './pwa.js';
@@ -23,6 +25,7 @@ import { useNuvem } from './nuvem.js';
 const ABAS = [
   ['inicio', 'Início', 'M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6'],
   ['mesa', 'Mesa', 'M3 7h18v4H3zM5 11v9M19 11v9M8 4h8v3H8z'],
+  ['grid', 'Tabuleiro', 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18'],
   ['escudo', 'Escudo', 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z'],
   ['campanha', 'Campanha', 'M4 4h12l4 4v12H4zM8 10h8M8 14h8M8 18h5'],
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
@@ -152,7 +155,7 @@ export default function App() {
   const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem, modo: modoEf };
   const mestre = ehMestre && !camp.virtual;
   // Mestre administra a campanha; Jogador cuida dos personagens
-  const ABAS_MESTRE = ['inicio', 'mesa', 'escudo', 'campanha', 'galeria'];
+  const ABAS_MESTRE = ['inicio', 'mesa', 'grid', 'escudo', 'campanha', 'galeria'];
   const abas = ehMestre ? ABAS.filter(([k]) => ABAS_MESTRE.includes(k)) : ABAS.filter(([k]) => !['mesa', 'campanha', 'escudo'].includes(k));
 
   // link de convite: #entrar/CODIGO
@@ -260,6 +263,7 @@ export default function App() {
         {rota === 'mesa' && <Mesa {...props} />}
         {rota === 'campanha' && <Campanha {...props} />}
         {rota === 'escudo' && <Escudo {...props} />}
+        {rota === 'grid' && <Suspense fallback={<p className="muted">Carregando o tabuleiro 3D…</p>}><Grid {...props} /></Suspense>}
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}
         {rota === 'ficha' && <Ficha {...props} />}
         {rota === 'inventario' && <Inventario {...props} />}

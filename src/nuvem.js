@@ -53,6 +53,14 @@ export async function subirImagem(userId, dataUrl) {
   return supabase.storage.from('imagens').getPublicUrl(caminho).data.publicUrl;
 }
 
+// Envia um modelo 3D (.glb) para o Storage e devolve o link público
+export async function subirModelo(userId, arquivo) {
+  const caminho = `${userId}/mapas/${uuid()}.glb`;
+  const { error } = await supabase.storage.from('imagens').upload(caminho, arquivo, { contentType: 'model/gltf-binary', cacheControl: '31536000' });
+  if (error) throw error;
+  return supabase.storage.from('imagens').getPublicUrl(caminho).data.publicUrl;
+}
+
 // Junta o que veio da nuvem com o banco local. Pura: ids locais derivam do uuid da nuvem.
 export function juntar(d, nuvem, meta, userId) {
   const { campanhas: cs, personagens: ps, galeria: gs, admin = [] } = nuvem;

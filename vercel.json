@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "grid-3d": false
+    }
+  }
+}
