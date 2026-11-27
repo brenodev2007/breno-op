@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SUPABASE_HOST } from '../nuvem.js';
 
 const traduz = (m = '') => (
   /invalid login/i.test(m) ? 'E-mail ou senha incorretos.'
@@ -6,7 +7,7 @@ const traduz = (m = '') => (
       : /at least|password should/i.test(m) ? 'A senha precisa ter pelo menos 6 caracteres.'
         : /not confirmed/i.test(m) ? 'Confirme seu e-mail (veja a caixa de entrada) antes de entrar.'
           : /rate limit|too many/i.test(m) ? 'Muitas tentativas. Espere um minuto e tente de novo.'
-            : /fetch|network/i.test(m) ? 'Sem conexão com o servidor. Verifique a internet.'
+            : /fetch|network|load failed/i.test(m) ? (navigator.onLine ? `Não foi possível falar com o servidor (${SUPABASE_HOST}). Confira as variáveis do Supabase na Vercel ou se algum bloqueador de anúncios está ativo. Detalhe: ${m}` : 'Sem internet. Conecte-se e tente de novo.')
               : m
 );
 

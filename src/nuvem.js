@@ -5,9 +5,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { migrar, copiaAgora } from './store.js';
 
-const URL_SB = import.meta.env.VITE_SUPABASE_URL;
-const CHAVE = import.meta.env.VITE_SUPABASE_ANON_KEY;
-export const supabase = URL_SB && CHAVE ? createClient(URL_SB, CHAVE) : null;
+// Limpa erros comuns ao colar as variáveis (aspas, espaços, "NOME=valor", barra no fim)
+const limpar = (v, nome) => {
+  let x = String(v || '').trim();
+  if (x.startsWith(nome + '=')) x = x.slice(nome.length + 1).trim();
+  x = x.replace(/^["'`]+|["'`]+$/g, '').trim();
+  return x;
+};
+let URL_SB = limpar(import.meta.env.VITE_SUPABASE_URL, 'VITE_SUPABASE_URL').replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, '');
+if (URL_SB && !/^https?:\/\//.test(URL_SB)) URL_SB = 'https://' + URL_SB;
+const CHAVE = limpar(import.meta.env.VITE_SUPABASE_ANON_KEY, 'VITE_SUPABASE_ANON_KEY');
+export const SUPABASE_HOST = (() => { try { return new URL(URL_SB).host; } catch { return URL_SB || '(vazio)'; } })();
+let cliente = null;
+try { cliente = URL_SB && CHAVE ? createClient(URL_SB, CHAVE) : null; } catch (e) { console.error('Supabase mal configurado:', e); }
+export const supabase = cliente;
 
 const ATRASO = 1500;
 const CONVITE = 'rpgfichas:convite';
