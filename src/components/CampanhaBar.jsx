@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SISTEMAS, uid } from '../store.js';
+import { SISTEMAS, uid, migrar } from '../store.js';
 import { Modal, useDialog } from './Modal.jsx';
 
 // Faixa abaixo do cabeçalho: abas de sistema de RPG + campanha ativa
@@ -35,25 +35,7 @@ export default function CampanhaBar({ db, setDb, camp, nuvem, modo }) {
     }
     setForm(null);
   };
-  const apagar = async () => {
-    const n = db.lista.filter((c) => c.campanhaId === camp.id).length;
-    if (jogador) {
-      if (!(await dialog.confirmar({ titulo: 'Sair da campanha', perigo: true, ok: 'Sair',
-        mensagem: `Você sai de "${camp.nome}" e deixa de ver a galeria e as fichas dos outros. Suas fichas desta campanha serão apagadas.` }))) return;
-    } else if (db.campanhas.length === 1) { dialog.avisar({ titulo: 'Não dá para apagar', mensagem: 'Esta é a única campanha. Crie outra antes de apagar esta.' }); return; }
-    if (!(await dialog.confirmar({ titulo: 'Apagar campanha', perigo: true, ok: 'Apagar tudo',
-      mensagem: `"${camp.nome}" será apagada com ${n} personagem(ns) e as imagens da galeria dela${camp.nuvemId ? ', para todos os jogadores' : ''}.${camp.nuvemId ? ' Não dá para desfazer.' : ' Isso pode ser desfeito logo depois com "Desfazer", ou por um backup.'}` }))) return;
-    if (camp.nuvemId && nuvem) {
-      try { await nuvem.apagarCampanha(camp); } catch (e) { dialog.avisar({ titulo: 'Erro', mensagem: e.message }); return; }
-    }
-    setDb((d) => {
-      const campanhas = d.campanhas.filter((k) => k.id !== camp.id);
-      const lista = d.lista.filter((c) => c.campanhaId !== camp.id);
-      const nova = campanhas[0].id, primeiro = lista.find((c) => c.campanhaId === nova);
-      return { ...d, campanhas, lista, galeria: d.galeria.filter((g) => g.campanhaId !== camp.id), campanhaAtiva: nova, ativo: primeiro ? primeiro.id : null };
-    });
-    setForm(null);
-  };
+  const apagar = async () => { if (await sairOuApagar({ camp, db, setDb, nuvem, dialog })) setForm(null); };
 
   return (
     <div className="campbar">
@@ -118,4 +100,35 @@ export function EntrarCodigo({ nuvem, fechar, aoEntrar }) {
       </form>
     </Modal>
   );
+}
+
+// Apaga a campanha (dono/local) ou sai dela (jogador convidado). Devolve true se concluiu.
+export async function sairOuApagar({ camp, db, setDb, nuvem, dialog }) {
+  const jogador = camp.nuvemId && camp.papel === 'jogador';
+  const minhas = db.lista.filter((c) => c.campanhaId === camp.id);
+  const outra = db.campanhas.find((k) => k.id !== camp.id);
+  if (jogador) {
+    if (!(await dialog.confirmar({ titulo: 'Sair da campanha', perigo: true, ok: 'Sair da campanha',
+      mensagem: `Você sai de "${camp.nome}" e deixa de ver a mesa, a galeria e as fichas dos outros.` +
+        (minhas.length ? ` Seus ${minhas.length} personagem(ns) daqui ${outra ? `vão para "${outra.nome}"` : 'vão para uma campanha nova sua'}, nada se perde.` : '') }))) return false;
+  } else if (!(await dialog.confirmar({ titulo: 'Apagar campanha', perigo: true, ok: 'Apagar tudo',
+    mensagem: `"${camp.nome}" será apagada com ${minhas.length} personagem(ns) e as imagens da galeria` +
+      (camp.nuvemId ? ', para você e para todos os jogadores. Os jogadores saem da mesa. Não dá para desfazer.' : '. Dá para desfazer logo depois com "Desfazer" ou por um backup.') }))) return false;
+
+  if (camp.nuvemId && nuvem && nuvem.user) {
+    try { await nuvem.apagarCampanha(camp); } catch (e) { dialog.avisar({ titulo: 'Não foi possível', mensagem: e.message }); return false; }
+  }
+  setDb((d) => {
+    let campanhas = d.campanhas.filter((k) => k.id !== camp.id);
+    let lista = d.lista;
+    if (jogador) {
+      if (!campanhas.length) campanhas = [{ id: uid('camp'), nome: 'Minha campanha', sistema: camp.sistema || 'op2', papel: 'mestre' }];
+      lista = lista.map((c) => (c.campanhaId === camp.id ? { ...c, campanhaId: campanhas[0].id } : c));
+    } else lista = lista.filter((c) => c.campanhaId !== camp.id);
+    const ativa = campanhas[0] ? campanhas[0].id : null;
+    const primeiro = lista.find((c) => c.campanhaId === ativa);
+    return migrar({ ...d, campanhas, lista, galeria: d.galeria.filter((g) => g.campanhaId !== camp.id), campanhaAtiva: ativa, ativo: primeiro ? primeiro.id : null });
+  });
+  location.hash = '#inicio';
+  return true;
 }

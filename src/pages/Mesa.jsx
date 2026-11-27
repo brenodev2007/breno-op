@@ -5,12 +5,13 @@ import { ATRS, PERICIAS_BASE } from '../data.js';
 import { condicao } from '../regras.js';
 import { Avatar } from '../ui.jsx';
 import { useDialog } from '../components/Modal.jsx';
+import { sairOuApagar } from '../components/CampanhaBar.jsx';
 
 const VIDA = { teste_lesao: ['0 PV · Teste de Lesão', 'danger'], moribundo: ['Moribundo', 'danger'], inconsciente: ['Inconsciente', 'warn'], morte_lenta: ['Morte lenta', 'danger'], morto: ['Morto', 'dead'] };
 const MENTE = { teste_trauma: ['0 PD · Teste de Trauma', 'danger'], resistiu: ['Resistiu', 'warn'], colapso: ['Colapso', 'dead'] };
 
 // Painel do mestre: todos os personagens da campanha, ao vivo
-export default function Mesa({ camp, nuvem, setDb }) {
+export default function Mesa({ camp, nuvem, setDb, db }) {
   const dialog = useDialog();
   const [fichas, setFichas] = useState([]);
   const [membros, setMembros] = useState([]);
@@ -151,6 +152,13 @@ export default function Mesa({ camp, nuvem, setDb }) {
           })}
         </div>
       )}
+      <section className="panel zona-perigo">
+        <div>
+          <b>Apagar esta campanha</b>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>Remove a campanha, as fichas e a galeria para todos. Os jogadores saem da mesa.</p>
+        </div>
+        <button type="button" className="btn danger" onClick={() => sairOuApagar({ camp, db, setDb, nuvem, dialog })}>Apagar campanha</button>
+      </section>
     </div>
   );
 }

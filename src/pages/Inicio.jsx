@@ -1,4 +1,4 @@
-import { EntrarCodigo } from '../components/CampanhaBar.jsx';
+import { EntrarCodigo, sairOuApagar } from '../components/CampanhaBar.jsx';
 import { useState } from 'react';
 import { SISTEMAS, uid, nomeCompleto } from '../store.js';
 import { Avatar } from '../ui.jsx';
@@ -111,6 +111,8 @@ export default function Inicio({ db, setDb, camp, ativo, nuvem }) {
                   <button type="button" className="btn sm solid" onClick={() => abrir(k.id, k.papel === 'mestre' ? '#mesa' : '#personagens')}>{k.papel === 'mestre' ? 'Abrir mesa' : 'Entrar'}</button>
                   <button type="button" className="btn sm" onClick={() => abrir(k.id, '#sessoes')}>Sessões</button>
                   <button type="button" className="btn sm" onClick={() => abrir(k.id, '#galeria')}>Galeria</button>
+                  <button type="button" className="btn sm ml camp-sair" title={k.papel === 'jogador' ? 'Sair da campanha' : 'Apagar campanha'}
+                    onClick={() => sairOuApagar({ camp: k, db, setDb, nuvem, dialog })}>{k.papel === 'jogador' ? 'Sair' : 'Apagar'}</button>
                 </div>
               </article>
             );

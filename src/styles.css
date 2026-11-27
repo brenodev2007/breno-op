@@ -634,3 +634,6 @@ kbd{font:600 12px Barlow,sans-serif;border:1px solid var(--line3);border-bottom-
 .mesa-pe{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
 .mesa-ver{background:none;border:0;padding:0;cursor:pointer;margin:0}
 @media (max-width:760px){.mesa-grid.pcards{grid-template-columns:1fr}}
+.zona-perigo{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-color:#5a2e28}
+.camp-sair{color:var(--err)}
+.camp-sair:hover{border-color:var(--err)}
