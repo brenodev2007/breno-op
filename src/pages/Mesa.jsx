@@ -5,19 +5,17 @@ import { ATRS, PERICIAS_BASE } from '../data.js';
 import { condicao } from '../regras.js';
 import { Avatar } from '../ui.jsx';
 import { useDialog } from '../components/Modal.jsx';
-import { sairOuApagar } from '../components/CampanhaBar.jsx';
 
 const VIDA = { teste_lesao: ['0 PV · Teste de Lesão', 'danger'], moribundo: ['Moribundo', 'danger'], inconsciente: ['Inconsciente', 'warn'], morte_lenta: ['Morte lenta', 'danger'], morto: ['Morto', 'dead'] };
 const MENTE = { teste_trauma: ['0 PD · Teste de Trauma', 'danger'], resistiu: ['Resistiu', 'warn'], colapso: ['Colapso', 'dead'] };
 
 // Painel do mestre: todos os personagens da campanha, ao vivo
-export default function Mesa({ camp, nuvem, setDb, db }) {
+export default function Mesa({ camp, nuvem }) {
   const dialog = useDialog();
   const [fichas, setFichas] = useState([]);
   const [membros, setMembros] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [aberta, setAberta] = useState(null);
-  const [copiado, setCopiado] = useState(false);
   const cid = camp.nuvemId;
   const eu = nuvem.user && nuvem.user.id;
 
@@ -57,20 +55,6 @@ export default function Mesa({ camp, nuvem, setDb, db }) {
     const { error } = await supabase.from('personagens').update({ dados, atualizado_em }).eq('id', r.id);
     if (error) { dialog.avisar({ titulo: 'Não foi possível salvar', mensagem: error.message }); carregar(); }
   };
-  const link = location.origin + location.pathname + '#entrar/' + camp.codigo;
-  const copiar = async () => { try { await navigator.clipboard.writeText(link); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { dialog.avisar({ titulo: 'Link do convite', mensagem: link }); } };
-  const novoCodigo = async () => {
-    if (!(await dialog.confirmar({ titulo: 'Gerar novo código', mensagem: 'O código e o link antigos param de funcionar. Quem já entrou continua na campanha.', ok: 'Gerar' }))) return;
-    const { data, error } = await supabase.rpc('novo_codigo', { c: cid });
-    if (error) { dialog.avisar({ titulo: 'Erro', mensagem: error.message }); return; }
-    setDb((d) => ({ ...d, campanhas: d.campanhas.map((k) => (k.id === camp.id ? { ...k, codigo: data } : k)) }), { semDesfazer: true });
-  };
-  const remover = async (m) => {
-    if (!(await dialog.confirmar({ titulo: 'Remover jogador', perigo: true, ok: 'Remover', mensagem: `${m.nome} sai da campanha e deixa de ver as fichas e a galeria. As fichas dele continuam com ele.` }))) return;
-    const { error } = await supabase.from('membros').delete().eq('campanha_id', cid).eq('usuario_id', m.usuario_id);
-    if (error) dialog.avisar({ titulo: 'Erro', mensagem: error.message }); else carregar();
-  };
-
   const vivos = fichas.filter((r) => estadoDe(r.dados).vida !== 'morto');
   const alerta = fichas.filter((r) => { const e = estadoDe(r.dados); return VIDA[e.vida] || MENTE[e.mente]; }).length;
 
@@ -84,36 +68,14 @@ export default function Mesa({ camp, nuvem, setDb, db }) {
         </span>
       </section>
 
-      <div className="mesa-topo">
-        <section className="panel mesa-convite">
-          <span className="plate">Convidar jogadores</span>
-          <div className="mesa-codigo">
-            <span className="cap muted small">Código</span>
-            <span className="disp mesa-cod">{camp.codigo || '……'}</span>
-          </div>
-          <div className="flex">
-            <button type="button" className="btn solid" onClick={copiar}>{copiado ? 'Link copiado' : 'Copiar link de convite'}</button>
-            <button type="button" className="btn" onClick={novoCodigo}>Gerar novo código</button>
-          </div>
-          <p className="muted small" style={{ margin: 0 }}>O jogador abre o link (ou digita o código em “Entrar com código”), faz login e já cai na campanha.</p>
-        </section>
-        <section className="panel mesa-membros">
-          <span className="plate">Na mesa · {membros.length}</span>
-          <ul>
-            {membros.map((m) => (
-              <li key={m.usuario_id}>
-                <span className={'mesa-papel ' + m.papel}>{m.papel === 'mestre' ? 'Mestre' : 'Jogador'}</span>
-                <span className="ellipsis">{m.nome}{m.usuario_id === eu && ' (você)'}</span>
-                <span className="muted small ml">{fichas.filter((f) => f.dono_id === m.usuario_id).length} ficha(s)</span>
-                {m.usuario_id !== eu && <button type="button" className="x" aria-label={'Remover ' + m.nome} title="Remover da campanha" onClick={() => remover(m)}>✕</button>}
-              </li>
-            ))}
-          </ul>
-        </section>
+      <div className="mesa-barra panel">
+        <span className="muted small">Código</span><b className="disp mesa-cod-sm">{camp.codigo || '……'}</b>
+        <span className="muted small">{membros.filter((m) => m.papel !== 'mestre').length} jogador(es) na mesa</span>
+        <a className="btn sm ml" href="#campanha">Gerenciar campanha</a>
       </div>
 
       {carregando ? <p className="muted">Carregando a mesa…</p> : fichas.length === 0 ? (
-        <div className="panel"><p style={{ margin: 0 }}>Nenhuma ficha na campanha ainda. Convide os jogadores e peça para criarem os personagens dentro dela.</p></div>
+        <div className="panel"><p style={{ margin: 0 }}>Nenhuma ficha na campanha ainda. Convide os jogadores em Campanha e peça para colocarem os personagens nela (Personagens → ⋯ → Colocar na campanha).</p></div>
       ) : (
         <div className="pcards mesa-grid">
           {fichas.map((r) => {
@@ -152,13 +114,6 @@ export default function Mesa({ camp, nuvem, setDb, db }) {
           })}
         </div>
       )}
-      <section className="panel zona-perigo">
-        <div>
-          <b>Apagar esta campanha</b>
-          <p className="muted small" style={{ margin: '4px 0 0' }}>Remove a campanha, as fichas e a galeria para todos. Os jogadores saem da mesa.</p>
-        </div>
-        <button type="button" className="btn danger" onClick={() => sairOuApagar({ camp, db, setDb, nuvem, dialog })}>Apagar campanha</button>
-      </section>
     </div>
   );
 }

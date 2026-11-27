@@ -26,7 +26,7 @@ export default function EscolhaModo({ db, setDb, nuvem, escolher }) {
       return { ...d, campanhaAtiva: k.id, ativo: pcs.some((c) => c.id === d.ativo) ? d.ativo : pcs[0]?.id || null };
     }, { semDesfazer: true });
     escolher(modo);
-    location.hash = modo === 'mestre' ? '#mesa' : meus(k).length ? '#ficha' : '#personagens';
+    location.hash = modo === 'mestre' ? '#campanha' : meus(k).length ? '#ficha' : '#personagens';
   };
   const criar = (ev) => {
     ev.preventDefault();
@@ -34,7 +34,7 @@ export default function EscolhaModo({ db, setDb, nuvem, escolher }) {
     const id = uid('camp');
     setDb((d) => ({ ...d, campanhas: [...d.campanhas, { id, nome: n, sistema: 'op2', papel: 'mestre' }], campanhaAtiva: id, ativo: null }));
     escolher('mestre');
-    location.hash = '#mesa';
+    location.hash = '#campanha';
   };
 
   return (

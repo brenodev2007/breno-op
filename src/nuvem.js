@@ -18,11 +18,11 @@ const chaveMeta = (uid) => 'rpgfichas:nuvem2:' + uid;
 const lerMeta = (uid) => {
   try {
     const m = JSON.parse(localStorage.getItem(chaveMeta(uid)));
-    if (m) return { p: {}, g: {}, ...m };
+    if (m) return { p: {}, g: {}, c: {}, ...m };
     // versão anterior guardava só { idLocal: { id, snap, em } } das fichas: aproveita para não duplicar
     const velho = JSON.parse(localStorage.getItem('rpgfichas:nuvem:' + uid));
-    return { p: velho && typeof velho === 'object' ? velho : {}, g: {} };
-  } catch { return { p: {}, g: {} }; }
+    return { p: velho && typeof velho === 'object' ? velho : {}, g: {}, c: {} };
+  } catch { return { p: {}, g: {}, c: {} }; }
 };
 const gravarMeta = (uid, m) => { try { localStorage.setItem(chaveMeta(uid), JSON.stringify(m)); } catch { /* sem espaço */ } };
 const limparMeta = (uid) => { try { localStorage.removeItem(chaveMeta(uid)); } catch { /* ok */ } };
@@ -44,7 +44,8 @@ export async function subirImagem(userId, dataUrl) {
 
 // Junta o que veio da nuvem com o banco local. Pura: ids locais derivam do uuid da nuvem.
 export function juntar(d, nuvem, meta, userId) {
-  const { campanhas: cs, personagens: ps, galeria: gs } = nuvem;
+  const { campanhas: cs, personagens: ps, galeria: gs, admin = [] } = nuvem;
+  meta.c = meta.c || {};
   let campanhas = d.campanhas.map((k) => ({ ...k }));
   let lista = d.lista;
   let galeria = d.galeria;
@@ -104,6 +105,17 @@ export function juntar(d, nuvem, meta, userId) {
   Object.entries(meta.g).forEach(([l, m]) => { if (!gVistos.has(m.id)) { galeria = galeria.filter((g) => g.id !== l); delete meta.g[l]; } });
   galeria = galeria.filter((g) => campanhas.some((k) => k.id === g.campanhaId));
 
+  // administração das campanhas que você mestra (sessões, NPCs, notas)
+  admin.forEach((r) => {
+    const k = campanhas.find((x) => x.nuvemId === r.campanha_id); if (!k) return;
+    const em = Date.parse(r.atualizado_em) || 0;
+    const m = meta.c[k.id];
+    if (m && em <= (m.em || 0) + 1000) return;
+    if (m && JSON.stringify(k.admin || {}) !== m.snap) return; // edição local ainda não enviada
+    k.admin = r.dados || {};
+    meta.c[k.id] = { snap: JSON.stringify(k.admin), em };
+  });
+
   const campanhaAtiva = destino;
   const ativo = lista.some((c) => c.id === d.ativo) ? d.ativo : (lista.find((c) => c.campanhaId === campanhaAtiva) || {}).id || null;
   return { ...d, campanhas, lista, galeria, campanhaAtiva, ativo };
@@ -142,10 +154,15 @@ export function useNuvem(db, setDb) {
         supabase.from('personagens').select('id, campanha_id, dados, atualizado_em').eq('dono_id', uid)
       ]);
       if (c.error) throw c.error; if (p.error) throw p.error;
-      let g = { data: [] };
+      let g = { data: [] }, a = { data: [] };
+      const doMestre = c.data.filter((r) => r.mestre_id === uid).map((r) => r.id);
+      if (doMestre.length) {
+        a = await supabase.from('campanha_mestre').select('campanha_id, dados, atualizado_em').in('campanha_id', doMestre);
+        if (a.error) { if (a.error.code === 'PGRST205') a = { data: [] }; else throw a.error; }
+      }
       if (c.data.length) { g = await supabase.from('galeria').select('id, campanha_id, autor_id, dados, atualizado_em').in('campanha_id', c.data.map((r) => r.id)); if (g.error) { if (g.error.code === 'PGRST205') g = { data: [] }; else throw g.error; } }
       const meta = lerMeta(uid);
-      const nuvem = { campanhas: c.data, personagens: p.data, galeria: g.data };
+      const nuvem = { campanhas: c.data, personagens: p.data, galeria: g.data, admin: a.data };
       setDb((d) => { const m = JSON.parse(JSON.stringify(meta)); const n = juntar(d, nuvem, m, uid); gravarMeta(uid, m); return migrar(n); }, { semDesfazer: true });
       pronto.current = true;
       setUltima(Date.now()); setStatus('ok'); setErro('');
@@ -203,6 +220,17 @@ export function useNuvem(db, setDb) {
 
       const nuvemDe = (campId) => (d.campanhas.find((k) => k.id === campId) || {}).nuvemId;
       const agoraIso = new Date().toISOString(), agoraMs = Date.parse(agoraIso);
+
+      // 2b) administração da campanha (só mestre)
+      meta.c = meta.c || {};
+      const admins = d.campanhas.filter((k) => k.nuvemId && k.papel === 'mestre' && k.admin && (!meta.c[k.id] || meta.c[k.id].snap !== JSON.stringify(k.admin)));
+      if (admins.length) {
+        setStatus('sincronizando');
+        const agoraA = new Date().toISOString();
+        const { error } = await supabase.from('campanha_mestre').upsert(admins.map((k) => ({ campanha_id: k.nuvemId, dados: k.admin, atualizado_em: agoraA })));
+        if (error && error.code !== 'PGRST205' && error.code !== '42P01') throw error;
+        if (!error) { admins.forEach((k) => { meta.c[k.id] = { snap: JSON.stringify(k.admin), em: Date.parse(agoraA) }; }); gravarMeta(uid, meta); }
+      }
 
       // 3) personagens
       const mudados = d.lista.filter((c) => (c.campanhaId == null || nuvemDe(c.campanhaId)) && (!meta.p[c.id] || meta.p[c.id].snap !== JSON.stringify(c)));

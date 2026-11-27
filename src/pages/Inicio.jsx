@@ -112,8 +112,8 @@ export default function Inicio({ db, setDb, camp, ativo, nuvem, modo }) {
                 </div>
                 <p className="small muted" style={{ margin: 0 }}>{pcs.length} personagem{pcs.length === 1 ? '' : 's'} · {sessoes} sess{sessoes === 1 ? 'ão' : 'ões'} · {imgs} imagem{imgs === 1 ? '' : 'ns'}</p>
                 <div className="flex" style={{ gap: 6 }}>
-                  <button type="button" className="btn sm solid" onClick={() => abrir(k.id, mestre ? '#mesa' : pcs.length ? '#ficha' : '#personagens')}>{mestre ? 'Abrir mesa' : pcs.length ? 'Jogar' : 'Escolher personagem'}</button>
-                  <button type="button" className="btn sm" onClick={() => abrir(k.id, '#sessoes')}>Sessões</button>
+                  <button type="button" className="btn sm solid" onClick={() => abrir(k.id, mestre ? '#campanha' : pcs.length ? '#ficha' : '#personagens')}>{mestre ? 'Gerenciar' : pcs.length ? 'Jogar' : 'Escolher personagem'}</button>
+                  <button type="button" className="btn sm" onClick={() => abrir(k.id, mestre ? '#mesa' : '#sessoes')}>{mestre ? 'Mesa' : 'Sessões'}</button>
                   <button type="button" className="btn sm" onClick={() => abrir(k.id, '#galeria')}>Galeria</button>
                   <button type="button" className="btn sm ml camp-sair" title={k.papel === 'jogador' ? 'Sair da campanha' : 'Apagar campanha'}
                     onClick={() => sairOuApagar({ camp: k, db, setDb, nuvem, dialog })}>{k.papel === 'jogador' ? 'Sair' : 'Apagar'}</button>

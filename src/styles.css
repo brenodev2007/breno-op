@@ -786,3 +786,36 @@ section+section{margin-top:4px}
 .pronto .btn{margin-top:auto}
 @media (max-width:760px){.prontos{grid-template-columns:1fr;gap:16px}.sem-pers .btn{width:100%}}
 .undo-toast{white-space:nowrap;max-width:calc(100vw - 24px)}.undo-toast .small{white-space:nowrap}
+
+/* ---- Campanha (administração do mestre) ---- */
+.camp-abas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line2);padding-bottom:0}
+.camp-abas::-webkit-scrollbar{display:none}
+.camp-aba{flex:none;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);font:700 13px Oswald,'Arial Narrow',sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:12px 14px;cursor:pointer;white-space:nowrap}
+.camp-aba:hover{color:var(--tx)}
+.camp-aba.on{color:var(--tx);border-bottom-color:var(--gold)}
+.camp-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;align-items:start}
+.camp-full{grid-column:1/-1}
+.camp-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.camp-nums button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px;background:var(--bg2);border:1px solid var(--line2);border-radius:6px;color:var(--tx);cursor:pointer;font:inherit}
+.camp-nums button:hover{border-color:var(--gold2)}
+.camp-nums b{font:400 30px 'Special Elite',monospace;color:var(--gold)}
+.camp-nums span{font-size:12px;color:var(--mut)}
+.camp-lista{display:flex;flex-direction:column;gap:12px}
+.camp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
+.camp-item{display:flex;align-items:center;gap:16px;padding:16px 18px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;color:var(--tx);font:inherit;text-align:left;cursor:pointer;min-width:0;width:100%}
+.camp-item:hover{border-color:var(--gold2)}
+.camp-item.estatico{cursor:default}
+.camp-item.estatico:hover{border-color:var(--line2)}
+.camp-item-n{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--gold2);color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:20px}
+.camp-item-txt{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.camp-item-desc{color:var(--tx2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5}
+.camp-npc{display:flex;flex-direction:column;gap:10px;text-align:left;color:var(--tx);font:inherit;cursor:pointer}
+.camp-npc:hover{border-color:var(--gold2)}
+.atitude{font:700 10px Oswald,'Arial Narrow',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:3px;border:1px solid var(--line3);color:var(--tx2);white-space:nowrap}
+.atitude.aliado{border-color:#3f6b51;color:#a8e0bd}
+.atitude.hostil{border-color:#a3433a;color:#f0b4a6}
+.atitude.desconhecido{border-style:dashed}
+.mesa-barra{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px}
+.mesa-cod-sm{font-size:20px;letter-spacing:.2em;color:var(--gold);margin-right:12px}
+@media (max-width:860px){.camp-grid{grid-template-columns:1fr}}
+@media (max-width:600px){.camp-cards{grid-template-columns:1fr}.camp-item{padding:14px;gap:12px}.camp-item .btn{flex:none}.mesa-barra .btn{margin-left:0;width:100%}}
