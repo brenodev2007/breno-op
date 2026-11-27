@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { supabase } from '../nuvem.js';
+import { supabase, apagarArquivo } from '../nuvem.js';
 
 export const TAB0 = { cols: 20, rows: 14, mapa: null, tokens: [] };
 const chaveLocal = (id) => 'rpgfichas:tabuleiro:' + (id || 'teste');
@@ -12,6 +12,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   const [tab, setTab] = useState(() => (naNuvem ? null : lerLocal(camp.id)));
   const [erro, setErro] = useState('');
   const pendente = useRef(null);
+  const tabRef = useRef(null); tabRef.current = tab;
 
   // carregar + tempo real
   useEffect(() => {
@@ -79,5 +80,14 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     if (error) setErro(error.message);
   }, [naNuvem, mestre, editar, camp.nuvemId]);
 
-  return { tab, editar, mover, visual, erro, limparErro: () => setErro(''), naNuvem };
+  // Depois de trocar mapa/token: se o arquivo antigo não é mais usado em lugar nenhum, apaga do Storage
+  const limparOrfao = useCallback((url, outrosUsos = '') => {
+    if (!naNuvem || !url || typeof url !== 'string' || url.startsWith('data:') || url.startsWith('blob:')) return;
+    setTimeout(() => {
+      const atual = JSON.stringify(tabRef.current || {}) + outrosUsos;
+      if (!atual.includes(url)) apagarArquivo(nuvem.user && nuvem.user.id, url);
+    }, 2500);
+  }, [naNuvem, nuvem.user]);
+
+  return { tab, editar, mover, visual, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
 }

@@ -231,13 +231,14 @@ export function Combate({ a, camp, nuvem, salvarAdmin }) {
 }
 
 // ---- Rolador de dados do mestre (rolagens secretas) ----
-export function Rolador({ titulo = 'Dados secretos', dica = 'Ninguém vê estas rolagens.' } = {}) {
+export function Rolador({ titulo = 'Dados secretos', dica = 'Ninguém vê estas rolagens.', onRolar } = {}) {
   const [qtd, setQtd] = useState(1);
   const [mod, setMod] = useState(0);
   const [hist, setHist] = useState([]);
   const rolar = (d) => {
     const vals = Array.from({ length: qtd }, () => rnd(d));
     const total = vals.reduce((s, v) => s + v, 0) + mod;
+    if (onRolar) onRolar({ txt: `${qtd}d${d}${mod ? (mod > 0 ? '+' : '') + mod : ''}`, total, vals });
     setHist((h) => [{ id: Date.now() + Math.random(), txt: `${qtd}d${d}${mod ? (mod > 0 ? '+' : '') + mod : ''}`, vals, total, max: vals.every((v) => v === d), min: vals.every((v) => v === 1) }, ...h].slice(0, 12));
   };
   const u = hist[0];

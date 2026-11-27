@@ -21,7 +21,7 @@ class Reserva extends Component {
 
 // Miniatura no tabuleiro: anda, vira, pode ser arrastada, cai a 0 PV e pode carregar luz.
 // Aparência: boneco humano (padrão), imagem recortada em pé (token) ou modelo 3D (.glb).
-export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, onSelecionar, onArrastar }) {
+export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar }) {
   const raiz = useRef();
   const mov = useRef({ andando: false, fase: 0 }); // lido pelas aparências para animar
   const [alvoX, alvoZ] = celulaParaMundo(token.x, token.z, cols, rows);
@@ -85,8 +85,8 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       )}
 
       <Html position={[0, caido ? 0.5 : (ALTURA_BASE + 0.15) * escala, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <div className={'g-rotulo' + (meu ? ' meu' : '') + (token.tipo === 'npc' ? ' npc' : '') + (caido ? ' caido' : '')}>
-          <span>{token.nome}</span>
+        <div className={'g-rotulo' + (meu ? ' meu' : '') + (token.tipo === 'npc' ? ' npc' : '') + (caido ? ' caido' : '') + (agiu ? ' agiu' : '')}>
+          <span>{token.nome}{agiu ? ' · agiu' : ''}</span>
           {token.pvMax > 0 && <i><b style={{ width: Math.max(0, Math.min(100, (token.pv / token.pvMax) * 100)) + '%' }} /></i>}
         </div>
       </Html>

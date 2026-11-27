@@ -1,5 +1,6 @@
 -- RPG Fichas · parte 5 (branch grid-3d): tabuleiro de batalha 3D por campanha
 -- Rode no Supabase: SQL Editor → New query → cole tudo → Run.
+-- Pode rodar quantas vezes precisar: tudo aqui é "criar se não existir / substituir".
 
 create table if not exists tabuleiros (
   campanha_id uuid primary key references campanhas on delete cascade,
@@ -7,11 +8,19 @@ create table if not exists tabuleiros (
   atualizado_em timestamptz default now()
 );
 alter table tabuleiros enable row level security;
+drop policy if exists "tabuleiro: membros veem" on tabuleiros;
+drop policy if exists "tabuleiro: mestre cria" on tabuleiros;
+drop policy if exists "tabuleiro: mestre edita" on tabuleiros;
+drop policy if exists "tabuleiro: mestre apaga" on tabuleiros;
 create policy "tabuleiro: membros veem" on tabuleiros for select using (sou_membro(campanha_id));
 create policy "tabuleiro: mestre cria" on tabuleiros for insert with check (sou_mestre(campanha_id));
 create policy "tabuleiro: mestre edita" on tabuleiros for update using (sou_mestre(campanha_id));
 create policy "tabuleiro: mestre apaga" on tabuleiros for delete using (sou_mestre(campanha_id));
-alter publication supabase_realtime add table tabuleiros;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'tabuleiros') then
+    alter publication supabase_realtime add table tabuleiros;
+  end if;
+end $$;
 
 -- Jogador move só o próprio boneco (o mestre move qualquer um)
 create or replace function mover_token(c uuid, t text, nx int, nz int) returns void
@@ -84,3 +93,13 @@ begin
   end loop;
   raise exception 'Boneco não encontrado';
 end $$;
+
+-- Biblioteca de NPCs do mestre (reutilizáveis em qualquer campanha)
+create table if not exists biblioteca (
+  dono_id uuid primary key references auth.users on delete cascade,
+  dados jsonb not null default '[]',
+  atualizado_em timestamptz default now()
+);
+alter table biblioteca enable row level security;
+drop policy if exists "biblioteca: só o dono" on biblioteca;
+create policy "biblioteca: só o dono" on biblioteca for all using (dono_id = auth.uid()) with check (dono_id = auth.uid());

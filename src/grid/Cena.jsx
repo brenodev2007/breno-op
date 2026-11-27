@@ -1,9 +1,9 @@
-import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import Boneco, { celulaParaMundo, LuzViva } from './Boneco.jsx';
-import Taverna from './Taverna.jsx';
+import { CenarioPronto, bloqueiosDe } from './Presets.jsx';
 
 export const METROS_POR_CASA = 1.5;
 
@@ -137,8 +137,85 @@ function CameraTeclado({ limite }) {
   return null;
 }
 
+// Névoa de guerra: blocos escuros sobre as casas escondidas. Mestre vê translúcido; jogador vê opaco.
+function Nevoa({ celulas, cols, rows, mestre }) {
+  const ref = useRef();
+  const lista = useMemo(() => (celulas || []).map((k) => k.split(',').map(Number)).filter(([x, z]) => x < cols && z < rows), [celulas, cols, rows]);
+  useLayoutEffect(() => {
+    const m = ref.current; if (!m) return;
+    const o = new THREE.Object3D();
+    lista.forEach(([x, z], i) => { const [wx, wz] = celulaParaMundo(x, z, cols, rows); o.position.set(wx, 1.4, wz); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.count = lista.length; m.instanceMatrix.needsUpdate = true;
+  }, [lista, cols, rows]);
+  if (!lista.length) return null;
+  return (
+    <instancedMesh ref={ref} args={[null, null, Math.max(1, cols * rows)]} raycast={() => null} renderOrder={5}>
+      <boxGeometry args={[1.002, 2.8, 1.002]} />
+      <meshBasicMaterial color={mestre ? '#1b1030' : '#030303'} transparent opacity={mestre ? 0.5 : 1} depthWrite={!mestre} />
+    </instancedMesh>
+  );
+}
+
+// Marcações de área (mestre): círculo, cone e seta
+function Marcas({ marcas, cols, rows }) {
+  return (marcas || []).map((m) => {
+    const [x, z] = celulaParaMundo(m.x, m.z, cols, rows);
+    const cor = m.cor || '#d9b46a';
+    if (m.tipo === 'circulo') return (
+      <group key={m.id} position={[x, 0.02, z]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh raycast={() => null}><circleGeometry args={[m.raio, 40]} /><meshBasicMaterial color={cor} transparent opacity={0.18} depthWrite={false} /></mesh>
+        <mesh raycast={() => null}><ringGeometry args={[m.raio - 0.05, m.raio, 48]} /><meshBasicMaterial color={cor} transparent opacity={0.9} /></mesh>
+      </group>
+    );
+    const [x2, z2] = celulaParaMundo(m.x2 ?? m.x, m.z2 ?? m.z, cols, rows);
+    const dx = x2 - x, dz = z2 - z;
+    if (m.tipo === 'cone') {
+      const th = Math.atan2(-dz, dx), comp = Math.max(1, Math.hypot(dx, dz));
+      return (
+        <mesh key={m.id} position={[x, 0.02, z]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+          <circleGeometry args={[comp, 24, th - Math.PI / 6, Math.PI / 3]} />
+          <meshBasicMaterial color={cor} transparent opacity={0.28} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+      );
+    }
+    const ang = Math.atan2(dx, dz);
+    return (
+      <group key={m.id}>
+        <Line points={[[x, 0.05, z], [x2, 0.05, z2]]} color={cor} lineWidth={4} />
+        <mesh position={[x2, 0.06, z2]} rotation={[Math.PI / 2, 0, -ang + Math.PI]} raycast={() => null}><coneGeometry args={[0.2, 0.45, 3]} /><meshBasicMaterial color={cor} /></mesh>
+      </group>
+    );
+  });
+}
+
+// Ping: onda no chão para chamar atenção de todos
+function Pings({ pings, cols, rows }) {
+  const refs = useRef({});
+  useFrame(() => {
+    const agora = Date.now();
+    pings.forEach((p) => {
+      const g = refs.current[p.id]; if (!g) return;
+      const t = Math.min(1, (agora - p.recebido) / 1600);
+      const s = 0.3 + ((t * 2.2) % 1.1) * 1.6;
+      g.scale.set(s, s, s);
+      g.children.forEach((c) => { if (c.material) c.material.opacity = 1 - t; });
+    });
+  });
+  return pings.map((p) => {
+    const [x, z] = celulaParaMundo(p.x, p.z, cols, rows);
+    return (
+      <group key={p.id}>
+        <group ref={(r) => { refs.current[p.id] = r; }} position={[x, 0.05, z]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh raycast={() => null}><ringGeometry args={[0.45, 0.55, 40]} /><meshBasicMaterial color={p.cor || '#ffd27a'} transparent toneMapped={false} /></mesh>
+        </group>
+        <Html position={[x, 0.6, z]} center style={{ pointerEvents: 'none' }}><div className="g-ping">{p.de || 'Ping'}</div></Html>
+      </group>
+    );
+  });
+}
+
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz }) {
+export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente }) {
   const { cols, rows } = tab;
   const [hover, setHover] = useState(null);
   const [arrasto, setArrasto] = useState(null); // { id, x, z } em coordenadas do mundo
@@ -153,7 +230,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
     const x = Math.floor(p.x + cols / 2), z = Math.floor(p.z + rows / 2);
     return x >= 0 && z >= 0 && x < cols && z < rows ? { x, z } : null;
   };
-  const livre = (id, c) => !tab.tokens.some((t) => t.id !== id && t.x === c.x && t.z === c.z);
+  const bloq = useMemo(() => bloqueiosDe(tab.preset), [tab.preset]);
+  const livre = (id, c) => !bloq.has(c.x + ',' + c.z) && !tab.tokens.some((t) => t.id !== id && t.x === c.x && t.z === c.z);
+  const pintando = useRef(null);
+  const pintaveis = ferramenta === 'nevoa+' || ferramenta === 'nevoa-';
+  useEffect(() => { const f = () => { pintando.current = null; }; window.addEventListener('pointerup', f); return () => window.removeEventListener('pointerup', f); }, []);
 
   // soltar o boneco arrastado (em qualquer lugar da tela)
   useEffect(() => {
@@ -186,11 +267,19 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
     }
     const c = celulaDe(e.point);
     setHover((h) => (h && c && h.x === c.x && h.z === c.z ? h : c));
+    if (pintando.current && c && pintando.current !== c.x + ',' + c.z) { pintando.current = c.x + ',' + c.z; onPintar && onPintar(c); }
+  };
+  const apertar = (e) => {
+    if (!pintaveis || e.button !== 0) return;
+    e.stopPropagation();
+    const c = celulaDe(e.point); if (!c) return;
+    pintando.current = c.x + ',' + c.z; onPintar && onPintar(c);
   };
   const clicarChao = (e) => {
     if (e.delta > 6 || arrastoRef.current) return; // arrasto de câmera
     e.stopPropagation();
     const c = celulaDe(e.point); if (!c) return;
+    if (pintaveis) return;
     if (ferramenta && onCasa) { onCasa(c); return; }
     if (sel && podeMover(sel)) { if (livre(sel.id, c)) onMover(sel.id, c.x, c.z); } else onSelecionar(null);
   };
@@ -213,7 +302,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   const distancia = origem && hover ? Math.max(Math.abs(hover.x - origem.x), Math.abs(hover.z - origem.z)) : 0;
   const [hx, hz] = hover ? celulaParaMundo(hover.x, hover.z, cols, rows) : [0, 0];
   const [sx, sz] = origem ? celulaParaMundo(origem.x, origem.z, cols, rows) : [0, 0];
-  const corCasa = ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
+  const corCasa = ferramenta === 'nevoa+' ? '#6b4fb8' : ferramenta === 'nevoa-' ? '#7dff9b' : ferramenta === 'area' ? '#d9b46a' : ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
 
   return (
     <Canvas key={(tab.cenaAtiva || 'base') + ':' + cols + 'x' + rows} shadows dpr={[1, 2]} camera={{ position: [0, maior * 0.48, maior * 0.62], fov: 40, near: 0.1, far: 400 }} gl={{ antialias: true }}
@@ -226,7 +315,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       <ambientLight intensity={0.08 * brilho} />
 
       {/* chão: recebe cliques, movimento do cursor e o arrasto dos bonecos */}
-      <group onClick={clicarChao} onPointerMove={mover} onPointerOut={() => { if (!arrasto) setHover(null); }}>
+      <group onClick={clicarChao} onPointerMove={mover} onPointerDown={apertar} onDoubleClick={(e) => { e.stopPropagation(); const c = celulaDe(e.point); if (c && onPing && !ferramenta) onPing(c); }} onPointerOut={() => { if (!arrasto) setHover(null); }}>
         {tab.mapa ? <Suspense fallback={<ChaoLiso cols={cols} rows={rows} />}><ChaoMapa url={tab.mapa} cols={cols} rows={rows} /></Suspense> : <ChaoLiso cols={cols} rows={rows} />}
         {/* área invisível maior que o tabuleiro: o arrasto não "escapa" pelas bordas */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.001, 0]} visible={false}><planeGeometry args={[cols * 3, rows * 3]} /><meshBasicMaterial /></mesh>
@@ -238,7 +327,10 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
           </Suspense>
         </Protecao>
       )}
-      {tab.preset === 'taverna' && <Taverna cols={cols} rows={rows} />}
+      {tab.preset && <CenarioPronto preset={tab.preset} cols={cols} rows={rows} />}
+      <Marcas marcas={tab.marcas} cols={cols} rows={rows} />
+      <Pings pings={pings} cols={cols} rows={rows} />
+      <Nevoa celulas={tab.nevoa} cols={cols} rows={rows} mestre={verNevoa === 'mestre'} />
       {tab.grade !== false && <LinhasGrid cols={cols} rows={rows} escuro={escuro} />}
       <mesh position={[0, -0.06, 0]} receiveShadow><boxGeometry args={[cols + 0.4, 0.1, rows + 0.4]} /><meshStandardMaterial color="#1d1a16" roughness={0.9} /></mesh>
 
@@ -251,6 +343,9 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
         </mesh>
       )}
 
+      {pendente && hover && (
+        <Line points={[[...celulaParaMundo(pendente.x, pendente.z, cols, rows)].flatMap((v, i) => (i === 0 ? [v, 0.05] : [v])), [hx, 0.05, hz]]} color="#d9b46a" lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />
+      )}
       {origem && hover && distancia > 0 && !ferramenta && (
         <>
           <Line points={[[sx, 0.03, sz], [hx, 0.03, hz]]} color="#d9b46a" lineWidth={2.5} dashed dashSize={0.25} gapSize={0.15} />
@@ -262,11 +357,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
 
       {tab.tokens.map((t) => (
         <Boneco key={t.id} token={t} cols={cols} rows={rows} selecionado={t.id === selecionado} meu={souDono(t)} podeMover={podeMover(t)}
-          arrasto={arrasto && arrasto.id === t.id ? arrasto : null} onSelecionar={onSelecionar} onArrastar={iniciarArraste} />
+          arrasto={arrasto && arrasto.id === t.id ? arrasto : null} agiu={!!(agiram && agiram.has(t.id))} onSelecionar={onSelecionar} onArrastar={iniciarArraste} />
       ))}
 
       <CameraTeclado limite={maior * 0.75} />
-      <OrbitControls makeDefault enabled={!arrasto} target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.25} minDistance={3} maxDistance={maior * 2.2} enableDamping dampingFactor={0.12} />
+      <OrbitControls makeDefault enabled={!arrasto} enableRotate={!pintaveis} target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.25} minDistance={3} maxDistance={maior * 2.2} enableDamping dampingFactor={0.12} />
     </Canvas>
   );
 }

@@ -54,7 +54,18 @@ export default function Ficha({ ativo: c, mudar, salvar }) {
   const armRest = Math.max(0, (c.armadura || 0) - (e.armUsada || 0));
   const fora = ['morto', 'morte_lenta'].includes(e.vida) || e.mente === 'colapso';
 
-  const mostrar = (r) => { setRoll(r); setHistorico((h) => [r, ...h].slice(0, 12)); };
+  const mostrar = (r) => {
+    setRoll(r); setHistorico((h) => [r, ...h].slice(0, 12));
+    // avisa a Mesa (se aberta) para mostrar a rolagem a todos
+    try {
+      window.dispatchEvent(new CustomEvent('rpg:rolagem', { detail: {
+        quem: c.nome || 'Personagem', nome: r.nome, total: r.total, dt: r.dt || null,
+        dados: (r.dados || []).map((d) => ({ lados: d.lados, valor: d.valor, fora: !!d.fora, anulado: !!d.anulado })),
+        veredito: r.falhaCritica ? 'Falha crítica' : r.sucessoCritico ? 'Sucesso crítico' : r.sucesso === true ? 'Sucesso' : r.sucesso === false ? 'Falha' : null,
+        dano: r.dano ?? null
+      } }));
+    } catch { /* ok */ }
+  };
 
   // ---- Executa um teste já preparado (toda a aleatoriedade acontece aqui fora do estado) ----
   const executar = (cfg, op) => {

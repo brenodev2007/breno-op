@@ -10,7 +10,11 @@ import Controles, { Aparencia } from '../grid/Controles.jsx';
 import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
-import { NPCS_TAVERNA } from '../grid/Taverna.jsx';
+import { PRESETS, bloqueiosDe } from '../grid/Presets.jsx';
+import { useAoVivo } from '../grid/aoVivo.js';
+import { tocarAmbiente, pararAmbiente, liberarAudio } from '../grid/somAmbiente.js';
+import { useBiblioteca } from '../grid/biblioteca.js';
+import { FASES } from '../regras.js';
 import Ficha from './Ficha.jsx';
 import { Combate, Rolador, RegrasRapidas, Apresentacao, adminDe, useAdmin } from './Escudo.jsx';
 import Inventario from './Inventario.jsx';
@@ -26,7 +30,46 @@ export default function Mesa(props) {
   const local = !(camp.nuvemId && nuvem.user);
   const euMestre = modo === 'mestre' ? (local || camp.papel === 'mestre') : local && camp.virtual;
   const eu = nuvem.user && nuvem.user.id;
-  const { tab, editar, mover, visual, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const { tab, editar, mover, visual, limparOrfao, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const nomeUser = (nuvem.user && nuvem.user.user_metadata && nuvem.user.user_metadata.nome) || (nuvem.user && nuvem.user.email && nuvem.user.email.split('@')[0]) || (euMestre ? 'Mestre' : (ativo && ativo.nome) || 'Jogador');
+  const aoVivo = useAoVivo({ cid: local ? null : camp.nuvemId, user: nuvem.user || { id: 'local' }, nome: nomeUser, papel: euMestre ? 'mestre' : 'jogador' });
+  const bib = useBiblioteca(euMestre ? nuvem.user : null);
+  const [pings, setPings] = useState([]);
+  const [toastRol, setToastRol] = useState(null);
+  const [area, setArea] = useState({ forma: 'circulo', raio: 2, cor: '#d9b46a' });
+  const [pendente, setPendente] = useState(null); // origem de seta/cone
+  const [somLigado, setSomLigado] = useState(() => { try { return localStorage.getItem('rpgfichas:somMesa') !== 'off'; } catch { return true; } });
+
+  // eventos ao vivo: pings, documentos mostrados pelo mestre, rolagens
+  useEffect(() => aoVivo.ouvir('ping', (p) => {
+    const ping = { ...p, recebido: Date.now() };
+    setPings((l) => [...l, ping]);
+    setTimeout(() => setPings((l) => l.filter((x) => x.id !== ping.id)), 2300);
+  }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => aoVivo.ouvir('doc', (p) => { if (p.doc) setDoc(p.doc); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => aoVivo.ouvir('rolagem', (r) => {
+    setToastRol(r);
+    clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToastRol(null), 4500);
+  }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toastTimer = useRef(null);
+  // rolagens feitas na ficha (dentro da mesa) vão para todos
+  useEffect(() => {
+    const f = (e) => aoVivo.enviar('rolagem', e.detail || {});
+    window.addEventListener('rpg:rolagem', f);
+    return () => window.removeEventListener('rpg:rolagem', f);
+  }, [aoVivo.enviar]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // som ambiente do mapa (cada um pode silenciar só para si)
+  const somTipo = tab ? tab.som || 'nenhum' : 'nenhum';
+  const somVol = tab ? tab.somVol ?? 0.5 : 0.5;
+  useEffect(() => { if (somLigado) tocarAmbiente(somTipo, somVol); else pararAmbiente(); }, [somTipo, somVol, somLigado]);
+  useEffect(() => () => pararAmbiente(), []);
+  useEffect(() => {
+    const liberar = () => { liberarAudio(); if (somLigado) tocarAmbiente(somTipo, somVol); };
+    window.addEventListener('pointerdown', liberar, { once: true });
+    return () => window.removeEventListener('pointerdown', liberar);
+  }, [somLigado, somTipo, somVol]);
+  const alternarSom = () => { const v = !somLigado; setSomLigado(v); try { localStorage.setItem('rpgfichas:somMesa', v ? 'on' : 'off'); } catch { /* ok */ } liberarAudio(); };
   const [ferramenta, setFerramenta] = useState(null); // 'luz' = pôr tochas
   const [cheia, setCheia] = useState(false);
   const [lado, setLado] = useState(true);
@@ -107,7 +150,33 @@ export default function Mesa(props) {
 
   const souDono = (t) => !!(t.dono && t.dono === eu) || (local && !euMestre && t.ref === meuRef);
   const podeMover = (t) => euMestre || souDono(t);
-  const tokensVivos = { ...tab, tokens: tab.tokens.map((t) => (t.ref && vivo[t.ref] ? { ...t, ...vivo[t.ref] } : t)) };
+  const nevoaSet = new Set(tab.nevoa || []);
+  const visiveis = euMestre ? tab.tokens : tab.tokens.filter((t) => souDono(t) || !nevoaSet.has(t.x + ',' + t.z));
+  const tokensVivos = { ...tab, tokens: visiveis.map((t) => (t.ref && vivo[t.ref] ? { ...t, ...vivo[t.ref] } : t)) };
+  const combate = tab.combate && tab.combate.ativo ? tab.combate : null;
+  const agiram = new Set(combate ? combate.agiram || [] : []);
+  const onlineIds = new Set(aoVivo.online.map((o) => o.id));
+
+  // cliques com ferramenta: tochas e marcações
+  const clicarCasa = (c) => {
+    if (ferramenta === 'luz') { editar((n) => { n.luzes = n.luzes || []; if (!n.luzes.some((l) => l.x === c.x && l.z === c.z)) n.luzes.push({ id: uid('luz'), x: c.x, z: c.z, cor: '#ffb35c', raio: 5 }); }); return; }
+    if (ferramenta === 'area') {
+      if (area.forma === 'circulo') { editar((n) => { n.marcas = [...(n.marcas || []), { id: uid('mk'), tipo: 'circulo', x: c.x, z: c.z, raio: area.raio, cor: area.cor }]; }); return; }
+      if (!pendente) { setPendente(c); return; }
+      if (pendente.x !== c.x || pendente.z !== c.z) editar((n) => { n.marcas = [...(n.marcas || []), { id: uid('mk'), tipo: area.forma, x: pendente.x, z: pendente.z, x2: c.x, z2: c.z, cor: area.cor }]; });
+      setPendente(null);
+    }
+  };
+  const pintar = (c) => editar((n) => {
+    const st = new Set(n.nevoa || []); const k = c.x + ',' + c.z;
+    if (ferramenta === 'nevoa+') st.add(k); else st.delete(k);
+    n.nevoa = [...st];
+  });
+  const mudarCombate = (fn) => editar((n) => { n.combate = { ativo: true, rodada: 1, fase: 0, agiram: [], ...(n.combate || {}) }; fn(n.combate); });
+  const mostrarDoc = (d) => {
+    const doc = d.imagem && d.imagem.startsWith('data:') && d.imagem.length > 180000 ? { ...d, imagem: null } : d;
+    if (euMestre) aoVivo.enviar('doc', { doc }); else setDoc(doc);
+  };
   const meuToken = tab.tokens.find((t) => meuRef && t.ref === meuRef);
 
   const entrarNoTabuleiro = async () => {
@@ -136,6 +205,7 @@ export default function Mesa(props) {
   const comCampanha = !camp.virtual;
   const ITENS = euMestre ? [
     ['grupo', 'Grupo', ICONES.grupo],
+    ['rolagens', 'Rolagens', ICONES.rolagens],
     ['tabuleiro', 'Tabuleiro', ICONES.tabuleiro],
     ['mapas', 'Mapas', ICONES.mapas],
     comCampanha && ['combate', 'Combate', ICONES.combate],
@@ -146,6 +216,7 @@ export default function Mesa(props) {
     comCampanha && ['notas', 'Notas', ICONES.notas]
   ].filter(Boolean) : [
     ['ficha', 'Ficha', ICONES.ficha],
+    ['rolagens', 'Rolagens', ICONES.rolagens],
     ['dados', 'Dados', ICONES.dados],
     ['regras', 'Regras', ICONES.regras],
     ['mesa', 'Na mesa', ICONES.grupo],
@@ -165,10 +236,21 @@ export default function Mesa(props) {
           <span className={'mesa-papel ' + (euMestre ? 'mestre' : 'jogador')}>{euMestre ? 'Mestre' : 'Jogador'}</span>
           {nomeCenaAtiva(tab) && <span className="sessao-mapa" title="Mapa atual">{nomeCenaAtiva(tab)}</span>}
           {!local && <span className="sessao-vivo"><i />ao vivo</span>}
+          {aoVivo.online.length > 0 && !local && (
+            <span className="sessao-online" title={aoVivo.online.map((o) => o.nome + (o.papel === 'mestre' ? ' (mestre)' : '')).join(', ')}>
+              {aoVivo.online.slice(0, 6).map((o) => <span key={o.id} className={'sessao-av ' + (o.papel || '')}>{(o.nome || '?').charAt(0).toUpperCase()}</span>)}
+              <span className="muted small">{aoVivo.online.length} online</span>
+            </span>
+          )}
         </div>
         <div className="flex">
           {euMestre && camp.codigo && <span className="muted small">Código <b className="sessao-cod">{camp.codigo}</b></span>}
           {euMestre && !camp.virtual && <a className="btn sm" href="#escudo">Escudo</a>}
+          {euMestre && !combate && <button type="button" className="btn sm" onClick={() => editar((n) => { n.combate = { ativo: true, rodada: 1, fase: 0, agiram: [] }; })}>Iniciar combate</button>}
+          <button type="button" className="btn sm" onClick={alternarSom} title={somLigado ? 'Silenciar o som ambiente (só para você)' : 'Ligar o som ambiente'} aria-pressed={somLigado}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={somLigado ? 'M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14' : 'M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6'} /></svg>
+            {somLigado ? 'Som' : 'Mudo'}
+          </button>
           {!euMestre && ativo && <button type="button" className="btn sm solid" onClick={() => setFichaAberta('ficha')}>Ficha completa</button>}
           <button type="button" className={'btn sm' + (cheia ? ' sessao-minimizar' : '')} onClick={alternarCheia} title={cheia ? 'Minimizar (Esc)' : 'Ocupar a tela inteira'}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={cheia ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} /></svg>
@@ -183,7 +265,9 @@ export default function Mesa(props) {
         <div className="g-palco sessao-palco">
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={(id, x, z) => mover(id, x, z)}
             ferramenta={euMestre ? ferramenta : null}
-            onCasa={(c) => editar((n) => { n.luzes = n.luzes || []; if (!n.luzes.some((l) => l.x === c.x && l.z === c.z)) n.luzes.push({ id: uid('luz'), x: c.x, z: c.z, cor: '#ffb35c', raio: 5 }); })}
+            onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
+            verNevoa={euMestre ? 'mestre' : 'jogador'}
+            onPing={(c) => aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
             onLuz={(id) => editar((n) => { n.luzes = (n.luzes || []).filter((l) => l.id !== id); })}
             onErroMapa={() => dialog.avisar({ titulo: 'Cenário 3D não carregou', mensagem: 'O arquivo pode estar corrompido ou o link expirou.' })} />
           {!euMestre && ativo && !meuToken && (
@@ -192,6 +276,30 @@ export default function Mesa(props) {
               <button type="button" className="btn solid" onClick={entrarNoTabuleiro} disabled={entrando || !meuRef}>{entrando ? 'Entrando…' : meuRef ? 'Entrar no tabuleiro' : 'Sincronizando ficha…'}</button>
             </div>
           )}
+          {combate && (
+            <div className="sessao-combate" role="status">
+              <span className="cap">Combate · Rodada <b>{combate.rodada}</b></span>
+              <div className="sessao-fases">
+                {FASES.map((f, i) => <span key={f.nome} className={i === combate.fase ? 'on' : i < combate.fase ? 'feita' : ''} title={f.desc}>{f.nome}</span>)}
+              </div>
+              {euMestre && (
+                <div className="flex" style={{ gap: 6 }}>
+                  {sel && <button type="button" className="btn sm" onClick={() => mudarCombate((c) => { const s2 = new Set(c.agiram || []); if (s2.has(sel)) s2.delete(sel); else s2.add(sel); c.agiram = [...s2]; })}>{agiram.has(sel) ? 'Desmarcar' : 'Marcar'} “{(tab.tokens.find((t) => t.id === sel) || {}).nome}” como já agiu</button>}
+                  <button type="button" className="btn sm solid" onClick={() => mudarCombate((c) => { if (c.fase < FASES.length - 1) c.fase += 1; else { c.fase = 0; c.rodada += 1; c.agiram = []; } })}>{combate.fase < FASES.length - 1 ? 'Próxima fase' : 'Nova rodada'}</button>
+                  <button type="button" className="btn sm" onClick={() => editar((n) => { n.combate = null; })}>Encerrar</button>
+                </div>
+              )}
+            </div>
+          )}
+          {toastRol && (
+            <div className={'sessao-rol ' + (toastRol.veredito ? (/Falha/.test(toastRol.veredito) ? 'ruim' : 'bom') : '')} role="status" aria-live="polite">
+              <span className="cap">{toastRol.quem || toastRol.de} · {toastRol.nome}</span>
+              <b className="disp">{toastRol.total}</b>
+              {toastRol.veredito && <span>{toastRol.veredito}{toastRol.dt ? ` (DT ${toastRol.dt})` : ''}</span>}
+            </div>
+          )}
+          {euMestre && (ferramenta === 'nevoa+' || ferramenta === 'nevoa-') && <div className="sessao-ferramenta">Pincel de névoa: {ferramenta === 'nevoa+' ? 'esconder' : 'revelar'} · arraste sobre as casas <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
+          {euMestre && ferramenta === 'area' && <div className="sessao-ferramenta">{area.forma === 'circulo' ? 'Clique no centro da área' : pendente ? 'Agora clique no destino' : 'Clique na origem'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPendente(null); }}>Pronto</button></div>}
           {transicao && <div className="sessao-transicao" aria-live="polite"><span className="cap">Novo lugar</span><b className="disp">{transicao}</b></div>}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
           <p className="g-dica">Arraste o boneco até a casa (ou clique nele e depois na casa) · arraste o chão para girar · roda ou pinça para zoom · WASD move a câmera, Q/E gira, setas movem o boneco</p>
@@ -212,18 +320,21 @@ export default function Mesa(props) {
           {lado && (
             <div className="sessao-conteudo">
               {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
-              {aba === 'ficha' && meuToken && <Aparencia token={meuToken} visual={visual} naNuvem={naNuvem} eu={eu} />}
+              {aba === 'ficha' && meuToken && <Aparencia token={meuToken} visual={visual} naNuvem={naNuvem} eu={eu} limparOrfao={limparOrfao} />}
               {aba === 'mesa' && <ListaMesa tab={tab} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
-              {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} />}
+              {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
+              {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
               {aba === 'tabuleiro' && (
-                <Controles tab={tab} editar={editar} visual={visual} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover} ferramenta={ferramenta} setFerramenta={setFerramenta} />
+                <Controles tab={tab} editar={editar} visual={visual} limparOrfao={limparOrfao} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover}
+                  ferramenta={ferramenta} setFerramenta={(f) => { setFerramenta(f); setPendente(null); }} area={area} setArea={setArea} bib={bib} />
               )}
               {aba === 'mapas' && <MapasPainel tab={tab} editar={editar} />}
               {aba === 'combate' && <Combate a={admin} camp={camp} nuvem={nuvem} salvarAdmin={salvarAdmin} />}
-              {aba === 'dados' && (euMestre ? <Rolador /> : <Rolador titulo="Dados" dica="Rolagem livre. Para testes com perícia, use Ficha → Rolar e agir." />)}
+              {aba === 'dados' && (euMestre ? <Rolador /> : <Rolador titulo="Dados" dica="Todos na mesa veem. Para testes com perícia, use Ficha → Rolar e agir."
+                onRolar={(r) => aoVivo.enviar('rolagem', { quem: (ativo && ativo.nome) || nomeUser, nome: r.txt, total: r.total, dados: r.vals.map((v) => ({ valor: v })) })} />)}
               {aba === 'regras' && <section className="panel stack s"><span className="plate">Regras rápidas</span><RegrasRapidas /></section>}
               {aba === 'npcs' && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} />}
-              {aba === 'docs' && <DocsRapido a={admin} mostrar={setDoc} />}
+              {aba === 'docs' && <DocsRapido a={admin} mostrar={mostrarDoc} paraTodos={!local} />}
               {aba === 'notas' && (
                 <section className="panel stack s">
                   <div className="escudo-topo"><span className="plate">Notas da sessão</span><span className="muted small ml">só você vê</span></div>
@@ -328,7 +439,7 @@ function ListaMesa({ tab, sel, setSel, souDono, vivo }) {
 }
 
 // Mestre: o grupo com PV/PD ao vivo e ajustes rápidos
-function Grupo({ fichas, local, alterar, eu }) {
+function Grupo({ fichas, local, alterar, eu, online = new Set() }) {
   if (local) return <p className="muted small" style={{ margin: 0 }}>Na mesa de teste não há jogadores conectados. Use a aba Tabuleiro.</p>;
   if (!fichas.length) return <p className="muted small" style={{ margin: 0 }}>Nenhum personagem na campanha ainda. Convide os jogadores (código no topo) e peça para colocarem o personagem nela.</p>;
   return (
@@ -351,7 +462,7 @@ function Grupo({ fichas, local, alterar, eu }) {
               <Avatar c={c} size={38} />
               <div style={{ minWidth: 0, flex: 1 }}>
                 <b className="ellipsis" style={{ display: 'block' }}>{nomeCompleto(c) || 'Sem nome'}</b>
-                <span className="muted small">{r.dono_id === eu ? 'Seu personagem' : r.jogador}</span>
+                <span className="muted small"><i className={'sessao-dot' + (online.has(r.dono_id) ? ' on' : '')} title={online.has(r.dono_id) ? 'Online' : 'Offline'} />{r.dono_id === eu ? 'Seu personagem' : r.jogador}</span>
               </div>
             </div>
             {linha('PV', 'pv', e.pv, c.pv, () => alterar(r, (s) => { s.pv = Math.max(0, s.pv - 1); }), () => alterar(r, (s, p) => { s.pv = Math.min(p.pv, s.pv + 1); }))}
@@ -402,6 +513,7 @@ const ICONES = {
   notas: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   ficha: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 18c.6-1.8 1.8-3 3-3s2.4 1.2 3 3',
   itens: 'M20 7H4v13h16zM16 7V4H8v3M4 12h16',
+  rolagens: 'M3 5h18M3 12h18M3 19h12M18 17l3 3-3 3',
   mapas: 'M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16'
 };
 
@@ -446,7 +558,7 @@ function NpcsRapido({ a, tab, editar, salvarAdmin }) {
 }
 
 // Documentos para mostrar aos jogadores em tela cheia
-function DocsRapido({ a, mostrar }) {
+function DocsRapido({ a, mostrar, paraTodos }) {
   if (!a.docs.length) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Nenhum documento. Crie no Escudo → Documentos.</p></section>;
   return (
     <section className="panel stack s">
@@ -455,7 +567,7 @@ function DocsRapido({ a, mostrar }) {
         {a.docs.map((d) => (
           <li key={d.id}>
             <span className="escudo-doc-txt"><b className="ellipsis">{d.titulo || 'Sem título'}</b><span className="cap muted small">{d.tipo}</span></span>
-            <button type="button" className="btn sm solid" onClick={() => mostrar(d)}>Mostrar</button>
+            <button type="button" className="btn sm solid" onClick={() => mostrar(d)} title={paraTodos ? 'Abre na tela de todos os jogadores' : 'Mostrar em tela cheia'}>{paraTodos ? 'Mostrar a todos' : 'Mostrar'}</button>
           </li>
         ))}
       </ul>
@@ -511,15 +623,25 @@ function MapasPainel({ tab, editar }) {
       </ul>
       <div className="mapas-modelos">
         <span className="cap small">Modelos prontos</span>
-        <button type="button" className="mapas-modelo" onClick={() => editar((t) => {
-          novaCena(t, nome.trim() || 'Taverna do Corvo');
-          t.preset = 'taverna'; t.cols = 16; t.rows = 12; t.ambiente = 'interior'; t.brilho = 1; t.grade = true; t.luzes = []; t.mapa = null; t.mapa3d = null;
-          const pjs = t.tokens.filter((k) => k.tipo === 'pj').map((k, i) => ({ ...k, x: 7 + (i % 3), z: 11 - Math.floor(i / 3) }));
-          t.tokens = [...pjs, ...NPCS_TAVERNA.map((n, i) => ({ id: 'tav' + Date.now().toString(36) + i, tipo: 'npc', pv: 8, pvMax: 8, altura: 1, ...n }))];
-        })}>
-          <svg className="mapas-modelo-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 8h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M6 8c0-2 1.5-3 3-3 .8-1.2 2.6-1.5 3.8-.4C14.5 4.2 16 5.6 15 8" /></svg>
-          <span><b>Taverna</b><span className="muted small">Balcão, lareira, mesas, barris e 4 NPCs · 16×12</span></span>
-        </button>
+        {Object.entries(PRESETS).map(([k, pr]) => (
+          <button key={k} type="button" className="mapas-modelo" onClick={() => editar((t) => {
+            novaCena(t, nome.trim() || pr.nome);
+            t.preset = k; t.cols = pr.cols; t.rows = pr.rows; t.ambiente = pr.ambiente; t.brilho = pr.brilho || 1; t.grade = true; t.mapa = null; t.mapa3d = null;
+            t.som = pr.som; t.somVol = 0.5; t.nevoa = []; t.marcas = [];
+            t.luzes = (pr.luzes || []).map((l, i) => ({ id: 'luz' + i + Date.now().toString(36), cor: '#ffb35c', raio: 5, ...l }));
+            const bloq = bloqueiosDe(k);
+            const pjs = t.tokens.filter((x) => x.tipo === 'pj').map((x, i) => {
+              let px = pr.entrada[0] + (i % 3) - 1, pz = pr.entrada[1] - Math.floor(i / 3);
+              px = Math.max(0, Math.min(pr.cols - 1, px)); pz = Math.max(0, Math.min(pr.rows - 1, pz));
+              while (bloq.has(px + ',' + pz) && px < pr.cols - 1) px += 1;
+              return { ...x, x: px, z: pz };
+            });
+            t.tokens = [...pjs, ...pr.npcs.map((n, i) => ({ id: 'np' + Date.now().toString(36) + i, tipo: 'npc', pv: 8, pvMax: 8, altura: 1, ...n }))];
+          })}>
+            <svg className="mapas-modelo-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONE_MAPA[k] || ICONE_MAPA.taverna} /></svg>
+            <span><b>{pr.nome}</b><span className="muted small">{pr.desc} · {pr.cols}×{pr.rows}</span></span>
+          </button>
+        ))}
       </div>
       <div className="mapas-novo">
         <input className="field" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do novo mapa (ex.: Floresta)" aria-label="Nome do novo mapa" />
@@ -528,6 +650,39 @@ function MapasPainel({ tab, editar }) {
           <button type="button" className="btn" onClick={() => criar(true)}>Duplicar o atual</button>
         </div>
       </div>
+    </section>
+  );
+}
+
+const ICONE_MAPA = {
+  taverna: 'M5 8h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M6 8c0-2 1.5-3 3-3 .8-1.2 2.6-1.5 3.8-.4C14.5 4.2 16 5.6 15 8',
+  floresta: 'M12 2l5 8h-3l4 6H6l4-6H7zM12 16v6',
+  rua: 'M4 22V8l8-5 8 5v14M9 22v-6h6v6M8 11h2M14 11h2',
+  mansao: 'M3 21V9l9-6 9 6v12M7 21v-8h4v8M15 13h3v3h-3zM12 3v3',
+  laboratorio: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9'
+};
+
+// Registro de rolagens da mesa (todos veem)
+function Rolagens({ lista }) {
+  if (!lista.length) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Nenhuma rolagem ainda. Quando alguém rolar na ficha ou nos dados, aparece aqui para todos.</p></section>;
+  return (
+    <section className="panel stack s">
+      <span className="plate">Rolagens da mesa</span>
+      <ul className="sessao-rolagens">
+        {lista.map((r) => (
+          <li key={r.id}>
+            <div className="flex nowrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+              <span className="ellipsis"><b>{r.quem || r.de}</b> <span className="muted small">· {r.nome}</span></span>
+              <b className={'disp sessao-rol-total' + (r.veredito ? (/Falha/.test(r.veredito) ? ' ruim' : ' bom') : '')}>{r.total}</b>
+            </div>
+            <span className="muted small">
+              {(r.dados || []).map((d, i) => <span key={i} className={d.fora || d.anulado ? 'sessao-dado-fora' : ''}>{i ? ' · ' : ''}{d.lados ? 'd' + d.lados + ':' : ''}{d.valor}</span>)}
+              {r.veredito ? ' — ' + r.veredito : ''}{r.dt ? ' (DT ' + r.dt + ')' : ''}{r.dano != null ? ' · dano ' + r.dano : ''}
+              {' · '}{new Date(r.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

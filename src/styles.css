@@ -1069,3 +1069,37 @@ section+section{margin-top:4px}
 .mapas-modelo>span{display:flex;flex-direction:column;gap:2px}
 .mapas-modelo-ic{width:34px;height:34px;flex:none;color:var(--gold)}
 .sessao.cheia .sessao-topo,.sessao.cheia .sessao-lado,.sessao.cheia > .backup-banner{z-index:30}
+
+/* ---- Mesa ao vivo: combate, rolagens, presença, pings ---- */
+.sessao-combate{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:8px;background:rgba(20,12,10,.9);border:1px solid var(--pv);border-radius:12px;padding:10px 14px;max-width:calc(100% - 24px);backdrop-filter:blur(6px)}
+.sessao-combate>.cap{font-size:12px;color:#f0b4a6}
+.sessao-combate>.cap b{font:400 18px 'Special Elite',monospace;color:#fff;margin-left:4px}
+.sessao-fases{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.sessao-fases span{font:700 11px Oswald,'Arial Narrow',sans-serif;letter-spacing:.05em;text-transform:uppercase;padding:5px 10px;border-radius:99px;border:1px solid var(--line3);color:var(--mut)}
+.sessao-fases span.feita{opacity:.45}
+.sessao-fases span.on{border-color:var(--gold);color:#1a1608;background:var(--gold)}
+.sessao.cheia .sessao-combate{top:76px}
+.sessao-rol{position:absolute;left:16px;bottom:44px;z-index:3;display:flex;flex-direction:column;gap:2px;min-width:180px;max-width:min(360px,calc(100% - 32px));background:rgba(16,17,18,.92);border:1px solid var(--line3);border-left:4px solid var(--gold);border-radius:10px;padding:10px 14px;animation:rolEntra .25s ease-out;backdrop-filter:blur(6px)}
+.sessao-rol.bom{border-left-color:#5fb37e}
+.sessao-rol.ruim{border-left-color:var(--pv)}
+.sessao-rol .cap{font-size:11px;color:var(--mut)}
+.sessao-rol b{font-size:34px;line-height:1.05}
+@keyframes rolEntra{from{transform:translateY(10px);opacity:0}}
+.sessao-rolagens{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sessao-rolagens li{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:var(--bg2);border:1px solid var(--line2);border-radius:8px}
+.sessao-rol-total{font-size:22px}
+.sessao-rol-total.bom{color:#a8e0bd}.sessao-rol-total.ruim{color:var(--err)}
+.sessao-dado-fora{text-decoration:line-through;opacity:.6}
+.sessao-online{display:inline-flex;align-items:center;gap:6px}
+.sessao-av{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:700 11px Barlow,sans-serif;background:var(--panel2);border:2px solid #5fb37e;color:var(--tx);margin-left:-6px}
+.sessao-av:first-child{margin-left:0}
+.sessao-av.mestre{border-color:var(--gold)}
+.sessao-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line3);margin-right:6px;vertical-align:middle}
+.sessao-dot.on{background:#5fb37e}
+.g-ping{font:700 12px Barlow,sans-serif;color:#1a1608;background:#ffd27a;padding:2px 8px;border-radius:99px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.g-rotulo.agiu span{opacity:.55;border-style:dashed}
+.g-seg2{display:grid!important;grid-template-columns:1fr 1fr}
+.g-seg3{display:grid!important;grid-template-columns:1fr 1fr 1fr}
+.g-bib{display:flex;align-items:center;gap:4px}
+.g-bib>button:first-child{flex:1;min-width:0}
+@media (max-width:760px){.sessao-rol{bottom:12px}.sessao-combate{padding:8px 10px}.sessao-fases span{padding:4px 7px;font-size:10px}}

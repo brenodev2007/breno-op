@@ -55,6 +55,16 @@ export async function subirImagem(userId, dataUrl) {
   return supabase.storage.from('imagens').getPublicUrl(caminho).data.publicUrl;
 }
 
+// Apaga um arquivo que este usuário enviou ao Storage (ignora links de fora ou de outra pessoa)
+export async function apagarArquivo(userId, url) {
+  if (!supabase || !userId || typeof url !== 'string') return;
+  const marca = '/storage/v1/object/public/imagens/';
+  const i = url.indexOf(marca); if (i < 0) return;
+  const caminho = decodeURIComponent(url.slice(i + marca.length).split('?')[0]);
+  if (!caminho.startsWith(userId + '/')) return;
+  await supabase.storage.from('imagens').remove([caminho]).catch(() => {});
+}
+
 // Envia um modelo 3D (.glb) para o Storage e devolve o link público
 export async function subirModelo(userId, arquivo) {
   const caminho = `${userId}/mapas/${uuid()}.glb`;
