@@ -55,6 +55,18 @@ export default function Galeria({ db, setDb, camp, doGrupo }) {
   };
   const baixar = () => { const a = document.createElement('a'); a.href = atual.url; a.download = (atual.titulo || 'imagem') + '.jpg'; a.click(); };
 
+  if (camp.virtual) {
+    return (
+      <div className="narrow stack">
+        <section className="head" style={{ marginBottom: 0 }}><h1 className="disp">Galeria</h1></section>
+        <div className="panel stack s" style={{ maxWidth: 560 }}>
+          <b>A galeria é da campanha.</b>
+          <span className="muted">O personagem aberto não está em nenhuma campanha. Coloque-o numa campanha (Personagens → ⋯ → Colocar na campanha) para ver e enviar mapas, pistas e imagens da mesa.</span>
+          <a className="btn" style={{ alignSelf: 'flex-start' }} href="#personagens">Ir para Personagens</a>
+        </div>
+      </div>
+    );
+  }
   return (
     <>
       <section className="head">

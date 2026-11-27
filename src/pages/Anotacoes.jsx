@@ -6,7 +6,7 @@ import { useDialog } from '../components/Modal.jsx';
 
 const PADRAO = [{ id: 1, tag: 'Missão', titulo: 'Missão 1 — sessão 1', texto: '' }];
 
-export default function Anotacoes({ ativo: c, mudar }) {
+export default function Anotacoes({ ativo: c, mudar, salvar }) {
   const [sel, setSel] = useState(null);
   const [tag, setTag] = useState('Todas');
   const [q, setQ] = useState('');
@@ -15,7 +15,7 @@ export default function Anotacoes({ ativo: c, mudar }) {
   const dialog = useDialog();
 
   useEffect(() => { if (c && !c.notas) mudar((p) => { p.notas = PADRAO; }); }, [c?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!c) return <SemPersonagem />;
+  if (!c) return <SemPersonagem salvar={salvar} />;
 
   const notas = c.notas || PADRAO;
   const busca = q.toLowerCase();

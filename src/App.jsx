@@ -29,6 +29,7 @@ const ABAS = [
   ['galeria', 'Galeria', 'M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21']
 ];
 const ENGRENAGEM = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
+const SEM_CAMPANHA = { id: null, nome: 'Sem campanha', sistema: 'op2', virtual: true };
 const DO_PERS = ['ficha', 'inventario', 'anotacoes', 'sessoes'];
 const DIA = 86400000;
 const MAX_DESFAZER = 30;
@@ -93,16 +94,35 @@ export default function App() {
     configurarSom(cfg);
   }, [cfg]);
 
-  // ---- Campanha ativa ----
-  const camp = db.campanhas.find((k) => k.id === db.campanhaAtiva) || db.campanhas[0];
-  const doGrupo = db.lista.filter((c) => c.campanhaId === camp.id);
-  const ativo = doGrupo.find((c) => c.id === db.ativo) || null;
+  const nuvem = useNuvem(db, setDb);
+  // modo de jogo escolhido ao entrar (fica salvo neste aparelho)
+  const [modo, setModoBruto] = useState(() => { try { return localStorage.getItem('rpgfichas:modo'); } catch { return null; } });
+  const escolherModo = (m) => { try { if (m) localStorage.setItem('rpgfichas:modo', m); else localStorage.removeItem('rpgfichas:modo'); } catch { /* ok */ } setModoBruto(m); };
+  useEffect(() => { if (nuvem.carregado && !nuvem.user && modo) escolherModo(null); }, [nuvem.carregado, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- Modo e campanha ativa ----
+  // Jogador: vê todos os seus personagens; a campanha é a do personagem ativo (ou nenhuma).
+  // Mestre: só as campanhas que mestra; a lista é a dos personagens (NPCs) daquela campanha.
+  const modoEf = nuvem.user ? modo || 'jogador' : 'jogador';
+  const ehMestre = modoEf === 'mestre';
+  let camp, doGrupo, ativo;
+  if (ehMestre) {
+    const vis = db.campanhas.filter((k) => k.papel === 'mestre' || !k.nuvemId);
+    camp = vis.find((k) => k.id === db.campanhaAtiva) || vis[0] || SEM_CAMPANHA;
+    doGrupo = camp.virtual ? [] : db.lista.filter((c) => c.campanhaId === camp.id);
+    ativo = doGrupo.find((c) => c.id === db.ativo) || null;
+  } else {
+    doGrupo = db.lista;
+    ativo = db.lista.find((c) => c.id === db.ativo) || null;
+    camp = (ativo && db.campanhas.find((k) => k.id === ativo.campanhaId)) || SEM_CAMPANHA;
+  }
 
   const [rotaBase, editId] = hash.split('/');
   const rota = ABAS.some(([k]) => k === rotaBase) || rotaBase === 'ajustes' ? rotaBase : rotaBase === 'editar' ? 'personagens' : 'inicio';
 
   const salvar = (c) => setDb((d) => {
-    const n = { ...c, campanhaId: c.campanhaId || d.campanhaAtiva };
+    // mestre cria NPCs na campanha aberta; jogador cria personagens sem campanha (atribui depois)
+    const n = { ...c, campanhaId: c.campanhaId != null ? c.campanhaId : ehMestre && !camp.virtual ? camp.id : null };
     const lista = d.lista.some((x) => x.id === n.id) ? d.lista.map((x) => (x.id === n.id ? n : x)) : [...d.lista, n];
     return { ...d, ativo: n.id, lista };
   });
@@ -123,16 +143,11 @@ export default function App() {
   const base = cfg.ultimoBackup || cfg.criado;
   const lembrar = cfg.lembreteDias > 0 && Date.now() - base > cfg.lembreteDias * DIA && (!cfg.lembrarEm || Date.now() > cfg.lembrarEm);
   const diasSem = Math.floor((Date.now() - base) / DIA);
-  const nuvem = useNuvem(db, setDb);
-  // modo de jogo escolhido ao entrar (fica salvo neste aparelho)
-  const [modo, setModoBruto] = useState(() => { try { return localStorage.getItem('rpgfichas:modo'); } catch { return null; } });
-  const escolherModo = (m) => { try { if (m) localStorage.setItem('rpgfichas:modo', m); else localStorage.removeItem('rpgfichas:modo'); } catch { /* ok */ } setModoBruto(m); };
-  useEffect(() => { if (nuvem.carregado && !nuvem.user && modo) escolherModo(null); }, [nuvem.carregado, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
   const exportar = () => { baixarBackup(db); config({ ultimoBackup: Date.now(), lembrarEm: null }); };
 
-  const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem };
-  const mestre = modo === 'mestre' && (camp.papel === 'mestre' || !camp.nuvemId);
-  const abas = ABAS.filter(([k]) => k !== 'mesa' || modo === 'mestre');
+  const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem, modo: modoEf };
+  const mestre = ehMestre && !camp.virtual;
+  const abas = ABAS.filter(([k]) => k !== 'mesa' || ehMestre);
 
   // link de convite: #entrar/CODIGO
   useEffect(() => {
@@ -175,7 +190,7 @@ export default function App() {
           </nav>
           {nuvem.user && (
             <button type="button" className={'modo-pill ' + (modo || 'jogador')} onClick={() => escolherModo(null)} title="Trocar entre mestre e jogador">
-              {modo === 'mestre' ? '🎭 Mestre' : '🎲 Jogador'}<span className="modo-trocar">trocar</span>
+              {modo === 'mestre' ? 'Mestre' : 'Jogador'}<span className="modo-trocar">trocar</span>
             </button>
           )}
           {nuvem.disponivel && (
@@ -188,17 +203,18 @@ export default function App() {
           </a>
         </div>
       </header>
-      {rota !== 'inicio' && <CampanhaBar db={db} setDb={setDb} camp={camp} nuvem={nuvem} modo={modo} />}
+      {rota !== 'inicio' && ehMestre && <CampanhaBar db={db} setDb={setDb} camp={camp} nuvem={nuvem} modo={modoEf} />}
       {DO_PERS.includes(rota) && (
         <div className="contexto">
           <div className="wrap contexto-in">
-            <a href="#inicio" className="contexto-camp cap">← {camp.nome}</a>
+            <a href="#inicio" className="contexto-camp cap">← {ehMestre ? camp.nome : 'Início'}</a>
             {mestre && <span className="badge-mestre cap">Mestre</span>}
             <span className="muted" aria-hidden="true">›</span>
             {ativo ? (
               <>
                 <Avatar c={ativo} size={30} />
                 <span className="contexto-txt"><span className="muted small">{(ABAS.find(([k]) => k === rota) || [])[1]} de</span> <b className="disp">{nomeCompleto(ativo)}</b></span>
+                {!ehMestre && <a href="#personagens" className={'contexto-tag' + (camp.virtual ? ' solo' : '')} title="Mudar campanha do personagem">{camp.virtual ? 'Sem campanha' : camp.nome}</a>}
                 {doGrupo.length > 1 && (
                   <select className="field slim contexto-sel" aria-label="Trocar personagem" value={ativo.id} onChange={(ev) => setDb((d) => ({ ...d, ativo: ev.target.value }))}>
                     {doGrupo.map((c) => <option key={c.id} value={c.id}>{nomeCompleto(c) || 'Sem nome'}</option>)}
@@ -214,15 +230,15 @@ export default function App() {
         <div className="wrap">
           <div className="backup-banner" role="status">
             {pwa.atualizacao
-              ? <><span>✨ Há uma versão nova do RPG Fichas.</span><button type="button" className="btn sm solid" onClick={atualizar}>Atualizar agora</button></>
-              : <span>📴 Sem internet — tudo continua funcionando e salvando neste aparelho.</span>}
+              ? <><span>Há uma versão nova do RPG Fichas.</span><button type="button" className="btn sm solid" onClick={atualizar}>Atualizar agora</button></>
+              : <span>Sem internet — tudo continua funcionando e salvando neste aparelho.</span>}
           </div>
         </div>
       )}
       {lembrar && (
         <div className="wrap">
           <div className="backup-banner" role="status">
-            <span>💾 {cfg.ultimoBackup ? `Seu último backup foi há ${diasSem} dias.` : 'Você ainda não fez nenhum backup.'} Os dados ficam só neste navegador.</span>
+            <span>{cfg.ultimoBackup ? `Seu último backup foi há ${diasSem} dias.` : 'Você ainda não fez nenhum backup.'} Os dados ficam só neste navegador.</span>
             <span className="flex nowrap" style={{ gap: 6 }}>
               <button type="button" className="btn sm solid" onClick={exportar}>Exportar agora</button>
               <button type="button" className="btn sm" onClick={() => config({ lembrarEm: Date.now() + 3 * DIA })}>Lembrar depois</button>

@@ -37,7 +37,7 @@ export default function TestModal({ cfg, e, onRolar, onClose }) {
 
   return (
     <Modal titulo={cfg.titulo} onClose={onClose} largura={540}
-      acoes={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button type="button" data-autofocus className="btn solid lg" onClick={rolar}>🎲 Rolar</button></>}>
+      acoes={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button type="button" data-autofocus className="btn solid lg" onClick={rolar}>Rolar</button></>}>
       <div className="stack s" style={{ gap: 18 }}>
         {cfg.info && <p className="muted small" style={{ margin: 0 }}>{cfg.info}</p>}
 

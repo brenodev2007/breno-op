@@ -3,10 +3,10 @@ import { FILTROS, TIPOS } from '../data.js';
 import { nextId } from '../store.js';
 import { Stepper, IconDel, SemPersonagem } from '../ui.jsx';
 
-export default function Inventario({ ativo: c, mudar }) {
+export default function Inventario({ ativo: c, mudar, salvar }) {
   const [filtro, setFiltro] = useState('todos');
   const [f, setF] = useState({ nome: '', tipo: 'Arma', det: '' });
-  if (!c) return <SemPersonagem />;
+  if (!c) return <SemPersonagem salvar={salvar} />;
 
   const itens = c.inventario || [];
   const vis = itens.filter((i) => filtro === 'todos' || i.tipo === filtro);

@@ -61,7 +61,7 @@ export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
           <label className="lbl">Volume · {cfg.volume}%
             <input type="range" min="0" max="100" step="5" value={cfg.volume} disabled={!cfg.som} onChange={(ev) => config({ volume: +ev.target.value })} />
           </label>
-          <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={testarSom}>🎲 Testar som</button>
+          <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={testarSom}>Testar som</button>
           <p className="muted small" style={{ margin: 0 }}>Sucesso crítico toca um acorde; falha crítica, um tom grave.</p>
         </section>
 
@@ -72,7 +72,7 @@ export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
           ) : pwa.podeInstalar ? (
             <>
               <p style={{ margin: 0 }}>Instale o RPG Fichas para abrir pelo ícone, em tela cheia, e jogar mesmo sem internet.</p>
-              <button type="button" className="btn solid" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await instalar()) dialog.avisar({ titulo: 'Instalado!', mensagem: 'Procure o ícone do RPG Fichas na tela inicial ou no menu de apps.' }); }}>📲 Instalar no aparelho</button>
+              <button type="button" className="btn solid" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await instalar()) dialog.avisar({ titulo: 'Instalado!', mensagem: 'Procure o ícone do RPG Fichas na tela inicial ou no menu de apps.' }); }}>Instalar no aparelho</button>
             </>
           ) : ehIOS() ? (
             <p style={{ margin: 0 }}>No iPhone/iPad: abra no <b>Safari</b>, toque em <b>Compartilhar</b> (□↑) e escolha <b>Adicionar à Tela de Início</b>.</p>

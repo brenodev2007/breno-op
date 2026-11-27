@@ -13,7 +13,12 @@ export default function EscolhaModo({ db, setDb, nuvem, escolher }) {
   const souMestre = (k) => k.papel === 'mestre' || !k.nuvemId;
   const doMestre = db.campanhas.filter(souMestre);
   const meus = (k) => db.lista.filter((c) => c.campanhaId === k.id);
-  const deJogador = db.campanhas.filter((k) => k.papel === 'jogador' || meus(k).length);
+  const convidado = db.campanhas.filter((k) => k.papel === 'jogador');
+  const jogarCom = (c) => {
+    setDb((d) => ({ ...d, ativo: c.id, campanhaAtiva: c.campanhaId || d.campanhaAtiva }), { semDesfazer: true });
+    escolher('jogador');
+    location.hash = '#ficha';
+  };
 
   const abrir = (k, modo) => {
     setDb((d) => {
@@ -45,12 +50,12 @@ export default function EscolhaModo({ db, setDb, nuvem, escolher }) {
             <h1 className="disp escolha-h">Como você vai jogar hoje?</h1>
             <div className="escolha-papeis">
               <button type="button" className="escolha-papel" onClick={() => setPasso('jogador')}>
-                <span className="escolha-ic" aria-hidden="true">🎲</span>
+                <svg className="escolha-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 2v6l9-1M12 8L3 7M12 8l5 9H7zM12 22v-5" /></svg>
                 <span className="disp">Jogador</span>
                 <span className="muted small">Abrir minha ficha, rolar dados, cuidar do inventário e das anotações.</span>
               </button>
               <button type="button" className="escolha-papel mestre" onClick={() => setPasso('mestre')}>
-                <span className="escolha-ic" aria-hidden="true">🎭</span>
+                <svg className="escolha-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16v7a8 8 0 0 1-16 0z" /><path d="M8 9h2M14 9h2M9 14c1.5 1.3 4.5 1.3 6 0" /></svg>
                 <span className="disp">Mestre</span>
                 <span className="muted small">Conduzir a campanha, ver todas as fichas ao vivo e convidar jogadores.</span>
               </button>
@@ -60,21 +65,28 @@ export default function EscolhaModo({ db, setDb, nuvem, escolher }) {
 
         {passo === 'jogador' && (
           <>
-            <h1 className="disp escolha-h">Em qual campanha?</h1>
+            <h1 className="disp escolha-h">Com quem você vai jogar?</h1>
             <div className="escolha-lista">
-              {deJogador.map((k) => (
-                <button key={k.id} type="button" className="escolha-camp" onClick={() => abrir(k, 'jogador')}>
-                  <span className="escolha-avs">{meus(k).slice(0, 3).map((c) => <Avatar key={c.id} c={c} size={34} />)}</span>
-                  <span className="escolha-camp-txt">
-                    <b className="ellipsis">{k.nome}</b>
-                    <span className="muted small ellipsis">{meus(k).length ? meus(k).map(nomeCompleto).join(', ') : 'Sem personagem ainda — crie o seu'}</span>
-                  </span>
-                  {k.papel && <span className={'mesa-papel ' + k.papel}>{k.papel === 'mestre' ? 'Sua' : 'Jogador'}</span>}
-                </button>
-              ))}
-              {!deJogador.length && <p className="muted" style={{ margin: 0 }}>Você ainda não está em nenhuma campanha. Peça o código ao mestre.</p>}
+              {db.lista.map((c) => {
+                const k = db.campanhas.find((x) => x.id === c.campanhaId);
+                return (
+                  <button key={c.id} type="button" className="escolha-camp" onClick={() => jogarCom(c)}>
+                    <Avatar c={c} size={42} />
+                    <span className="escolha-camp-txt">
+                      <b className="ellipsis">{nomeCompleto(c) || 'Sem nome'}</b>
+                      <span className="muted small ellipsis">{c.perfil} · Nível {c.nivel}</span>
+                    </span>
+                    <span className={'contexto-tag' + (k ? '' : ' solo')}>{k ? k.nome : 'Sem campanha'}</span>
+                  </button>
+                );
+              })}
+              {!db.lista.length && <p className="muted" style={{ margin: 0, textAlign: 'center' }}>Você ainda não tem personagens.</p>}
             </div>
-            <button type="button" className="btn solid lg" onClick={() => setCod(true)}>🎟️ Entrar com código do mestre</button>
+            <div className="escolha-acoes">
+              <button type="button" className="btn solid lg" onClick={() => { escolher('jogador'); location.hash = '#personagens'; }}>+ Criar personagem</button>
+              <button type="button" className="btn lg" onClick={() => setCod(true)}>Entrar com código do mestre</button>
+            </div>
+            {convidado.length > 0 && <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>Você joga em: {convidado.map((k) => k.nome).join(', ')}</p>}
           </>
         )}
 
@@ -86,7 +98,7 @@ export default function EscolhaModo({ db, setDb, nuvem, escolher }) {
                 const n = db.lista.filter((c) => c.campanhaId === k.id).length;
                 return (
                   <button key={k.id} type="button" className="escolha-camp" onClick={() => abrir(k, 'mestre')}>
-                    <span className="escolha-ic sm" aria-hidden="true">🎭</span>
+                    <svg className="escolha-svg sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16v7a8 8 0 0 1-16 0z" /><path d="M8 9h2M14 9h2M9 14c1.5 1.3 4.5 1.3 6 0" /></svg>
                     <span className="escolha-camp-txt">
                       <b className="ellipsis">{k.nome}</b>
                       <span className="muted small">{k.codigo ? 'Código ' + k.codigo : 'Enviando para a nuvem…'} · {n} ficha(s) suas</span>

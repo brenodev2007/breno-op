@@ -52,7 +52,7 @@ export default function Login({ nuvem, semConta, convite }) {
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 2v6l9-1M12 8L3 7M12 8l5 9H7zM7 17l-4 0M17 17l4 0M12 22v-5" /></svg>
           <span className="disp">RPG Fichas</span>
         </div>
-        {convite && <p className="login-convite">🎟️ Você foi convidado para uma campanha. Entre ou crie sua conta para participar.</p>}
+        {convite && <p className="login-convite">Você foi convidado para uma campanha. Entre ou crie sua conta para participar.</p>}
 
         {(modo === 'entrar' || modo === 'criar') && (
           <div className="seg login-seg" role="tablist">
@@ -70,7 +70,7 @@ export default function Login({ nuvem, semConta, convite }) {
               <span className="login-senha">
                 <input className="field" type={ver ? 'text' : 'password'} minLength={6} required value={f.senha} onChange={campo('senha')}
                   autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'} />
-                <button type="button" className="x" onClick={() => setVer(!ver)} aria-label={ver ? 'Esconder senha' : 'Mostrar senha'}>{ver ? '🙈' : '👁'}</button>
+                <button type="button" className="x" onClick={() => setVer(!ver)} aria-label={ver ? 'Esconder senha' : 'Mostrar senha'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{ver && <path d="M3 3l18 18" />}</svg></button>
               </span>
             </label>
           )}

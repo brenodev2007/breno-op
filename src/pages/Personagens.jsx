@@ -38,6 +38,7 @@ export default function Personagens({
   doGrupo,
   camp,
   exportar,
+  modo,
 }) {
   const [w, setW] = useState(INICIO);
   const dialog = useDialog();
@@ -105,6 +106,7 @@ export default function Personagens({
         lista={doGrupo}
         camp={camp}
         exportar={exportar}
+        modo={modo}
       />
     );
   const c = w.c;
@@ -669,7 +671,8 @@ function Revisao({ c, ok }) {
   );
 }
 
-function Inicio({ db, setDb, iniciar, lista, camp, exportar }) {
+function Inicio({ db, setDb, iniciar, lista, camp, exportar, modo }) {
+  const mestre = modo === "mestre";
   const dialog = useDialog();
   const abrir = (id) => {
     setDb((d) => ({ ...d, ativo: id }));
@@ -687,7 +690,7 @@ function Inicio({ db, setDb, iniciar, lista, camp, exportar }) {
       return;
     setDb((d) => {
       const resto = d.lista.filter((x) => x.id !== p.id);
-      const prox = resto.find((x) => x.campanhaId === d.campanhaAtiva);
+      const prox = mestre ? resto.find((x) => x.campanhaId === d.campanhaAtiva) : resto[0];
       return {
         ...d,
         lista: resto,
@@ -727,108 +730,34 @@ function Inicio({ db, setDb, iniciar, lista, camp, exportar }) {
     <div className="narrow stack">
       <section className="head" style={{ marginBottom: 0 }}>
         <h1 className="disp">Personagens</h1>
-        <span className="muted ml">{camp.nome}</span>
+        <span className="muted ml">{mestre ? camp.nome + " · seus NPCs" : "Todos os seus personagens"}</span>
       </section>
       {lista.length === 0 && (
-        <p className="muted" style={{ margin: 0 }}>
-          Nenhum personagem nesta campanha ainda. Crie um abaixo.
-        </p>
+        <div className="panel vazio-pers">
+          <b>{mestre ? "Nenhum NPC nesta campanha ainda." : "Você ainda não tem personagens."}</b>
+          <span className="muted small">
+            {mestre
+              ? "Crie NPCs abaixo. As fichas dos jogadores aparecem na Mesa."
+              : "Crie um abaixo. Ele não precisa estar numa campanha: você atribui depois, quando o mestre te convidar."}
+          </span>
+        </div>
       )}
-      {lista.length > 0 && (
-        <section>
-          <span className="plate">Seus personagens</span>
-          <div className="pcards">
-            {lista.map((p) => {
-              const e = estadoDe(p);
-              const ativo = p.id === db.ativo;
-              const barra = (v, max, cls, rot) => (
-                <div className="pbar-row">
-                  <span className="cap">{rot}</span>
-                  <div className={"pbar " + cls}>
-                    <i
-                      style={{
-                        width:
-                          (max
-                            ? Math.max(0, Math.min(100, (v / max) * 100))
-                            : 0) + "%",
-                      }}
-                    />
-                  </div>
-                  <span className="pbar-v">
-                    {v}/{max}
-                  </span>
-                </div>
-              );
-              return (
-                <article
-                  key={p.id}
-                  className={
-                    "pcard" +
-                    (ativo ? " on" : "") +
-                    (e.vida === "morto" ? " morto" : "")
-                  }
-                >
-                  <button
-                    type="button"
-                    className="pcard-main"
-                    onClick={() => abrir(p.id)}
-                    aria-label={"Abrir ficha de " + nomeCompleto(p)}
-                  >
-                    <div className="pcard-art">
-                      {p.retrato ? (
-                        <img src={p.retrato} alt="" />
-                      ) : (
-                        <span className="disp">
-                          {(p.nome || "?").charAt(0).toUpperCase()}
-                        </span>
-                      )}
-                      <span className="pcard-nv cap">Nv {p.nivel}</span>
-                      {ativo && <span className="pcard-ativo cap">Ativo</span>}
-                    </div>
-                    <div className="pcard-body">
-                      <span className="disp pcard-nome ellipsis">
-                        {nomeCompleto(p) || "Sem nome"}
-                      </span>
-                      <span className="cap muted pcard-meta ellipsis">
-                        {p.perfil} · {p.vocacao || "sem vocação"}
-                      </span>
-                      {barra(e.pv, p.pv, "pv", "PV")}
-                      {barra(e.pd, p.pd, "pd", "PD")}
-                      <span className="pcard-cta cap">Abrir ficha →</span>
-                    </div>
-                  </button>
-                  <details className="pcard-menu">
-                    <summary aria-label={"Opções de " + nomeCompleto(p)}>
-                      ⋯
-                    </summary>
-                    <div className="pcard-pop">
-                      <a href={"#editar/" + p.id}>Editar</a>
-                      {db.campanhas
-                        .filter((k) => k.id !== p.campanhaId)
-                        .map((k) => (
-                          <button
-                            key={k.id}
-                            type="button"
-                            onClick={() => mover(p, k.id)}
-                          >
-                            Mover para {k.nome}
-                          </button>
-                        ))}
-                      <button
-                        type="button"
-                        className="perigo"
-                        onClick={() => apagar(p)}
-                      >
-                        Apagar
-                      </button>
-                    </div>
-                  </details>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      {lista.length > 0 &&
+        (mestre ? [{ id: camp.id, nome: "Seus NPCs", itens: lista }] : gruposDe(lista, db.campanhas)).map((g) => (
+          <section key={g.id || "solo"}>
+            <span className="plate">{g.nome}</span>
+            {!mestre && g.id === null && <p className="muted small" style={{ margin: "10px 0 0" }}>Personagens avulsos. Use ⋯ → “Colocar na campanha” quando entrar numa mesa.</p>}
+            <div className="pcards">
+              {g.itens.map((p) => (
+                <CartaoPers key={p.id} p={p} ativo={p.id === db.ativo} abrir={abrir} apagar={apagar} mover={mover}
+                  destinos={mestre
+                    ? db.campanhas.filter((k) => (k.papel === "mestre" || !k.nuvemId) && k.id !== p.campanhaId)
+                    : db.campanhas.filter((k) => k.papel === "jogador" && k.id !== p.campanhaId)}
+                  podeSoltar={!mestre && p.campanhaId != null} />
+              ))}
+            </div>
+          </section>
+        ))}
       <section>
         <span className="plate">Novo personagem</span>
         <div className="cards">
@@ -884,5 +813,59 @@ function Inicio({ db, setDb, iniciar, lista, camp, exportar }) {
         </label>
       </section>
     </div>
+  );
+}
+
+// Agrupa os personagens do jogador: sem campanha primeiro, depois por campanha
+function gruposDe(lista, campanhas) {
+  const grupos = [];
+  const solo = lista.filter((c) => c.campanhaId == null);
+  if (solo.length) grupos.push({ id: null, nome: "Sem campanha", itens: solo });
+  campanhas.forEach((k) => {
+    const itens = lista.filter((c) => c.campanhaId === k.id);
+    if (itens.length) grupos.push({ id: k.id, nome: k.nome + (k.papel === "mestre" ? " · sua mesa" : ""), itens });
+  });
+  return grupos;
+}
+
+function CartaoPers({ p, ativo, abrir, apagar, mover, destinos, podeSoltar }) {
+  const e = estadoDe(p);
+  const barra = (v, max, cls, rot) => (
+    <div className="pbar-row">
+      <span className="cap">{rot}</span>
+      <div className={"pbar " + cls}><i style={{ width: (max ? Math.max(0, Math.min(100, (v / max) * 100)) : 0) + "%" }} /></div>
+      <span className="pbar-v">{v}/{max}</span>
+    </div>
+  );
+  const fechar = (ev) => { const d = ev.currentTarget.closest("details"); if (d) d.open = false; };
+  return (
+    <article className={"pcard" + (ativo ? " on" : "") + (e.vida === "morto" ? " morto" : "")}>
+      <button type="button" className="pcard-main" onClick={() => abrir(p.id)} aria-label={"Abrir ficha de " + nomeCompleto(p)}>
+        <div className="pcard-art">
+          {p.retrato ? <img src={p.retrato} alt="" /> : <span className="disp">{(p.nome || "?").charAt(0).toUpperCase()}</span>}
+          <span className="pcard-nv cap">Nv {p.nivel}</span>
+          {ativo && <span className="pcard-ativo cap">Ativo</span>}
+        </div>
+        <div className="pcard-body">
+          <span className="disp pcard-nome ellipsis">{nomeCompleto(p) || "Sem nome"}</span>
+          <span className="cap muted pcard-meta ellipsis">{p.perfil} · {p.vocacao || "sem vocação"}</span>
+          {barra(e.pv, p.pv, "pv", "PV")}
+          {barra(e.pd, p.pd, "pd", "PD")}
+          <span className="pcard-cta cap">Abrir ficha →</span>
+        </div>
+      </button>
+      <details className="pcard-menu">
+        <summary aria-label={"Opções de " + nomeCompleto(p)}>⋯</summary>
+        <div className="pcard-pop" onClick={fechar}>
+          <a href={"#editar/" + p.id}>Editar</a>
+          {destinos.length > 0 && <span className="pcard-pop-t">Colocar na campanha</span>}
+          {destinos.map((k) => (
+            <button key={k.id} type="button" onClick={() => mover(p, k.id)}>→ {k.nome}</button>
+          ))}
+          {podeSoltar && <button type="button" onClick={() => mover(p, null)}>Tirar da campanha</button>}
+          <button type="button" className="perigo" onClick={() => apagar(p)}>Apagar</button>
+        </div>
+      </details>
+    </article>
   );
 }

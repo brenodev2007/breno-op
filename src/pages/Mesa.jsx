@@ -92,7 +92,7 @@ export default function Mesa({ camp, nuvem, setDb, db }) {
             <span className="disp mesa-cod">{camp.codigo || '……'}</span>
           </div>
           <div className="flex">
-            <button type="button" className="btn solid" onClick={copiar}>{copiado ? '✓ Link copiado' : '🔗 Copiar link de convite'}</button>
+            <button type="button" className="btn solid" onClick={copiar}>{copiado ? 'Link copiado' : 'Copiar link de convite'}</button>
             <button type="button" className="btn" onClick={novoCodigo}>Gerar novo código</button>
           </div>
           <p className="muted small" style={{ margin: 0 }}>O jogador abre o link (ou digita o código em “Entrar com código”), faz login e já cai na campanha.</p>
@@ -124,7 +124,7 @@ export default function Mesa({ camp, nuvem, setDb, db }) {
                 <div className="pcard-art">
                   {c.retrato ? <img src={c.retrato} alt="" /> : <span className="disp">{(c.nome || '?').charAt(0).toUpperCase()}</span>}
                   <span className="pcard-nv cap">Nv {c.nivel}</span>
-                  <span className={'pcard-dono cap' + (r.dono_id === eu ? ' meu' : '')}>{r.dono_id === eu ? 'Seu personagem' : '🎲 ' + r.jogador}</span>
+                  <span className={'pcard-dono cap' + (r.dono_id === eu ? ' meu' : '')}>{r.dono_id === eu ? 'Seu personagem' : r.jogador}</span>
                 </div>
                 <div className="pcard-body">
                   <span className="disp pcard-nome ellipsis">{nomeCompleto(c) || 'Sem nome'}</span>

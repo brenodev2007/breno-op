@@ -24,13 +24,14 @@ export const CONFIG_PADRAO = { tema: 'escuro', fonte: 100, som: true, volume: 60
 export function migrar(db) {
   db = db && typeof db === 'object' ? db : {};
   db.lista = Array.isArray(db.lista) ? db.lista : [];
-  if (!Array.isArray(db.campanhas) || db.campanhas.length === 0) db.campanhas = [{ id: 'camp1', nome: 'Minha campanha', sistema: 'op2' }];
-  if (!db.campanhas.some((c) => c.id === db.campanhaAtiva)) db.campanhaAtiva = db.campanhas[0].id;
+  // personagens podem existir sem campanha (campanhaId null); campanhas podem estar vazias
+  if (!Array.isArray(db.campanhas)) db.campanhas = [];
+  if (!db.campanhas.some((c) => c.id === db.campanhaAtiva)) db.campanhaAtiva = db.campanhas[0] ? db.campanhas[0].id : null;
   db.galeria = Array.isArray(db.galeria) ? db.galeria : [];
   db.config = { ...CONFIG_PADRAO, ...(db.config || {}) };
   if (!db.config.criado) db.config.criado = Date.now();
   db.lista.forEach((c) => {
-    if (!db.campanhas.some((k) => k.id === c.campanhaId)) c.campanhaId = db.campanhas[0].id;
+    if (c.campanhaId === undefined || (c.campanhaId !== null && !db.campanhas.some((k) => k.id === c.campanhaId))) c.campanhaId = null;
     if (!Array.isArray(c.marcas)) c.marcas = [];
     if (!Array.isArray(c.evolucoes)) c.evolucoes = [];
     // lesões antigas (texto, no estado da sessão) viram marcas permanentes

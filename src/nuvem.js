@@ -63,9 +63,8 @@ export function juntar(d, nuvem, meta, userId) {
   campanhas = campanhas.filter((k) => !sumiram.includes(k.id));
   // campanha local vazia e padrão não é criada de novo se a conta já tem campanhas
   if (cs.length) campanhas = campanhas.filter((k) => k.nuvemId || lista.some((c) => c.campanhaId === k.id) || galeria.some((g) => g.campanhaId === k.id));
-  if (!campanhas.length) campanhas = [{ id: 'camp1', nome: 'Minha campanha', sistema: 'op2' }];
   const localDe = (nid) => (campanhas.find((k) => k.nuvemId === nid) || {}).id;
-  const destino = campanhas.some((k) => k.id === d.campanhaAtiva) ? d.campanhaAtiva : campanhas[0].id;
+  const destino = campanhas.some((k) => k.id === d.campanhaAtiva) ? d.campanhaAtiva : campanhas[0] ? campanhas[0].id : null;
 
   // personagens (só os meus)
   const pPorNuvem = {}; Object.entries(meta.p).forEach(([l, m]) => { pPorNuvem[m.id] = l; });
@@ -75,7 +74,7 @@ export function juntar(d, nuvem, meta, userId) {
     const em = Date.parse(r.atualizado_em) || 0;
     const idLocal = pPorNuvem[r.id] || 'n' + r.id;
     const atual = lista.find((c) => c.id === idLocal);
-    const campanhaId = localDe(r.campanha_id) || (atual && atual.campanhaId) || destino;
+    const campanhaId = r.campanha_id ? localDe(r.campanha_id) || null : null;
     if (atual && meta.p[idLocal] && em <= (meta.p[idLocal].em || 0) + 1000) return; // nada novo
     if (!atual && meta.p[idLocal]) return; // apagado aqui, será removido da nuvem no envio
     const n = { ...r.dados, id: idLocal, campanhaId };
@@ -84,8 +83,8 @@ export function juntar(d, nuvem, meta, userId) {
   });
   // apagado em outro aparelho
   Object.entries(meta.p).forEach(([l, m]) => { if (!pVistos.has(m.id)) { lista = lista.filter((c) => c.id !== l); delete meta.p[l]; } });
-  // fichas de campanhas que sumiram vão para a campanha atual
-  lista = lista.map((c) => (campanhas.some((k) => k.id === c.campanhaId) ? c : { ...c, campanhaId: destino }));
+  // fichas de campanhas que sumiram ficam sem campanha
+  lista = lista.map((c) => (c.campanhaId == null || campanhas.some((k) => k.id === c.campanhaId) ? c : { ...c, campanhaId: null }));
 
   // galeria das minhas campanhas
   const gPorNuvem = {}; Object.entries(meta.g).forEach(([l, m]) => { gPorNuvem[m.id] = l; });
@@ -206,7 +205,7 @@ export function useNuvem(db, setDb) {
       const agoraIso = new Date().toISOString(), agoraMs = Date.parse(agoraIso);
 
       // 3) personagens
-      const mudados = d.lista.filter((c) => nuvemDe(c.campanhaId) && (!meta.p[c.id] || meta.p[c.id].snap !== JSON.stringify(c)));
+      const mudados = d.lista.filter((c) => (c.campanhaId == null || nuvemDe(c.campanhaId)) && (!meta.p[c.id] || meta.p[c.id].snap !== JSON.stringify(c)));
       const idsP = new Set(d.lista.map((c) => c.id));
       const removidosP = Object.keys(meta.p).filter((k) => !idsP.has(k));
       // 4) galeria
@@ -218,7 +217,7 @@ export function useNuvem(db, setDb) {
       setStatus('sincronizando');
 
       if (mudados.length) {
-        const linhas = mudados.map((c) => ({ id: meta.p[c.id]?.id || uuid(), dono_id: uid, campanha_id: nuvemDe(c.campanhaId), dados: c, atualizado_em: agoraIso }));
+        const linhas = mudados.map((c) => ({ id: meta.p[c.id]?.id || uuid(), dono_id: uid, campanha_id: c.campanhaId == null ? null : nuvemDe(c.campanhaId), dados: c, atualizado_em: agoraIso }));
         const { error } = await supabase.from('personagens').upsert(linhas);
         if (error) throw error;
         mudados.forEach((c, i) => { meta.p[c.id] = { id: linhas[i].id, snap: JSON.stringify(c), em: agoraMs }; });

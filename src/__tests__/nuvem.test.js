@@ -43,6 +43,11 @@ describe('juntar (nuvem → local)', () => {
     expect(m.p.np1).toBeUndefined();
   });
 
+  it('ficha sem campanha na nuvem chega sem campanha', () => {
+    const d = juntar(base(), { campanhas: [], personagens: [{ id: 'p9', campanha_id: null, dados: { nome: 'Solo' }, atualizado_em: '2026-01-01T00:00:00Z' }], galeria: [] }, meta(), U);
+    expect(d.lista[0]).toMatchObject({ id: 'np9', campanhaId: null });
+  });
+
   it('mantém campanha local com fichas ainda não enviadas', () => {
     const local = { ...base(), lista: [{ id: 'a', nome: 'A', campanhaId: 'camp1' }] };
     const d = juntar(local, { campanhas: [{ id: 'k1', nome: 'F', sistema: 'op2', mestre_id: U, codigo: 'x' }], personagens: [], galeria: [] }, meta(), U);

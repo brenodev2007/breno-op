@@ -13,12 +13,12 @@ const CAMPOS = [
   ['pendencias', 'Pendências e próximos passos', 'Pistas abertas, promessas, o que fazer na próxima…', 3]
 ];
 
-export default function Sessoes({ ativo: c, mudar }) {
+export default function Sessoes({ ativo: c, mudar, salvar }) {
   const [sel, setSel] = useState(null);
   const [editando, setEditando] = useState(false);
   const [q, setQ] = useState('');
   const dialog = useDialog();
-  if (!c) return <SemPersonagem />;
+  if (!c) return <SemPersonagem salvar={salvar} />;
 
   const sessoes = c.sessoes || [];
   const busca = q.toLowerCase();

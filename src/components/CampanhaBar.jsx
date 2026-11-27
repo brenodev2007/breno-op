@@ -30,7 +30,7 @@ export default function CampanhaBar({ db, setDb, camp, nuvem, modo }) {
     if (form.id) setDb((d) => ({ ...d, campanhas: d.campanhas.map((k) => (k.id === form.id ? { ...k, nome } : k)) }));
     else {
       const id = uid('camp');
-      setDb((d) => ({ ...d, campanhas: [...d.campanhas, { id, nome, sistema: 'op2' }], campanhaAtiva: id, ativo: null }));
+      setDb((d) => ({ ...d, campanhas: [...d.campanhas, { id, nome, sistema: 'op2', papel: 'mestre' }], campanhaAtiva: id, ativo: null }));
       location.hash = '#personagens';
     }
     setForm(null);
@@ -51,12 +51,11 @@ export default function CampanhaBar({ db, setDb, camp, nuvem, modo }) {
           <label className="sr" htmlFor="camp">Campanha</label>
           <span className="cap muted" style={{ fontSize: 11 }}>Campanha</span>
           <select id="camp" className="field slim" value={camp.id} onChange={(ev) => trocar(ev.target.value)}>
-            {db.campanhas.map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
+            {db.campanhas.filter((k) => k.papel === 'mestre' || !k.nuvemId).map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
           </select>
-          <button type="button" className="btn sm" onClick={() => setForm({ id: camp.id, nome: camp.nome })} aria-label="Gerenciar campanha">✎</button>
+          <button type="button" className="btn sm" onClick={() => setForm({ id: camp.id, nome: camp.nome })} aria-label="Gerenciar campanha" title="Renomear ou apagar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg></button>
           {modo === 'mestre' && camp.papel === 'mestre' && <span className="mesa-papel mestre">Mestre</span>}
           <button type="button" className="btn sm" onClick={() => setForm({ nome: '' })}>+ Nova</button>
-          {logado && <button type="button" className="btn sm" onClick={() => setCodigo('')}>🎟️ Código</button>}
         </div>
       </div>
 
@@ -106,11 +105,10 @@ export function EntrarCodigo({ nuvem, fechar, aoEntrar }) {
 export async function sairOuApagar({ camp, db, setDb, nuvem, dialog }) {
   const jogador = camp.nuvemId && camp.papel === 'jogador';
   const minhas = db.lista.filter((c) => c.campanhaId === camp.id);
-  const outra = db.campanhas.find((k) => k.id !== camp.id);
   if (jogador) {
     if (!(await dialog.confirmar({ titulo: 'Sair da campanha', perigo: true, ok: 'Sair da campanha',
       mensagem: `Você sai de "${camp.nome}" e deixa de ver a mesa, a galeria e as fichas dos outros.` +
-        (minhas.length ? ` Seus ${minhas.length} personagem(ns) daqui ${outra ? `vão para "${outra.nome}"` : 'vão para uma campanha nova sua'}, nada se perde.` : '') }))) return false;
+        (minhas.length ? ` Seus ${minhas.length} personagem(ns) daqui ficam com você, sem campanha. Nada se perde.` : '') }))) return false;
   } else if (!(await dialog.confirmar({ titulo: 'Apagar campanha', perigo: true, ok: 'Apagar tudo',
     mensagem: `"${camp.nome}" será apagada com ${minhas.length} personagem(ns) e as imagens da galeria` +
       (camp.nuvemId ? ', para você e para todos os jogadores. Os jogadores saem da mesa. Não dá para desfazer.' : '. Dá para desfazer logo depois com "Desfazer" ou por um backup.') }))) return false;
@@ -119,15 +117,15 @@ export async function sairOuApagar({ camp, db, setDb, nuvem, dialog }) {
     try { await nuvem.apagarCampanha(camp); } catch (e) { dialog.avisar({ titulo: 'Não foi possível', mensagem: e.message }); return false; }
   }
   setDb((d) => {
-    let campanhas = d.campanhas.filter((k) => k.id !== camp.id);
+    const campanhas = d.campanhas.filter((k) => k.id !== camp.id);
     let lista = d.lista;
     if (jogador) {
-      if (!campanhas.length) campanhas = [{ id: uid('camp'), nome: 'Minha campanha', sistema: camp.sistema || 'op2', papel: 'mestre' }];
-      lista = lista.map((c) => (c.campanhaId === camp.id ? { ...c, campanhaId: campanhas[0].id } : c));
+      lista = lista.map((c) => (c.campanhaId === camp.id ? { ...c, campanhaId: null } : c));
     } else lista = lista.filter((c) => c.campanhaId !== camp.id);
     const ativa = campanhas[0] ? campanhas[0].id : null;
+    const manter = lista.some((c) => c.id === d.ativo) ? d.ativo : null;
     const primeiro = lista.find((c) => c.campanhaId === ativa);
-    return migrar({ ...d, campanhas, lista, galeria: d.galeria.filter((g) => g.campanhaId !== camp.id), campanhaAtiva: ativa, ativo: primeiro ? primeiro.id : null });
+    return migrar({ ...d, campanhas, lista, galeria: d.galeria.filter((g) => g.campanhaId !== camp.id), campanhaAtiva: ativa, ativo: manter || (primeiro ? primeiro.id : null) });
   });
   location.hash = '#inicio';
   return true;

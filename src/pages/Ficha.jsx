@@ -36,7 +36,7 @@ function Recurso({ k, nome, max, atual, mudar }) {
   );
 }
 
-export default function Ficha({ ativo: c, mudar }) {
+export default function Ficha({ ativo: c, mudar, salvar }) {
   const dialog = useDialog();
   const [roll, setRoll] = useState(null);
   const [prep, setPrep] = useState(null);
@@ -48,7 +48,7 @@ export default function Ficha({ ativo: c, mudar }) {
   const [relModal, setRelModal] = useState(null);
   const [ajuda, setAjuda] = useState(false);
   const fechar = useCallback(() => setRoll(null), []);
-  if (!c) return <SemPersonagem />;
+  if (!c) return <SemPersonagem salvar={salvar} />;
 
   const e = estadoDe(c), cont = CONTADOR[c.perfil], combate = e.combate;
   const armRest = Math.max(0, (c.armadura || 0) - (e.armUsada || 0));
@@ -228,7 +228,7 @@ export default function Ficha({ ativo: c, mudar }) {
       {/* ---------- Barra de cena ---------- */}
       <div className="scenebar">
         {!combate
-          ? <button type="button" className="btn solid" disabled={fora} onClick={() => mudar((p, s) => { s.combate = { rodada: 1, fase: 0, agiu: null }; })}>⚔ Iniciar combate</button>
+          ? <button type="button" className="btn solid" disabled={fora} onClick={() => mudar((p, s) => { s.combate = { rodada: 1, fase: 0, agiu: null }; })}>Iniciar combate</button>
           : <button type="button" className="btn" onClick={() => mudar((p, s) => { s.combate = null; })}>Encerrar combate</button>}
         <button type="button" className="btn" onClick={fimDeCena}>Fim de cena</button>
         <button type="button" className="btn" onClick={fimDeMissao}>Fim de missão</button>
@@ -264,7 +264,7 @@ export default function Ficha({ ativo: c, mudar }) {
       )}
       {e.vida === 'morto' && (
         <div className="panel alert dead" role="alert">
-          <div className="alert-text"><span className="disp alert-title">✝ {c.nome} morreu</span></div>
+          <div className="alert-text"><span className="disp alert-title">{c.nome} morreu</span></div>
           <button type="button" className="btn ml" onClick={() => mudar((p, s) => { s.vida = s.pv > 0 ? 'normal' : 'inconsciente'; })}>Desfazer</button>
         </div>
       )}
