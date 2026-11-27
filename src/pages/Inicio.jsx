@@ -1,3 +1,4 @@
+import { EntrarCodigo } from '../components/CampanhaBar.jsx';
 import { useState } from 'react';
 import { SISTEMAS, uid, nomeCompleto } from '../store.js';
 import { Avatar } from '../ui.jsx';
@@ -12,10 +13,11 @@ const DESC = {
 };
 
 // Página inicial: escolha do sistema, campanhas e atalho para continuar de onde parou
-export default function Inicio({ db, setDb, camp, ativo }) {
+export default function Inicio({ db, setDb, camp, ativo, nuvem }) {
   const dialog = useDialog();
   const [sis, setSis] = useState(camp.sistema || 'op2');
   const [nova, setNova] = useState(null);
+  const [cod, setCod] = useState(false);
   const sistema = SISTEMAS.find((s) => s.id === sis) || SISTEMAS[0];
   const campanhas = db.campanhas.filter((k) => (k.sistema || 'op2') === sis);
 
@@ -45,7 +47,7 @@ export default function Inicio({ db, setDb, camp, ativo }) {
       <section className="home-hero">
         <p className="cap muted" style={{ margin: 0, fontSize: 12 }}>Bem-vindo de volta</p>
         <h1 className="disp" style={{ margin: '4px 0 8px', fontSize: 'clamp(28px,5vw,44px)' }}>Escolha sua mesa</h1>
-        <p className="muted" style={{ margin: 0, maxWidth: 560 }}>Selecione o sistema, entre numa campanha ou comece uma nova. Tudo fica salvo neste aparelho.</p>
+        <p className="muted" style={{ margin: 0, maxWidth: 560 }}>Selecione o sistema, entre numa campanha ou comece uma nova. {nuvem && nuvem.user ? 'Tudo fica salvo na sua conta.' : 'Tudo fica salvo neste aparelho.'}</p>
         {ativo && (
           <a href="#ficha" className="home-continuar" onClick={(e) => { e.preventDefault(); abrir(camp.id, '#ficha', ativo.id); }}>
             <Avatar c={ativo} size={44} />
@@ -78,7 +80,10 @@ export default function Inicio({ db, setDb, camp, ativo }) {
       <section>
         <div className="flex" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
           <h2 className="cap home-h">Campanhas · {sistema.nome}</h2>
-          <button type="button" className="btn sm solid" onClick={() => setNova('')}>+ Nova campanha</button>
+          <span className="flex" style={{ gap: 6 }}>
+            {nuvem && nuvem.user && <button type="button" className="btn sm" onClick={() => setCod(true)}>🎟️ Entrar com código</button>}
+            <button type="button" className="btn sm solid" onClick={() => setNova('')}>+ Nova campanha</button>
+          </span>
         </div>
         <div className="home-camps">
           {campanhas.map((k) => {
@@ -89,7 +94,10 @@ export default function Inicio({ db, setDb, camp, ativo }) {
               <article key={k.id} className={'home-camp panel' + (k.id === camp.id ? ' on' : '')}>
                 <div className="flex" style={{ justifyContent: 'space-between' }}>
                   <h3 className="disp" style={{ margin: 0, fontSize: 21 }}>{k.nome}</h3>
-                  {k.id === camp.id && <span className="badge">Ativa</span>}
+                  <span className="flex" style={{ gap: 6 }}>
+                    {k.papel && <span className={'mesa-papel ' + k.papel}>{k.papel === 'mestre' ? 'Criada por você' : 'Convidado'}</span>}
+                    {k.id === camp.id && <span className="badge">Ativa</span>}
+                  </span>
                 </div>
                 <div className="home-avatares">
                   {pcs.slice(0, 6).map((c) => (
@@ -100,7 +108,7 @@ export default function Inicio({ db, setDb, camp, ativo }) {
                 </div>
                 <p className="small muted" style={{ margin: 0 }}>{pcs.length} personagem{pcs.length === 1 ? '' : 's'} · {sessoes} sess{sessoes === 1 ? 'ão' : 'ões'} · {imgs} imagem{imgs === 1 ? '' : 'ns'}</p>
                 <div className="flex" style={{ gap: 6 }}>
-                  <button type="button" className="btn sm solid" onClick={() => abrir(k.id)}>Entrar</button>
+                  <button type="button" className="btn sm solid" onClick={() => abrir(k.id, k.papel === 'mestre' ? '#mesa' : '#personagens')}>{k.papel === 'mestre' ? 'Abrir mesa' : 'Entrar'}</button>
                   <button type="button" className="btn sm" onClick={() => abrir(k.id, '#sessoes')}>Sessões</button>
                   <button type="button" className="btn sm" onClick={() => abrir(k.id, '#galeria')}>Galeria</button>
                 </div>
@@ -114,6 +122,7 @@ export default function Inicio({ db, setDb, camp, ativo }) {
         </div>
       </section>
 
+      {cod && <EntrarCodigo nuvem={nuvem} fechar={() => setCod(false)} />}
       {nova !== null && (
         <Modal titulo="Nova campanha" onClose={() => setNova(null)}
           acoes={<>

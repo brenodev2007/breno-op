@@ -95,6 +95,10 @@ export function copiaAutomatica(db) {
     localStorage.setItem(KEY_COPIA, JSON.stringify({ dia: hoje, quando: agora(), db }));
   } catch (e) { try { localStorage.removeItem(KEY_COPIA); } catch (x) { /* nada */ } }
 }
+// Cópia forçada (ex.: antes de sair da conta), substitui a do dia
+export function copiaAgora(db) {
+  try { localStorage.setItem(KEY_COPIA, JSON.stringify({ dia: new Date().toISOString().slice(0, 10), quando: agora(), db })); } catch (e) { /* sem espaço */ }
+}
 export function lerCopiaAutomatica() {
   try { return JSON.parse(localStorage.getItem(KEY_COPIA) || 'null'); } catch (e) { return null; }
 }

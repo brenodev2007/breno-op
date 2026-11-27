@@ -11,11 +11,16 @@ import Sessoes from './pages/Sessoes.jsx';
 import Galeria from './pages/Galeria.jsx';
 import Ajustes from './pages/Ajustes.jsx';
 import Inicio from './pages/Inicio.jsx';
+import Login from './pages/Login.jsx';
+import Mesa from './pages/Mesa.jsx';
+import EscolhaModo from './pages/EscolhaModo.jsx';
 import { Avatar } from './ui.jsx';
 import { usePWA, atualizar } from './pwa.js';
+import { useNuvem } from './nuvem.js';
 
 const ABAS = [
   ['inicio', 'Início', 'M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6'],
+  ['mesa', 'Mesa', 'M3 7h18v4H3zM5 11v9M19 11v9M8 4h8v3H8z'],
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   ['ficha', 'Ficha', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'],
   ['inventario', 'Inventário', 'M20 7H4v13h16zM16 7V4H8v3M4 12h16'],
@@ -118,9 +123,34 @@ export default function App() {
   const base = cfg.ultimoBackup || cfg.criado;
   const lembrar = cfg.lembreteDias > 0 && Date.now() - base > cfg.lembreteDias * DIA && (!cfg.lembrarEm || Date.now() > cfg.lembrarEm);
   const diasSem = Math.floor((Date.now() - base) / DIA);
+  const nuvem = useNuvem(db, setDb);
+  // modo de jogo escolhido ao entrar (fica salvo neste aparelho)
+  const [modo, setModoBruto] = useState(() => { try { return localStorage.getItem('rpgfichas:modo'); } catch { return null; } });
+  const escolherModo = (m) => { try { if (m) localStorage.setItem('rpgfichas:modo', m); else localStorage.removeItem('rpgfichas:modo'); } catch { /* ok */ } setModoBruto(m); };
+  useEffect(() => { if (nuvem.carregado && !nuvem.user && modo) escolherModo(null); }, [nuvem.carregado, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
   const exportar = () => { baixarBackup(db); config({ ultimoBackup: Date.now(), lembrarEm: null }); };
 
-  const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar };
+  const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem };
+  const mestre = modo === 'mestre' && (camp.papel === 'mestre' || !camp.nuvemId);
+  const abas = ABAS.filter(([k]) => k !== 'mesa' || modo === 'mestre');
+
+  // link de convite: #entrar/CODIGO
+  useEffect(() => {
+    if (rotaBase !== 'entrar' || !editId || !nuvem.carregado) return;
+    if (!nuvem.user) { nuvem.guardarConvite(editId); if (cfg.semConta) config({ semConta: false }); return; }
+    nuvem.entrarComCodigo(editId)
+      .then(() => { escolherModo('jogador'); location.hash = '#personagens'; })
+      .catch(() => { location.hash = '#inicio'; });
+  }, [rotaBase, editId, nuvem.carregado, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (nuvem.disponivel && !nuvem.carregado) return <div className="login" aria-busy="true" />;
+  if (nuvem.disponivel && (nuvem.recuperando || (!nuvem.user && !cfg.semConta))) {
+    return <DialogProvider><Login nuvem={nuvem} convite={rotaBase === 'entrar'} semConta={() => config({ semConta: true })} /></DialogProvider>;
+  }
+  if (nuvem.user && !modo && rotaBase !== 'entrar') {
+    return <DialogProvider><EscolhaModo db={db} setDb={setDb} nuvem={nuvem} escolher={escolherModo} /></DialogProvider>;
+  }
+
   return (
     <DialogProvider>
       <header className="top">
@@ -130,7 +160,7 @@ export default function App() {
             <span className="disp">RPG Fichas</span>
           </a>
           <nav className="tabs" aria-label="Seções">
-            {ABAS.filter(([k]) => !DO_PERS.includes(k)).map(([k, l]) => (
+            {abas.filter(([k]) => !DO_PERS.includes(k)).map(([k, l]) => (
               <a key={k} href={'#' + k} className={'tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
             ))}
             <span className="tabs-sep" aria-hidden="true" />
@@ -143,16 +173,27 @@ export default function App() {
               ))}
             </div>
           </nav>
+          {nuvem.user && (
+            <button type="button" className={'modo-pill ' + (modo || 'jogador')} onClick={() => escolherModo(null)} title="Trocar entre mestre e jogador">
+              {modo === 'mestre' ? '🎭 Mestre' : '🎲 Jogador'}<span className="modo-trocar">trocar</span>
+            </button>
+          )}
+          {nuvem.disponivel && (
+            <a href="#ajustes" className={'nuvem-top ' + nuvem.status} title={nuvem.user ? 'Nuvem: ' + nuvem.status : 'Entrar para salvar na nuvem'}>
+              <span className="nuvem-dot" /><span className="nuvem-top-txt">{nuvem.user ? (nuvem.status === 'sincronizando' ? 'Salvando…' : nuvem.status === 'ok' ? 'Nuvem' : nuvem.status === 'offline' ? 'Offline' : 'Erro') : 'Entrar'}</span>
+            </a>
+          )}
           <a href="#ajustes" className={'gear' + (rota === 'ajustes' ? ' on' : '')} aria-label="Ajustes" title="Ajustes">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ENGRENAGEM} /></svg>
           </a>
         </div>
       </header>
-      {rota !== 'inicio' && <CampanhaBar db={db} setDb={setDb} camp={camp} />}
+      {rota !== 'inicio' && <CampanhaBar db={db} setDb={setDb} camp={camp} nuvem={nuvem} modo={modo} />}
       {DO_PERS.includes(rota) && (
         <div className="contexto">
           <div className="wrap contexto-in">
             <a href="#inicio" className="contexto-camp cap">← {camp.nome}</a>
+            {mestre && <span className="badge-mestre cap">Mestre</span>}
             <span className="muted" aria-hidden="true">›</span>
             {ativo ? (
               <>
@@ -192,6 +233,7 @@ export default function App() {
 
       <main key={rota + camp.id} className="wrap page page-in">
         {rota === 'inicio' && <Inicio {...props} />}
+        {rota === 'mesa' && <Mesa {...props} />}
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}
         {rota === 'ficha' && <Ficha {...props} />}
         {rota === 'inventario' && <Inventario {...props} />}
@@ -210,7 +252,7 @@ export default function App() {
       )}
 
       <nav className="bottomnav" aria-label="Seções">
-        {ABAS.map(([k, l, d]) => (
+        {abas.filter(([k]) => k !== 'galeria' || !mestre).map(([k, l, d]) => (
           <a key={k} href={'#' + k} className={rota === k ? 'on' : ''} aria-current={rota === k ? 'page' : undefined}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
             <span>{l}</span>

@@ -3,3 +3,7 @@ dist/
 old/
 .DS_Store
 *.log
+
+# variáveis de ambiente locais
+.env.local
+.env*.local

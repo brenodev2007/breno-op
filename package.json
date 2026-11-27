@@ -12,6 +12,7 @@
     "icones": "node scripts/gerar-icones.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

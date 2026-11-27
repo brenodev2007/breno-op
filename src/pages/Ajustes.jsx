@@ -2,12 +2,13 @@ import { lerBackup, lerCopiaAutomatica, migrar, tamanhoDB } from '../store.js';
 import { somTeste, configurarSom } from '../som.js';
 import { useDialog } from '../components/Modal.jsx';
 import { usePWA, instalar, ehIOS } from '../pwa.js';
+import Conta from '../components/Conta.jsx';
 
 const TEMAS = [['escuro', 'Escuro'], ['claro', 'Claro'], ['auto', 'Automático']];
 const FONTES = [[90, 'A−'], [100, 'Normal'], [112, 'A+'], [125, 'A++']];
 const data = (t) => (t ? new Date(t).toLocaleString('pt-BR') : 'nunca');
 
-export default function Ajustes({ db, setDb, config, exportar }) {
+export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
   const dialog = useDialog();
   const pwa = usePWA();
   const cfg = db.config;
@@ -35,6 +36,11 @@ export default function Ajustes({ db, setDb, config, exportar }) {
       <section className="head" style={{ marginBottom: 0 }}><h1 className="disp">Ajustes</h1></section>
 
       <div className="ajustes-grid">
+        <section className="panel stack s wide" id="conta">
+          <span className="plate">Conta e nuvem</span>
+          <Conta nuvem={nuvem} db={db} config={config} />
+        </section>
+
         <section className="panel stack s">
           <span className="plate">Aparência</span>
           <span className="cap small">Tema</span>
