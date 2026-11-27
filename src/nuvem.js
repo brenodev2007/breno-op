@@ -35,6 +35,8 @@ const lerMeta = (uid) => {
     return { p: velho && typeof velho === 'object' ? velho : {}, g: {}, c: {} };
   } catch { return { p: {}, g: {}, c: {} }; }
 };
+// id na nuvem de um personagem local (ou null se ainda não foi enviado)
+export const idNuvemDe = (userId, idLocal) => { const m = lerMeta(userId).p[idLocal]; return m ? m.id : null; };
 const gravarMeta = (uid, m) => { try { localStorage.setItem(chaveMeta(uid), JSON.stringify(m)); } catch { /* sem espaço */ } };
 const limparMeta = (uid) => { try { localStorage.removeItem(chaveMeta(uid)); } catch { /* ok */ } };
 

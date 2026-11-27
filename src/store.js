@@ -66,7 +66,7 @@ export function loadDB() {
 }
 
 // Lê uma imagem do usuário e reduz (cabe no localStorage)
-export function lerImagem(file, max = 500, qualidade = 0.82) {
+export function lerImagem(file, max = 500, qualidade = 0.82, tipo = 'image/jpeg') {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -74,7 +74,7 @@ export function lerImagem(file, max = 500, qualidade = 0.82) {
       cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       URL.revokeObjectURL(img.src);
-      resolve(cv.toDataURL('image/jpeg', qualidade));
+      resolve(cv.toDataURL(tipo, qualidade)); // 'image/png' mantém a transparência (tokens recortados)
     };
     img.onerror = () => reject(new Error('Imagem inválida'));
     img.src = URL.createObjectURL(file);

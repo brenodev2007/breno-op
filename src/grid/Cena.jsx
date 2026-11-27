@@ -1,13 +1,21 @@
-import { Suspense, useMemo, useState } from 'react';
+import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Html, Line, useTexture, useGLTF } from '@react-three/drei';
-import { Component } from 'react';
 import * as THREE from 'three';
-import Boneco, { celulaParaMundo } from './Boneco.jsx';
+import Boneco, { celulaParaMundo, LuzViva } from './Boneco.jsx';
 
 export const METROS_POR_CASA = 1.5;
 
-function LinhasGrid({ cols, rows }) {
+// Ambientes de luz. "forca" = sol/lua; "ceu" = luz geral; tochas brilham mais quanto mais escuro.
+export const AMBIENTES = {
+  dia: { nome: 'Dia', sol: '#fff2d9', forca: 2.2, ceu: 0.75, fundo: '#1b1d20', solPos: [0.4, 1, 0.3] },
+  entardecer: { nome: 'Entardecer', sol: '#ff9a52', forca: 1.5, ceu: 0.4, fundo: '#1d1512', solPos: [1, 0.35, 0.2] },
+  noite: { nome: 'Noite', sol: '#8fa7d6', forca: 0.45, ceu: 0.14, fundo: '#0b0e14', solPos: [-0.3, 1, -0.4] },
+  masmorra: { nome: 'Masmorra', sol: '#ffffff', forca: 0.03, ceu: 0.04, fundo: '#050505', solPos: [0, 1, 0] },
+  sobrenatural: { nome: 'Sobrenatural', sol: '#9b7bff', forca: 0.55, ceu: 0.16, fundo: '#0c0812', solPos: [-0.6, 0.8, 0.4] }
+};
+
+function LinhasGrid({ cols, rows, escuro }) {
   const geo = useMemo(() => {
     const pts = [];
     for (let i = 0; i <= cols; i++) { const x = i - cols / 2; pts.push(x, 0.002, -rows / 2, x, 0.002, rows / 2); }
@@ -16,7 +24,7 @@ function LinhasGrid({ cols, rows }) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     return g;
   }, [cols, rows]);
-  return <lineSegments geometry={geo}><lineBasicMaterial color="#000" transparent opacity={0.35} /></lineSegments>;
+  return <lineSegments geometry={geo}><lineBasicMaterial color={escuro ? '#c9b48a' : '#000'} transparent opacity={escuro ? 0.12 : 0.35} /></lineSegments>;
 }
 
 function ChaoMapa({ url, cols, rows }) {
@@ -24,7 +32,7 @@ function ChaoMapa({ url, cols, rows }) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, 0, 0]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
       <planeGeometry args={[cols, rows]} />
       <meshStandardMaterial map={tex} roughness={0.95} />
     </mesh>
@@ -51,7 +59,7 @@ function Mapa3D({ url, cols, rows, escala = 1, giro = 0, altura = 0 }) {
   );
 }
 
-// Se o modelo 3D falhar ao carregar, mostra o chão liso em vez de quebrar a tela
+// Se o modelo 3D falhar ao carregar, segue sem ele em vez de quebrar a tela
 class Protecao extends Component {
   constructor(p) { super(p); this.state = { erro: false }; }
   static getDerivedStateFromError() { return { erro: true }; }
@@ -69,43 +77,99 @@ function ChaoLiso({ cols, rows }) {
   );
 }
 
-// Cena do tabuleiro: chão (com mapa opcional), grid, bonecos, régua de distância
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa }) {
+// Tocha fixa no mapa: suporte, chama e luz tremulante
+function Tocha({ luz, cols, rows, onClicar }) {
+  const [x, z] = celulaParaMundo(luz.x, luz.z, cols, rows);
+  const chama = useRef();
+  const cor = luz.cor || '#ffb35c';
+  return (
+    <group position={[x, 0, z]} onPointerDown={(e) => { if (onClicar) { e.stopPropagation(); onClicar(luz.id); } }}>
+      <mesh castShadow position={[0, 0.35, 0]}><cylinderGeometry args={[0.035, 0.05, 0.7, 8]} /><meshStandardMaterial color="#3b2a1c" roughness={0.9} /></mesh>
+      <mesh ref={chama} position={[0, 0.76, 0]}><sphereGeometry args={[0.07, 10, 10]} /><meshBasicMaterial color={cor} toneMapped={false} /></mesh>
+      <LuzViva raio={luz.raio || 5} cor={cor} altura={0.85} tremula={cor === '#ffb35c'} forca={1.2} />
+    </group>
+  );
+}
+
+// Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
+export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz }) {
   const { cols, rows } = tab;
   const [hover, setHover] = useState(null);
+  const [arrasto, setArrasto] = useState(null); // { id, x, z } em coordenadas do mundo
   const sel = tab.tokens.find((t) => t.id === selecionado);
+  const amb = AMBIENTES[tab.ambiente] || AMBIENTES.dia;
+  const brilho = tab.brilho ?? 1;
+  const escuro = amb.forca < 0.6;
+  const maior = Math.max(cols, rows);
+  const arrastoRef = useRef(null); arrastoRef.current = arrasto;
 
   const celulaDe = (p) => {
     const x = Math.floor(p.x + cols / 2), z = Math.floor(p.z + rows / 2);
     return x >= 0 && z >= 0 && x < cols && z < rows ? { x, z } : null;
   };
+  const livre = (id, c) => !tab.tokens.some((t) => t.id !== id && t.x === c.x && t.z === c.z);
+
+  // soltar o boneco arrastado (em qualquer lugar da tela)
+  useEffect(() => {
+    if (!arrasto) return undefined;
+    const soltar = () => {
+      const a = arrastoRef.current; if (!a) return;
+      const c = celulaDe({ x: a.x, z: a.z });
+      setArrasto(null);
+      document.body.style.cursor = '';
+      if (c && livre(a.id, c)) onMover(a.id, c.x, c.z);
+    };
+    window.addEventListener('pointerup', soltar);
+    return () => window.removeEventListener('pointerup', soltar);
+  }, [arrasto ? arrasto.id : null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const iniciarArraste = (id, e) => {
+    if (ferramenta) return;
+    const t = tab.tokens.find((k) => k.id === id); if (!t) return;
+    const [x, z] = celulaParaMundo(t.x, t.z, cols, rows);
+    setArrasto({ id, x, z, ox: e.point.x - x, oz: e.point.z - z });
+    document.body.style.cursor = 'grabbing';
+  };
+  const mover = (e) => {
+    if (arrastoRef.current) {
+      const a = arrastoRef.current;
+      setArrasto({ ...a, x: e.point.x - a.ox, z: e.point.z - a.oz });
+      const c = celulaDe({ x: e.point.x - a.ox, z: e.point.z - a.oz });
+      setHover((h) => (h && c && h.x === c.x && h.z === c.z ? h : c));
+      return;
+    }
+    const c = celulaDe(e.point);
+    setHover((h) => (h && c && h.x === c.x && h.z === c.z ? h : c));
+  };
   const clicarChao = (e) => {
-    if (e.delta > 6) return; // foi arrasto de câmera, não clique
+    if (e.delta > 6 || arrastoRef.current) return; // arrasto de câmera
     e.stopPropagation();
     const c = celulaDe(e.point); if (!c) return;
-    if (sel && podeMover(sel)) {
-      const ocupado = tab.tokens.some((t) => t.id !== sel.id && t.x === c.x && t.z === c.z);
-      if (!ocupado) onMover(sel.id, c.x, c.z);
-    } else onSelecionar(null);
+    if (ferramenta && onCasa) { onCasa(c); return; }
+    if (sel && podeMover(sel)) { if (livre(sel.id, c)) onMover(sel.id, c.x, c.z); } else onSelecionar(null);
   };
 
-  const distancia = sel && hover ? Math.max(Math.abs(hover.x - sel.x), Math.abs(hover.z - sel.z)) : 0;
+  const origem = arrasto ? tab.tokens.find((t) => t.id === arrasto.id) : sel;
+  const distancia = origem && hover ? Math.max(Math.abs(hover.x - origem.x), Math.abs(hover.z - origem.z)) : 0;
   const [hx, hz] = hover ? celulaParaMundo(hover.x, hover.z, cols, rows) : [0, 0];
-  const [sx, sz] = sel ? celulaParaMundo(sel.x, sel.z, cols, rows) : [0, 0];
-  const maior = Math.max(cols, rows);
+  const [sx, sz] = origem ? celulaParaMundo(origem.x, origem.z, cols, rows) : [0, 0];
+  const corCasa = ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
 
   return (
     <Canvas shadows dpr={[1, 2]} camera={{ position: [0, maior * 0.48, maior * 0.62], fov: 40, near: 0.1, far: 400 }} gl={{ antialias: true }}
-      onPointerMissed={() => onSelecionar(null)}>
-      <color attach="background" args={['#101112']} />
-      <fog attach="fog" args={['#101112', maior * 1.2, maior * 3]} />
-      <hemisphereLight args={['#d8d2c2', '#1a1816', 0.55]} />
-      <directionalLight castShadow position={[maior * 0.4, maior * 0.9, maior * 0.3]} intensity={1.6} color="#ffe9c4"
+      onPointerMissed={() => { if (!ferramenta) onSelecionar(null); }}>
+      <color attach="background" args={[amb.fundo]} />
+      <fog attach="fog" args={[amb.fundo, maior * (escuro ? 0.9 : 1.2), maior * 3]} />
+      <hemisphereLight args={['#d8d2c2', '#1a1816', amb.ceu * brilho]} />
+      <directionalLight castShadow position={amb.solPos.map((v) => v * maior)} intensity={amb.forca * brilho} color={amb.sol}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-maior} shadow-camera-right={maior} shadow-camera-top={maior} shadow-camera-bottom={-maior} shadow-bias={-0.0005} />
-      <ambientLight intensity={0.15} />
+      <ambientLight intensity={0.08 * brilho} />
 
-      <group onClick={clicarChao} onPointerMove={(e) => { const c = celulaDe(e.point); setHover((h) => (h && c && h.x === c.x && h.z === c.z ? h : c)); }} onPointerOut={() => setHover(null)}>
+      {/* chão: recebe cliques, movimento do cursor e o arrasto dos bonecos */}
+      <group onClick={clicarChao} onPointerMove={mover} onPointerOut={() => { if (!arrasto) setHover(null); }}>
         {tab.mapa ? <Suspense fallback={<ChaoLiso cols={cols} rows={rows} />}><ChaoMapa url={tab.mapa} cols={cols} rows={rows} /></Suspense> : <ChaoLiso cols={cols} rows={rows} />}
+        {/* área invisível maior que o tabuleiro: o arrasto não "escapa" pelas bordas */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.001, 0]} visible={false}><planeGeometry args={[cols * 3, rows * 3]} /><meshBasicMaterial /></mesh>
       </group>
       {tab.mapa3d && (
         <Protecao chave={tab.mapa3d} reserva={null} onErro={onErroMapa}>
@@ -114,20 +178,19 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
           </Suspense>
         </Protecao>
       )}
-      {tab.grade !== false && <LinhasGrid cols={cols} rows={rows} />}
-      {/* moldura em volta do tabuleiro */}
+      {tab.grade !== false && <LinhasGrid cols={cols} rows={rows} escuro={escuro} />}
       <mesh position={[0, -0.06, 0]} receiveShadow><boxGeometry args={[cols + 0.4, 0.1, rows + 0.4]} /><meshStandardMaterial color="#1d1a16" roughness={0.9} /></mesh>
 
-      {/* casa sob o cursor */}
+      {(tab.luzes || []).slice(0, 10).map((l) => <Tocha key={l.id} luz={l} cols={cols} rows={rows} onClicar={ferramenta === 'luz' ? onLuz : null} />)}
+
       {hover && (
         <mesh position={[hx, 0.006, hz]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[0.96, 0.96]} />
-          <meshBasicMaterial color={sel && podeMover(sel) ? '#d9b46a' : '#ffffff'} transparent opacity={0.18} />
+          <meshBasicMaterial color={corCasa} transparent opacity={0.22} />
         </mesh>
       )}
 
-      {/* régua: do boneco selecionado até a casa sob o cursor */}
-      {sel && hover && distancia > 0 && (
+      {origem && hover && distancia > 0 && !ferramenta && (
         <>
           <Line points={[[sx, 0.03, sz], [hx, 0.03, hz]]} color="#d9b46a" lineWidth={2.5} dashed dashSize={0.25} gapSize={0.15} />
           <Html position={[hx, 0.4, hz]} center style={{ pointerEvents: 'none' }}>
@@ -137,10 +200,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       )}
 
       {tab.tokens.map((t) => (
-        <Boneco key={t.id} token={t} cols={cols} rows={rows} selecionado={t.id === selecionado} meu={souDono(t)} podeMover={podeMover(t)} onSelecionar={onSelecionar} />
+        <Boneco key={t.id} token={t} cols={cols} rows={rows} selecionado={t.id === selecionado} meu={souDono(t)} podeMover={podeMover(t)}
+          arrasto={arrasto && arrasto.id === t.id ? arrasto : null} onSelecionar={onSelecionar} onArrastar={iniciarArraste} />
       ))}
 
-      <OrbitControls makeDefault target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.25} minDistance={3} maxDistance={maior * 2.2} enableDamping dampingFactor={0.12} />
+      <OrbitControls makeDefault enabled={!arrasto} target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.25} minDistance={3} maxDistance={maior * 2.2} enableDamping dampingFactor={0.12} />
     </Canvas>
   );
 }

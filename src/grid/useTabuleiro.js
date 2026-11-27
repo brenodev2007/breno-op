@@ -71,5 +71,13 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     }
   }, [naNuvem, camp.id, camp.nuvemId]);
 
-  return { tab, editar, mover, erro, limparErro: () => setErro(''), naNuvem };
+  // aparência do boneco (imagem/modelo). Mestre edita direto; jogador só o próprio, via banco.
+  const visual = useCallback(async (id, imagem, modelo) => {
+    if (!naNuvem || mestre) { editar((n) => { const t = n.tokens.find((k) => k.id === id); if (t) { t.imagem = imagem || null; t.modelo = modelo || null; } }); return; }
+    setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) { k.imagem = imagem || null; k.modelo = modelo || null; } return n; });
+    const { error } = await supabase.rpc('visual_token', { c: camp.nuvemId, t: id, img: imagem || null, mdl: modelo || null });
+    if (error) setErro(error.message);
+  }, [naNuvem, mestre, editar, camp.nuvemId]);
+
+  return { tab, editar, mover, visual, erro, limparErro: () => setErro(''), naNuvem };
 }

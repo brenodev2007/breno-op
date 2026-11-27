@@ -1,29 +1,20 @@
 import { useState } from 'react';
-import Cena from '../grid/Cena.jsx';
-import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { supabase, subirImagem, subirModelo } from '../nuvem.js';
 import { uid, lerImagem, estadoDe, nomeCompleto } from '../store.js';
 import { useDialog } from '../components/Modal.jsx';
+import { AMBIENTES } from './Cena.jsx';
+import { prepararImagemToken, prepararModelo } from './uploads.js';
 
 const CORES = ['#8a3b2e', '#2f5d7c', '#3f6b51', '#6b4f8a', '#a8752f', '#5a5a5a', '#9c2f4f', '#2e6f6b'];
 const CABELOS = ['#2b2118', '#6b4423', '#c9a15a', '#8e8e8e', '#141414', '#7a2e1c'];
 
-// Tabuleiro de batalha 3D (branch grid-3d)
-export default function Grid({ db, camp, nuvem, modo }) {
+// Controles do tabuleiro (painel lateral da Mesa): boneco selecionado, lista, adicionar, mapas
+export default function Controles({ tab, editar, visual, naNuvem, euMestre, camp, db, eu, sel, setSel, souDono, podeMover, ferramenta, setFerramenta }) {
   const dialog = useDialog();
-  const local = !(camp.nuvemId && nuvem.user);
-  const euMestre = local || (modo === 'mestre' && camp.papel === 'mestre');
-  const { tab, editar, mover, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
-  const [sel, setSel] = useState(null);
   const [novo, setNovo] = useState({ nome: '', tipo: 'npc', cor: CORES[0], altura: 1 });
   const [buscando, setBuscando] = useState(false);
   const [enviando3d, setEnviando3d] = useState(false);
-  const eu = nuvem.user && nuvem.user.id;
 
-  if (!tab) return <p className="muted">Carregando o tabuleiro…</p>;
-
-  const souDono = (t) => !!(t.dono && t.dono === eu);
-  const podeMover = (t) => euMestre || souDono(t);
   const atual = tab.tokens.find((t) => t.id === sel);
 
   const livre = () => {
@@ -87,22 +78,7 @@ export default function Grid({ db, camp, nuvem, modo }) {
   };
 
   return (
-    <div className="g-pagina">
-      <section className="head g-head">
-        <h1 className="disp">Tabuleiro</h1>
-        <span className="muted">{local ? 'Tabuleiro de teste · só neste aparelho' : camp.nome + ' · ao vivo'}</span>
-        <span className={'mesa-papel ml ' + (euMestre ? 'mestre' : 'jogador')}>{euMestre ? 'Mestre' : 'Jogador'}</span>
-      </section>
-
-      {erro && <div className="backup-banner" role="alert"><span>{erro}</span><button type="button" className="btn sm" onClick={limparErro}>Ok</button></div>}
-
-      <div className="g-layout">
-        <div className="g-palco">
-          <Cena tab={tab} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={(id, x, z) => mover(id, x, z)} onErroMapa={() => dialog.avisar({ titulo: 'Mapa 3D não carregou', mensagem: 'O arquivo pode estar corrompido, ou o link expirou (no tabuleiro de teste o modelo some ao recarregar).' })} />
-          <p className="g-dica">Clique no boneco e depois na casa de destino · arraste para girar · roda ou pinça para zoom · botão direito move a câmera</p>
-        </div>
-
-        <aside className="g-painel">
+    <>
           {atual ? (
             <section className="panel stack s">
               <div className="flex" style={{ justifyContent: 'space-between' }}>
@@ -129,6 +105,15 @@ export default function Grid({ db, camp, nuvem, modo }) {
                   <label className="lbl">Porte · {Math.round((atual.porte || 1) * 100)}%
                     <input type="range" min="0.7" max="1.6" step="0.05" value={atual.porte || 1} onChange={(e) => { const v = +e.target.value; mudarToken((t) => { t.porte = v; }); }} />
                   </label>
+                  <Aparencia token={atual} visual={visual} naNuvem={naNuvem} eu={eu} />
+                  <label className="lbl">Carrega luz · {atual.luz ? atual.luz + ' casas' : 'não'}
+                    <input type="range" min="0" max="10" step="1" value={atual.luz || 0} onChange={(e) => { const v = +e.target.value; mudarToken((t) => { t.luz = v; }); }} />
+                  </label>
+                  {atual.luz > 0 && (
+                    <div className="g-cores" role="radiogroup" aria-label="Cor da luz">
+                      {LUZES.map(([c, n]) => <button key={c} type="button" role="radio" aria-checked={(atual.luzCor || '#ffb35c') === c} className={(atual.luzCor || '#ffb35c') === c ? 'on' : ''} style={{ background: c }} title={n} aria-label={n} onClick={() => mudarToken((t) => { t.luzCor = c; })} />)}
+                    </div>
+                  )}
                   <div className="flex">
                     <button type="button" className="btn sm" onClick={() => mudarToken((t) => { t.olhar = (t.olhar || 0) + Math.PI / 2; })}>Girar</button>
                     <button type="button" className="btn sm danger ml" onClick={() => { editar((n) => { n.tokens = n.tokens.filter((t) => t.id !== atual.id); }); setSel(null); }}>Tirar do tabuleiro</button>
@@ -178,6 +163,31 @@ export default function Grid({ db, camp, nuvem, modo }) {
               </section>
 
               <section className="panel stack s">
+                <span className="plate">Iluminação</span>
+                <div className="g-ambientes" role="radiogroup" aria-label="Ambiente">
+                  {Object.entries(AMBIENTES).map(([k, a]) => (
+                    <button key={k} type="button" role="radio" aria-checked={(tab.ambiente || 'dia') === k} className={(tab.ambiente || 'dia') === k ? 'on' : ''} onClick={() => editar((n) => { n.ambiente = k; })}>
+                      <span className="g-amb-cor" style={{ background: a.fundo, boxShadow: 'inset 0 0 0 6px ' + a.sol + '55' }} />{a.nome}
+                    </button>
+                  ))}
+                </div>
+                <label className="lbl">Intensidade · {Math.round((tab.brilho ?? 1) * 100)}%
+                  <input type="range" min="0.2" max="1.8" step="0.05" value={tab.brilho ?? 1} onChange={(e) => { const v = +e.target.value; editar((n) => { n.brilho = v; }); }} />
+                </label>
+                <button type="button" className={'btn' + (ferramenta === 'luz' ? ' solid' : '')} onClick={() => setFerramenta(ferramenta === 'luz' ? null : 'luz')}>
+                  {ferramenta === 'luz' ? 'Pronto (parar de pôr tochas)' : 'Pôr tochas no mapa'}
+                </button>
+                {ferramenta === 'luz' && <span className="muted small">Clique numa casa para pôr uma tocha; clique numa tocha para tirar.</span>}
+                {(tab.luzes || []).length > 0 && (
+                  <div className="flex">
+                    <span className="muted small">{tab.luzes.length} tocha(s){tab.luzes.length > 10 ? ' (só 10 acendem)' : ''}</span>
+                    <button type="button" className="btn sm ml" onClick={() => editar((n) => { n.luzes = []; })}>Apagar todas</button>
+                  </div>
+                )}
+                <span className="muted small">Em Noite e Masmorra, só tochas e quem carrega luz iluminam.</span>
+              </section>
+
+              <section className="panel stack s">
                 <span className="plate">Mapa e grid</span>
                 <div className="flex">
                   <label className="btn">{tab.mapa ? 'Trocar mapa' : 'Enviar mapa'}<input type="file" accept="image/*" className="sr" onChange={enviarMapa} /></label>
@@ -207,8 +217,35 @@ export default function Grid({ db, camp, nuvem, modo }) {
               </section>
             </>
           )}
-        </aside>
+    </>
+  );
+}
+
+const LUZES = [['#ffb35c', 'Tocha (fogo)'], ['#fff4d6', 'Lanterna'], ['#8fd3ff', 'Luz fria'], ['#9b7bff', 'Sobrenatural'], ['#7dff9b', 'Esverdeada']];
+
+// Aparência do boneco: imagem recortada (PNG), modelo 3D (.glb) ou o boneco padrão
+export function Aparencia({ token, visual, naNuvem, eu }) {
+  const dialog = useDialog();
+  const [enviando, setEnviando] = useState(false);
+  const enviar = (tipo) => async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+    setEnviando(true);
+    try {
+      if (tipo === 'imagem') await visual(token.id, await prepararImagemToken(f, naNuvem, eu), null);
+      else await visual(token.id, null, await prepararModelo(f, naNuvem, eu));
+    } catch (e) { dialog.avisar({ titulo: 'Não foi possível usar o arquivo', mensagem: e.message || String(e) }); }
+    setEnviando(false);
+  };
+  const atual = token.modelo ? 'Modelo 3D' : token.imagem ? 'Imagem' : 'Boneco padrão';
+  return (
+    <div className="g-aparencia">
+      <span className="cap small">Aparência · <span className="muted">{enviando ? 'enviando…' : atual}</span></span>
+      <div className="flex">
+        <label className="btn sm">Imagem (PNG)<input type="file" accept="image/png,image/webp,image/jpeg" className="sr" onChange={enviar('imagem')} disabled={enviando} /></label>
+        <label className="btn sm">Modelo 3D (.glb)<input type="file" accept=".glb,model/gltf-binary" className="sr" onChange={enviar('modelo')} disabled={enviando} /></label>
+        {(token.imagem || token.modelo) && <button type="button" className="btn sm" onClick={() => visual(token.id, null, null)}>Boneco padrão</button>}
       </div>
+      <span className="muted small">PNG com fundo transparente vira uma miniatura recortada em pé.</span>
     </div>
   );
 }
