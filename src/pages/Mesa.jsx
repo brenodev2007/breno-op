@@ -9,6 +9,7 @@ import Cena from '../grid/Cena.jsx';
 import Controles, { Aparencia } from '../grid/Controles.jsx';
 import { useTabuleiro } from '../grid/useTabuleiro.js';
 import Ficha from './Ficha.jsx';
+import { Combate, Rolador, RegrasRapidas, Apresentacao, adminDe, useAdmin } from './Escudo.jsx';
 import Inventario from './Inventario.jsx';
 import Anotacoes from './Anotacoes.jsx';
 
@@ -27,6 +28,8 @@ export default function Mesa(props) {
   const [cheia, setCheia] = useState(false);
   const [lado, setLado] = useState(true);
   const raizRef = useRef(null);
+  const salvarAdmin = useAdmin(camp, props.setDb);
+  const [doc, setDoc] = useState(null); // documento sendo mostrado
 
   // tela cheia: usa a API do navegador; no iPhone (sem API) ocupa a janela inteira
   useEffect(() => {
@@ -43,7 +46,8 @@ export default function Mesa(props) {
   const alternarCheia = async () => {
     if (cheia) { setCheia(false); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* ok */ } return; }
     setCheia(true);
-    try { if (raizRef.current && raizRef.current.requestFullscreen) await raizRef.current.requestFullscreen(); } catch { /* sem API: fica no modo janela inteira */ }
+    // tela cheia na página inteira (assim avisos e confirmações continuam visíveis); a Mesa cobre tudo por cima
+    try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch { /* sem API (iPhone): ocupa a janela inteira */ }
   };
   const [sel, setSel] = useState(null);
   const [aba, setAba] = useState(euMestre ? 'grupo' : 'ficha');
@@ -114,7 +118,29 @@ export default function Mesa(props) {
     if (error) { dialog.avisar({ titulo: 'Não foi possível salvar', mensagem: error.message }); carregar(); }
   };
 
-  const ABAS = euMestre ? [['grupo', 'Grupo'], ['tabuleiro', 'Tabuleiro']] : [['ficha', 'Minha ficha'], ['mesa', 'Na mesa']];
+  const admin = adminDe(camp);
+  const comCampanha = !camp.virtual;
+  const ITENS = euMestre ? [
+    ['grupo', 'Grupo', ICONES.grupo],
+    ['tabuleiro', 'Tabuleiro', ICONES.tabuleiro],
+    comCampanha && ['combate', 'Combate', ICONES.combate],
+    ['dados', 'Dados', ICONES.dados],
+    comCampanha && ['npcs', 'NPCs', ICONES.npcs],
+    comCampanha && ['docs', 'Docs', ICONES.docs],
+    ['regras', 'Regras', ICONES.regras],
+    comCampanha && ['notas', 'Notas', ICONES.notas]
+  ].filter(Boolean) : [
+    ['ficha', 'Ficha', ICONES.ficha],
+    ['dados', 'Dados', ICONES.dados],
+    ['regras', 'Regras', ICONES.regras],
+    ['mesa', 'Na mesa', ICONES.grupo],
+    ativo && ['inventario', 'Itens', ICONES.itens, () => setFichaAberta('inventario')],
+    ativo && ['anotacoes', 'Notas', ICONES.notas, () => setFichaAberta('anotacoes')]
+  ].filter(Boolean);
+  const clicarItem = ([k, , , acao]) => {
+    if (acao) { acao(); return; }
+    if (aba === k && lado) setLado(false); else { setAba(k); setLado(true); }
+  };
 
   return (
     <div className={'sessao' + (cheia ? ' cheia' : '')} ref={raizRef}>
@@ -128,8 +154,10 @@ export default function Mesa(props) {
           {euMestre && camp.codigo && <span className="muted small">Código <b className="sessao-cod">{camp.codigo}</b></span>}
           {euMestre && !camp.virtual && <a className="btn sm" href="#escudo">Escudo</a>}
           {!euMestre && ativo && <button type="button" className="btn sm solid" onClick={() => setFichaAberta('ficha')}>Ficha completa</button>}
-          <button type="button" className="btn sm" onClick={() => setLado(!lado)} aria-pressed={!lado}>{lado ? 'Esconder painel' : 'Mostrar painel'}</button>
-          <button type="button" className="btn sm" onClick={alternarCheia}>{cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>
+          <button type="button" className={'btn sm' + (cheia ? ' sessao-minimizar' : '')} onClick={alternarCheia} title={cheia ? 'Minimizar (Esc)' : 'Ocupar a tela inteira'}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={cheia ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} /></svg>
+            {cheia ? 'Minimizar' : 'Tela cheia'}
+          </button>
         </div>
       </header>
 
@@ -149,24 +177,48 @@ export default function Mesa(props) {
             </div>
           )}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
-          <p className="g-dica">Arraste o boneco até a casa (ou clique nele e depois na casa) · arraste o chão para girar · roda ou pinça para zoom</p>
+          <p className="g-dica">Arraste o boneco até a casa (ou clique nele e depois na casa) · arraste o chão para girar · roda ou pinça para zoom · WASD move a câmera, Q/E gira, setas movem o boneco</p>
         </div>
 
-        <aside className="sessao-lado">
-          <nav className="sessao-abas" role="tablist">
-            {ABAS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={aba === k} className={aba === k ? 'on' : ''} onClick={() => setAba(k)}>{l}</button>)}
+        <aside className={'sessao-lado' + (lado ? '' : ' fechado')}>
+          <nav className="sessao-trilho" aria-label={euMestre ? 'Escudo e ferramentas do mestre' : 'Ferramentas do jogador'}>
+            {ITENS.map((it) => (
+              <button key={it[0]} type="button" className={!it[3] && aba === it[0] && lado ? 'on' : ''} onClick={() => clicarItem(it)} title={it[1]} aria-pressed={!it[3] && aba === it[0] && lado}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={it[2]} /></svg>
+                <span>{it[1]}</span>
+              </button>
+            ))}
+            <button type="button" className="sessao-trilho-fim" onClick={() => setLado(!lado)} title={lado ? 'Recolher painel' : 'Abrir painel'} aria-label={lado ? 'Recolher painel' : 'Abrir painel'}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={lado ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} /></svg>
+            </button>
           </nav>
-          <div className="sessao-conteudo">
-            {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
-            {aba === 'ficha' && meuToken && <Aparencia token={meuToken} visual={visual} naNuvem={naNuvem} eu={eu} />}
-            {aba === 'mesa' && <ListaMesa tab={tab} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
-            {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} />}
-            {aba === 'tabuleiro' && (
-              <Controles tab={tab} editar={editar} visual={visual} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover} ferramenta={ferramenta} setFerramenta={setFerramenta} />
-            )}
-          </div>
+          {lado && (
+            <div className="sessao-conteudo">
+              {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
+              {aba === 'ficha' && meuToken && <Aparencia token={meuToken} visual={visual} naNuvem={naNuvem} eu={eu} />}
+              {aba === 'mesa' && <ListaMesa tab={tab} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
+              {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} />}
+              {aba === 'tabuleiro' && (
+                <Controles tab={tab} editar={editar} visual={visual} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover} ferramenta={ferramenta} setFerramenta={setFerramenta} />
+              )}
+              {aba === 'combate' && <Combate a={admin} camp={camp} nuvem={nuvem} salvarAdmin={salvarAdmin} />}
+              {aba === 'dados' && (euMestre ? <Rolador /> : <Rolador titulo="Dados" dica="Rolagem livre. Para testes com perícia, use Ficha → Rolar e agir." />)}
+              {aba === 'regras' && <section className="panel stack s"><span className="plate">Regras rápidas</span><RegrasRapidas /></section>}
+              {aba === 'npcs' && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} />}
+              {aba === 'docs' && <DocsRapido a={admin} mostrar={setDoc} />}
+              {aba === 'notas' && (
+                <section className="panel stack s">
+                  <div className="escudo-topo"><span className="plate">Notas da sessão</span><span className="muted small ml">só você vê</span></div>
+                  <textarea className="field escudo-rascunho" rows="12" value={admin.rascunho} placeholder="Nomes improvisados, decisões dos jogadores, o que lembrar…"
+                    onChange={(e) => { const v = e.target.value; salvarAdmin((n) => { n.rascunho = v; }); }} />
+                </section>
+              )}
+            </div>
+          )}
         </aside>
       </div>
+
+      {doc && <Apresentacao doc={doc} fechar={() => setDoc(null)} />}
 
       {fichaAberta && ativo && (
         <div className="sessao-gaveta" role="dialog" aria-modal="true" aria-label="Ficha do personagem">
@@ -318,4 +370,77 @@ class Protecao extends Component {
     if (!this.state.erro) return this.props.children;
     return <div className="panel"><p style={{ margin: 0 }}>Não foi possível abrir esta parte da ficha. Feche e tente de novo, ou abra pela aba Ficha.</p></div>;
   }
+}
+
+// Ícones da barra lateral (traço simples, 24x24)
+const ICONES = {
+  grupo: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  tabuleiro: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
+  combate: 'M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2',
+  dados: 'M12 2l9 5v10l-9 5-9-5V7zM12 2v6l9-1M12 8L3 7M12 8l5 9H7zM12 22v-5',
+  npcs: 'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM3 22a9 9 0 0 1 18 0',
+  docs: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
+  regras: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5',
+  notas: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  ficha: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 18c.6-1.8 1.8-3 3-3s2.4 1.2 3 3',
+  itens: 'M20 7H4v13h16zM16 7V4H8v3M4 12h16'
+};
+
+// NPCs da campanha, com atalho para pôr no tabuleiro ou no combate
+function NpcsRapido({ a, tab, editar, salvarAdmin }) {
+  const [aberto, setAberto] = useState(null);
+  if (!a.npcs.length) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Nenhum NPC. Crie em Campanha → NPCs.</p></section>;
+  const noTabuleiro = (n) => editar((t) => {
+    const ocupado = (x, z) => t.tokens.some((k) => k.x === x && k.z === z);
+    let x = Math.floor(t.cols / 2), z = Math.floor(t.rows / 2), r = 0;
+    while (ocupado(x, z) && r < 40) { r++; x = Math.min(t.cols - 1, Math.floor(t.cols / 2) + (r % 7) - 3); z = Math.min(t.rows - 1, Math.floor(t.rows / 2) + Math.floor(r / 7)); }
+    t.tokens.push({ id: uid('tk'), nome: n.nome || 'NPC', tipo: 'npc', cor: n.atitude === 'aliado' ? '#3f6b51' : n.atitude === 'hostil' ? '#8a3b2e' : '#5a5a5a', altura: 1, pele: Math.floor(Math.random() * 5), pv: +n.pv || 0, pvMax: +n.pv || 0, x, z, olhar: 0 });
+  });
+  return (
+    <section className="panel stack s">
+      <span className="plate">NPCs</span>
+      <ul className="escudo-npcs">
+        {a.npcs.map((n) => (
+          <li key={n.id}>
+            <button type="button" className="escudo-npc" onClick={() => setAberto(aberto === n.id ? null : n.id)} aria-expanded={aberto === n.id}>
+              <span className={'atitude-dot ' + n.atitude} aria-hidden="true" />
+              <b className="ellipsis">{n.nome || 'Sem nome'}</b>
+              <span className="muted small ellipsis">{n.papel}</span>
+              {n.pv ? <span className="escudo-npc-pv">{n.pv} PV</span> : null}
+            </button>
+            {aberto === n.id && (
+              <div className="escudo-npc-det">
+                {n.combate && <p><span className="cap muted small">Combate</span><br />{n.combate}</p>}
+                {n.notas && <p className="muted">{n.notas}</p>}
+                <div className="flex">
+                  <button type="button" className="btn sm solid" onClick={() => noTabuleiro(n)}>Pôr no tabuleiro</button>
+                  <button type="button" className="btn sm" onClick={() => salvarAdmin((x) => { x.combate.lista.push({ id: uid('cb'), nome: n.nome || 'NPC', tipo: 'npc', pv: +n.pv || 0, pvMax: +n.pv || 0, agiu: false }); })}>Pôr no combate</button>
+                </div>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {tab.tokens.length > 0 && <span className="muted small">{tab.tokens.filter((t) => t.tipo === 'npc').length} NPC(s) no tabuleiro agora.</span>}
+    </section>
+  );
+}
+
+// Documentos para mostrar aos jogadores em tela cheia
+function DocsRapido({ a, mostrar }) {
+  if (!a.docs.length) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Nenhum documento. Crie no Escudo → Documentos.</p></section>;
+  return (
+    <section className="panel stack s">
+      <span className="plate">Documentos</span>
+      <ul className="escudo-docs">
+        {a.docs.map((d) => (
+          <li key={d.id}>
+            <span className="escudo-doc-txt"><b className="ellipsis">{d.titulo || 'Sem título'}</b><span className="cap muted small">{d.tipo}</span></span>
+            <button type="button" className="btn sm solid" onClick={() => mostrar(d)}>Mostrar</button>
+          </li>
+        ))}
+      </ul>
+      <a className="btn sm" href="#escudo" style={{ alignSelf: 'flex-start' }}>Criar e editar no Escudo</a>
+    </section>
+  );
 }

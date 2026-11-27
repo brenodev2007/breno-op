@@ -156,7 +156,7 @@ export default function Escudo({ db, setDb, camp, nuvem, modo }) {
 }
 
 // ---- Rastreador de combate em fases (o sistema não usa iniciativa) ----
-function Combate({ a, camp, nuvem, salvarAdmin }) {
+export function Combate({ a, camp, nuvem, salvarAdmin }) {
   const c = a.combate;
   const [nome, setNome] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -231,7 +231,7 @@ function Combate({ a, camp, nuvem, salvarAdmin }) {
 }
 
 // ---- Rolador de dados do mestre (rolagens secretas) ----
-function Rolador() {
+export function Rolador({ titulo = 'Dados secretos', dica = 'Ninguém vê estas rolagens.' } = {}) {
   const [qtd, setQtd] = useState(1);
   const [mod, setMod] = useState(0);
   const [hist, setHist] = useState([]);
@@ -243,7 +243,7 @@ function Rolador() {
   const u = hist[0];
   return (
     <section className="panel escudo-painel">
-      <div className="escudo-topo"><span className="plate">Dados secretos</span>{hist.length > 0 && <button type="button" className="btn sm ml" onClick={() => setHist([])}>Limpar</button>}</div>
+      <div className="escudo-topo"><span className="plate">{titulo}</span>{hist.length > 0 && <button type="button" className="btn sm ml" onClick={() => setHist([])}>Limpar</button>}</div>
       <div className="escudo-dados">
         {DADOS.map((d) => <button key={d} type="button" className="btn" onClick={() => rolar(d)}>d{d}</button>)}
       </div>
@@ -256,14 +256,14 @@ function Rolador() {
           <span className="cap muted small">{u.txt}</span>
           <b className={'disp' + (u.max ? ' bom' : u.min ? ' ruim' : '')}>{u.total}</b>
           {u.vals.length > 1 && <span className="muted small">[{u.vals.join(', ')}]</span>}
-        </> : <span className="muted small">Ninguém vê estas rolagens.</span>}
+        </> : <span className="muted small">{dica}</span>}
       </div>
       {hist.length > 1 && <p className="muted small escudo-hist">{hist.slice(1).map((h) => `${h.txt} → ${h.total}`).join(' · ')}</p>}
     </section>
   );
 }
 
-function Referencia({ ref_ }) {
+export function Referencia({ ref_ }) {
   if (ref_ === 'condicoes') return <dl className="escudo-dl">{CONDICOES.map((c) => <div key={c.id}><dt>{c.nome}</dt><dd>{c.desc}</dd></div>)}</dl>;
   if (ref_ === 'combate') return (
     <dl className="escudo-dl">
@@ -294,7 +294,7 @@ function Referencia({ ref_ }) {
 }
 
 // ---- Apresentação de documento em tela cheia (para mostrar aos jogadores na mesa) ----
-function Apresentacao({ doc, fechar }) {
+export function Apresentacao({ doc, fechar }) {
   const el = useRef(null);
   useEffect(() => {
     const f = (e) => { if (e.key === 'Escape') fechar(); };
@@ -321,5 +321,34 @@ function Aviso({ txt, link, botao }) {
       <p style={{ margin: 0 }}>{txt}</p>
       {link && <a className="btn solid" style={{ alignSelf: 'flex-start' }} href={link}>{botao}</a>}
     </div></div>
+  );
+}
+
+// Dados de administração da campanha (sessões, NPCs, documentos, combate, notas) com valores padrão
+export const adminDe = (camp) => { const a = { ...ADMIN0, ...(camp.admin || {}) }; a.combate = { ...ADMIN0.combate, ...(a.combate || {}) }; return a; };
+export function useAdmin(camp, setDb) {
+  return useCallback((fn) => setDb((d) => ({
+    ...d,
+    campanhas: d.campanhas.map((k) => {
+      if (k.id !== camp.id) return k;
+      const n = JSON.parse(JSON.stringify({ ...ADMIN0, ...(k.admin || {}) }));
+      n.combate = { ...ADMIN0.combate, ...(n.combate || {}) };
+      fn(n);
+      return { ...k, admin: n };
+    })
+  })), [camp.id, setDb]);
+}
+
+const ABAS_REGRAS = [['condicoes', 'Condições'], ['combate', 'Combate'], ['manobras', 'Manobras'], ['testes', 'Testes e DTs'], ['falha', 'Falha crítica'], ['pavor', 'Lesão, trauma e pavor']];
+// Regras rápidas com abas (usado no Escudo e na barra lateral da Mesa)
+export function RegrasRapidas() {
+  const [ref, setRef] = useState('condicoes');
+  return (
+    <div className="stack s">
+      <div className="escudo-ref-abas" role="tablist">
+        {ABAS_REGRAS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={ref === k} className={ref === k ? 'on' : ''} onClick={() => setRef(k)}>{l}</button>)}
+      </div>
+      <Referencia ref_={ref} />
+    </div>
   );
 }

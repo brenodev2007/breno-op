@@ -1,5 +1,5 @@
 import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import Boneco, { celulaParaMundo, LuzViva } from './Boneco.jsx';
@@ -91,6 +91,50 @@ function Tocha({ luz, cols, rows, onClicar }) {
   );
 }
 
+const digitando = () => { const a = document.activeElement; return a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+
+// Teclado no PC: W/A/S/D move a câmera, Q/E gira, Shift acelera
+function CameraTeclado({ limite }) {
+  const { camera, controls } = useThree();
+  const teclas = useRef(new Set());
+  useEffect(() => {
+    const baixar = (e) => {
+      if (digitando() || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if ('wasdqe'.includes(k) && k.length === 1) { teclas.current.add(k); e.preventDefault(); }
+      if (k === 'shift') teclas.current.add('shift');
+    };
+    const soltar = (e) => { teclas.current.delete(e.key.toLowerCase()); };
+    const limpar = () => teclas.current.clear();
+    window.addEventListener('keydown', baixar); window.addEventListener('keyup', soltar); window.addEventListener('blur', limpar);
+    return () => { window.removeEventListener('keydown', baixar); window.removeEventListener('keyup', soltar); window.removeEventListener('blur', limpar); };
+  }, []);
+  const aux = useMemo(() => ({ f: new THREE.Vector3(), d: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), off: new THREE.Vector3() }), []);
+  useFrame((_, dt) => {
+    const t = teclas.current; if (!t.size || !controls) return;
+    const vel = (t.has('shift') ? 16 : 7) * dt;
+    camera.getWorldDirection(aux.f); aux.f.y = 0; aux.f.normalize();
+    aux.d.crossVectors(aux.f, aux.up).normalize(); // direita
+    const mov = new THREE.Vector3();
+    if (t.has('w')) mov.add(aux.f); if (t.has('s')) mov.sub(aux.f);
+    if (t.has('d')) mov.add(aux.d); if (t.has('a')) mov.sub(aux.d);
+    if (mov.lengthSq()) {
+      mov.normalize().multiplyScalar(vel);
+      const alvo = controls.target.clone().add(mov);
+      alvo.x = Math.max(-limite, Math.min(limite, alvo.x)); alvo.z = Math.max(-limite, Math.min(limite, alvo.z));
+      const real = alvo.clone().sub(controls.target);
+      controls.target.add(real); camera.position.add(real);
+    }
+    const giro = (t.has('q') ? 1 : 0) - (t.has('e') ? 1 : 0);
+    if (giro) {
+      aux.off.copy(camera.position).sub(controls.target).applyAxisAngle(aux.up, giro * dt * 1.6);
+      camera.position.copy(controls.target).add(aux.off);
+    }
+    controls.update();
+  });
+  return null;
+}
+
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
 export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz }) {
   const { cols, rows } = tab;
@@ -149,6 +193,20 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
     if (sel && podeMover(sel)) { if (livre(sel.id, c)) onMover(sel.id, c.x, c.z); } else onSelecionar(null);
   };
 
+  useEffect(() => {
+    const tecla = (e) => {
+      if (digitando() || !sel || !podeMover(sel)) return;
+      const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const c = { x: sel.x + d[0], z: sel.z + d[1] };
+      if (c.x < 0 || c.z < 0 || c.x >= cols || c.z >= rows || !livre(sel.id, c)) return;
+      onMover(sel.id, c.x, c.z);
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  });
+
   const origem = arrasto ? tab.tokens.find((t) => t.id === arrasto.id) : sel;
   const distancia = origem && hover ? Math.max(Math.abs(hover.x - origem.x), Math.abs(hover.z - origem.z)) : 0;
   const [hx, hz] = hover ? celulaParaMundo(hover.x, hover.z, cols, rows) : [0, 0];
@@ -204,6 +262,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
           arrasto={arrasto && arrasto.id === t.id ? arrasto : null} onSelecionar={onSelecionar} onArrastar={iniciarArraste} />
       ))}
 
+      <CameraTeclado limite={maior * 0.75} />
       <OrbitControls makeDefault enabled={!arrasto} target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.25} minDistance={3} maxDistance={maior * 2.2} enableDamping dampingFactor={0.12} />
     </Canvas>
   );

@@ -992,3 +992,58 @@ section+section{margin-top:4px}
   .sessao.cheia .sessao-lado{display:none}
   .sessao.cheia .sessao-corpo.sem-lado .sessao-palco,.sessao.cheia .sessao-palco{height:calc(100dvh - 90px)}
 }
+
+/* ---- Mesa: barra lateral de ícones ---- */
+.sessao-corpo{grid-template-columns:minmax(0,1fr) auto}
+.sessao-corpo.sem-lado{grid-template-columns:minmax(0,1fr) auto}
+.sessao-corpo.sem-lado .sessao-lado{display:flex}
+.sessao-lado{flex-direction:row;width:420px;max-width:100%}
+.sessao-lado.fechado{width:auto}
+.sessao-trilho{display:flex;flex-direction:column;gap:4px;padding:8px 6px;border-right:1px solid var(--line2);background:var(--bg2);flex:none;width:68px;overflow-y:auto;scrollbar-width:none}
+.sessao-lado.fechado .sessao-trilho{border-right:0}
+.sessao-trilho button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 2px;background:none;border:1px solid transparent;border-radius:8px;color:var(--mut);cursor:pointer;font:700 9px Oswald,'Arial Narrow',sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.sessao-trilho button:hover{color:var(--tx);background:var(--panel2)}
+.sessao-trilho button.on{color:var(--gold);border-color:var(--gold2);background:rgba(217,180,106,.08)}
+.sessao-trilho button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sessao-trilho .sessao-trilho-fim{margin-top:auto;padding:8px 2px}
+.sessao-lado .sessao-conteudo{flex:1;min-width:0}
+.sessao-lado .escudo-painel{border-top-width:3px}
+.sessao-lado .escudo-fases{grid-template-columns:1fr 1fr}
+.sessao-lado .escudo-dl{grid-template-columns:1fr}
+.sessao-lado .escudo-ol{grid-template-columns:1fr}
+@media (max-width:1024px){
+  .sessao-corpo,.sessao-corpo.sem-lado{grid-template-columns:1fr}
+  .sessao-lado{width:100%;flex-direction:column}
+  .sessao-lado.fechado{width:100%}
+  .sessao-trilho{flex-direction:row;width:auto;border-right:0;border-bottom:1px solid var(--line2);overflow-x:auto;overflow-y:hidden}
+  .sessao-trilho button{flex:0 0 64px}
+  .sessao-trilho .sessao-trilho-fim{margin-top:0;margin-left:auto}
+  .sessao-trilho .sessao-trilho-fim svg{transform:rotate(90deg)}
+  .sessao.cheia .sessao-lado{display:flex}
+  .sessao.cheia .sessao-palco{height:calc(100dvh - 160px)}
+}
+
+/* ---- Mesa em tela cheia imersiva: o tabuleiro ocupa a tela toda; o resto flutua por cima ---- */
+.sessao.cheia{position:fixed;inset:0;z-index:90;margin:0;padding:0;gap:0;background:#000}
+.sessao.cheia .sessao-corpo{display:block;position:absolute;inset:0;height:100%}
+.sessao.cheia .sessao-palco{position:absolute;inset:0;height:100%!important;min-height:0;border:0;border-radius:0}
+.sessao.cheia .sessao-topo{position:absolute;top:12px;left:12px;z-index:6;max-width:calc(100% - 470px);background:rgba(14,15,16,.8);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 10px 8px 14px;gap:8px 14px}
+.sessao.cheia .sessao-titulo h1{font-size:20px}
+.sessao.cheia .sessao-lado{position:absolute;top:12px;right:12px;bottom:12px;z-index:6;max-height:none;background:rgba(22,24,25,.88);backdrop-filter:blur(8px);border-color:rgba(255,255,255,.1)}
+.sessao.cheia .sessao-trilho{background:rgba(14,15,16,.6)}
+.sessao.cheia > .backup-banner{position:absolute;top:72px;left:12px;z-index:7;max-width:min(560px,calc(100% - 24px))}
+.sessao.cheia .sessao-entrar,.sessao.cheia .sessao-ferramenta{top:76px}
+.sessao.cheia .g-dica{left:16px;bottom:12px;right:auto;max-width:calc(100% - 470px)}
+.sessao-minimizar{background:var(--gold);color:#1a1608;border-color:var(--gold)}
+.sessao-minimizar:hover{background:#e7c584}
+/* avisos e confirmações acima da mesa em tela cheia */
+.overlay{z-index:120}
+.undo-toast{z-index:110}
+@media (max-width:1024px){
+  .sessao.cheia .sessao-topo{right:12px;max-width:none}
+  .sessao.cheia .sessao-lado{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:46vh;max-height:46dvh}
+  .sessao.cheia .sessao-lado.fechado{max-height:none}
+  .sessao.cheia .g-dica{display:none}
+  .sessao.cheia .sessao-entrar,.sessao.cheia .sessao-ferramenta{top:auto;bottom:calc(46dvh + 20px)}
+  .sessao.cheia .sessao-lado.fechado ~ * .sessao-entrar{bottom:100px}
+}
