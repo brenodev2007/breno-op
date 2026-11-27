@@ -8,6 +8,8 @@ import { useDialog } from '../components/Modal.jsx';
 import Cena from '../grid/Cena.jsx';
 import Controles, { Aparencia } from '../grid/Controles.jsx';
 import { useTabuleiro } from '../grid/useTabuleiro.js';
+import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
+import { AMBIENTES } from '../grid/Cena.jsx';
 import Ficha from './Ficha.jsx';
 import { Combate, Rolador, RegrasRapidas, Apresentacao, adminDe, useAdmin } from './Escudo.jsx';
 import Inventario from './Inventario.jsx';
@@ -30,6 +32,17 @@ export default function Mesa(props) {
   const raizRef = useRef(null);
   const salvarAdmin = useAdmin(camp, props.setDb);
   const [doc, setDoc] = useState(null); // documento sendo mostrado
+  const [transicao, setTransicao] = useState(null);
+  const cenaAnterior = useRef(undefined);
+  const cenaAtual = tab ? tab.cenaAtiva : undefined;
+  useEffect(() => {
+    if (cenaAtual === undefined) { if (tab) cenaAnterior.current = null; return undefined; }
+    const antes = cenaAnterior.current; cenaAnterior.current = cenaAtual;
+    if (antes === undefined || antes === cenaAtual || !tab) return undefined;
+    setTransicao(nomeCenaAtiva(tab) || 'Novo lugar');
+    const t = setTimeout(() => setTransicao(null), 1800);
+    return () => clearTimeout(t);
+  }, [cenaAtual]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // tela cheia: usa a API do navegador; no iPhone (sem API) ocupa a janela inteira
   useEffect(() => {
@@ -123,6 +136,7 @@ export default function Mesa(props) {
   const ITENS = euMestre ? [
     ['grupo', 'Grupo', ICONES.grupo],
     ['tabuleiro', 'Tabuleiro', ICONES.tabuleiro],
+    ['mapas', 'Mapas', ICONES.mapas],
     comCampanha && ['combate', 'Combate', ICONES.combate],
     ['dados', 'Dados', ICONES.dados],
     comCampanha && ['npcs', 'NPCs', ICONES.npcs],
@@ -148,6 +162,7 @@ export default function Mesa(props) {
         <div className="sessao-titulo">
           <h1 className="disp">{camp.virtual ? 'Mesa de teste' : camp.nome}</h1>
           <span className={'mesa-papel ' + (euMestre ? 'mestre' : 'jogador')}>{euMestre ? 'Mestre' : 'Jogador'}</span>
+          {nomeCenaAtiva(tab) && <span className="sessao-mapa" title="Mapa atual">{nomeCenaAtiva(tab)}</span>}
           {!local && <span className="sessao-vivo"><i />ao vivo</span>}
         </div>
         <div className="flex">
@@ -176,6 +191,7 @@ export default function Mesa(props) {
               <button type="button" className="btn solid" onClick={entrarNoTabuleiro} disabled={entrando || !meuRef}>{entrando ? 'Entrando…' : meuRef ? 'Entrar no tabuleiro' : 'Sincronizando ficha…'}</button>
             </div>
           )}
+          {transicao && <div className="sessao-transicao" aria-live="polite"><span className="cap">Novo lugar</span><b className="disp">{transicao}</b></div>}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
           <p className="g-dica">Arraste o boneco até a casa (ou clique nele e depois na casa) · arraste o chão para girar · roda ou pinça para zoom · WASD move a câmera, Q/E gira, setas movem o boneco</p>
         </div>
@@ -201,6 +217,7 @@ export default function Mesa(props) {
               {aba === 'tabuleiro' && (
                 <Controles tab={tab} editar={editar} visual={visual} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover} ferramenta={ferramenta} setFerramenta={setFerramenta} />
               )}
+              {aba === 'mapas' && <MapasPainel tab={tab} editar={editar} />}
               {aba === 'combate' && <Combate a={admin} camp={camp} nuvem={nuvem} salvarAdmin={salvarAdmin} />}
               {aba === 'dados' && (euMestre ? <Rolador /> : <Rolador titulo="Dados" dica="Rolagem livre. Para testes com perícia, use Ficha → Rolar e agir." />)}
               {aba === 'regras' && <section className="panel stack s"><span className="plate">Regras rápidas</span><RegrasRapidas /></section>}
@@ -383,7 +400,8 @@ const ICONES = {
   regras: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5',
   notas: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   ficha: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 18c.6-1.8 1.8-3 3-3s2.4 1.2 3 3',
-  itens: 'M20 7H4v13h16zM16 7V4H8v3M4 12h16'
+  itens: 'M20 7H4v13h16zM16 7V4H8v3M4 12h16',
+  mapas: 'M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16'
 };
 
 // NPCs da campanha, com atalho para pôr no tabuleiro ou no combate
@@ -441,6 +459,62 @@ function DocsRapido({ a, mostrar }) {
         ))}
       </ul>
       <a className="btn sm" href="#escudo" style={{ alignSelf: 'flex-start' }}>Criar e editar no Escudo</a>
+    </section>
+  );
+}
+
+// Mestre: mapas (cenas) da campanha — trocar de lugar com um clique, sem perder nada
+function MapasPainel({ tab, editar }) {
+  const dialog = useDialog();
+  const [nome, setNome] = useState('');
+  const [editando, setEditando] = useState(null); // { id, nome }
+  const cenas = garantirCenas(JSON.parse(JSON.stringify(tab))).cenas;
+  const ativa = tab.cenaAtiva || cenas[0].id;
+  const criar = (duplicar) => { const n = nome.trim(); editar((t) => { novaCena(t, n, duplicar); }); setNome(''); };
+  const apagar = async (c) => {
+    if (!(await dialog.confirmar({ titulo: 'Apagar mapa', perigo: true, ok: 'Apagar', mensagem: `"${c.nome}" e os NPCs dele serão removidos. Os personagens dos jogadores não são afetados.` }))) return;
+    editar((t) => { apagarCena(t, c.id); });
+  };
+  return (
+    <section className="panel stack s">
+      <span className="plate">Mapas da campanha</span>
+      <span className="muted small">Troque de lugar quando o grupo se mover. Os personagens dos jogadores vão junto; cenário, luz, tochas e NPCs ficam guardados em cada mapa.</span>
+      <ul className="mapas-lista">
+        {cenas.map((c) => {
+          const emUso = c.id === ativa;
+          const npcs = emUso ? tab.tokens.filter((t) => t.tipo !== 'pj').length : (c.npcs || []).length;
+          const mapa = emUso ? tab.mapa : c.mapa;
+          const amb = AMBIENTES[(emUso ? tab.ambiente : c.ambiente) || 'dia'] || AMBIENTES.dia;
+          return (
+            <li key={c.id} className={emUso ? 'on' : ''}>
+              <div className="mapas-miniatura" style={mapa ? { backgroundImage: `url("${mapa}")` } : { background: `linear-gradient(135deg, ${amb.fundo}, #3b3a34)` }}>
+                {(emUso ? tab.mapa3d : c.mapa3d) && <span className="mapas-3d">3D</span>}
+              </div>
+              <div className="mapas-info">
+                {editando && editando.id === c.id ? (
+                  <form onSubmit={(e) => { e.preventDefault(); const v = editando.nome.trim(); if (v) editar((t) => { renomearCena(t, c.id, v); }); setEditando(null); }} className="flex nowrap" style={{ gap: 6 }}>
+                    <input className="field slim" autoFocus value={editando.nome} onChange={(e) => setEditando({ ...editando, nome: e.target.value })} aria-label="Nome do mapa" />
+                    <button type="submit" className="btn sm">Ok</button>
+                  </form>
+                ) : <b className="ellipsis">{c.nome}</b>}
+                <span className="muted small">{(emUso ? tab.cols : c.cols) || 20}×{(emUso ? tab.rows : c.rows) || 14} · {amb.nome} · {npcs} NPC{npcs === 1 ? '' : 's'}</span>
+                <div className="flex" style={{ gap: 6 }}>
+                  {emUso ? <span className="mapas-uso">Em uso</span> : <button type="button" className="btn sm solid" onClick={() => editar((t) => { trocarCena(t, c.id); })}>Ir para este mapa</button>}
+                  <button type="button" className="btn sm" onClick={() => setEditando({ id: c.id, nome: c.nome })}>Renomear</button>
+                  {!emUso && <button type="button" className="btn sm danger" onClick={() => apagar(c)} aria-label={'Apagar ' + c.nome}>Apagar</button>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mapas-novo">
+        <input className="field" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do novo mapa (ex.: Floresta)" aria-label="Nome do novo mapa" />
+        <div className="flex">
+          <button type="button" className="btn solid" onClick={() => criar(false)}>Novo mapa vazio</button>
+          <button type="button" className="btn" onClick={() => criar(true)}>Duplicar o atual</button>
+        </div>
+      </div>
     </section>
   );
 }

@@ -1047,3 +1047,19 @@ section+section{margin-top:4px}
   .sessao.cheia .sessao-entrar,.sessao.cheia .sessao-ferramenta{top:auto;bottom:calc(46dvh + 20px)}
   .sessao.cheia .sessao-lado.fechado ~ * .sessao-entrar{bottom:100px}
 }
+
+/* ---- Mapas (cenas) ---- */
+.sessao-mapa{font:600 13px Barlow,sans-serif;color:var(--tx2);padding:3px 10px;border:1px solid var(--line3);border-radius:99px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mapas-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.mapas-lista li{display:flex;gap:12px;padding:10px;background:var(--bg2);border:1px solid var(--line2);border-radius:8px;min-width:0}
+.mapas-lista li.on{border-color:var(--gold)}
+.mapas-miniatura{position:relative;width:72px;height:72px;flex:none;border-radius:6px;background-size:cover;background-position:center;border:1px solid var(--line3)}
+.mapas-3d{position:absolute;right:4px;bottom:4px;font:700 9px Oswald,'Arial Narrow',sans-serif;background:var(--gold);color:#1a1608;padding:1px 5px;border-radius:3px}
+.mapas-info{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.mapas-uso{font:700 10px Oswald,'Arial Narrow',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);border:1px solid var(--gold2);padding:6px 10px;border-radius:4px}
+.mapas-novo{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line2)}
+.sessao-transicao{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:radial-gradient(ellipse at center,rgba(10,10,10,.55),rgba(0,0,0,.92));pointer-events:none;animation:transicao 1.8s ease forwards}
+.sessao-transicao .cap{font-size:12px;color:var(--gold);letter-spacing:.2em}
+.sessao-transicao b{font-size:clamp(28px,5vw,52px);color:#fff;text-shadow:0 4px 20px #000}
+@keyframes transicao{0%{opacity:0}15%{opacity:1}70%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.sessao-transicao{animation:none}}
