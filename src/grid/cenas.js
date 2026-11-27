@@ -2,7 +2,7 @@
 // Cada cena guarda o cenário (mapa 2D/3D, grid, luz, tochas) e os NPCs daquele lugar.
 // Os personagens dos jogadores (tipo 'pj') acompanham o grupo de um mapa para outro.
 
-export const CAMPOS_CENA = ['cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade'];
+export const CAMPOS_CENA = ['preset', 'cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade'];
 const novoId = () => 'cena' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const copia = (x) => JSON.parse(JSON.stringify(x));
 

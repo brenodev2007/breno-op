@@ -3,12 +3,14 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import Boneco, { celulaParaMundo, LuzViva } from './Boneco.jsx';
+import Taverna from './Taverna.jsx';
 
 export const METROS_POR_CASA = 1.5;
 
 // Ambientes de luz. "forca" = sol/lua; "ceu" = luz geral; tochas brilham mais quanto mais escuro.
 export const AMBIENTES = {
   dia: { nome: 'Dia', sol: '#fff2d9', forca: 2.2, ceu: 0.75, fundo: '#1b1d20', solPos: [0.4, 1, 0.3] },
+  interior: { nome: 'Interior', sol: '#ffe2b8', forca: 0.9, ceu: 0.55, fundo: '#120d09', solPos: [0.25, 1, 0.45] },
   entardecer: { nome: 'Entardecer', sol: '#ff9a52', forca: 1.5, ceu: 0.4, fundo: '#1d1512', solPos: [1, 0.35, 0.2] },
   noite: { nome: 'Noite', sol: '#8fa7d6', forca: 0.45, ceu: 0.14, fundo: '#0b0e14', solPos: [-0.3, 1, -0.4] },
   masmorra: { nome: 'Masmorra', sol: '#ffffff', forca: 0.03, ceu: 0.04, fundo: '#050505', solPos: [0, 1, 0] },
@@ -214,7 +216,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   const corCasa = ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
 
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ position: [0, maior * 0.48, maior * 0.62], fov: 40, near: 0.1, far: 400 }} gl={{ antialias: true }}
+    <Canvas key={(tab.cenaAtiva || 'base') + ':' + cols + 'x' + rows} shadows dpr={[1, 2]} camera={{ position: [0, maior * 0.48, maior * 0.62], fov: 40, near: 0.1, far: 400 }} gl={{ antialias: true }}
       onPointerMissed={() => { if (!ferramenta) onSelecionar(null); }}>
       <color attach="background" args={[amb.fundo]} />
       <fog attach="fog" args={[amb.fundo, maior * (escuro ? 0.9 : 1.2), maior * 3]} />
@@ -236,6 +238,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
           </Suspense>
         </Protecao>
       )}
+      {tab.preset === 'taverna' && <Taverna cols={cols} rows={rows} />}
       {tab.grade !== false && <LinhasGrid cols={cols} rows={rows} escuro={escuro} />}
       <mesh position={[0, -0.06, 0]} receiveShadow><boxGeometry args={[cols + 0.4, 0.1, rows + 0.4]} /><meshStandardMaterial color="#1d1a16" roughness={0.9} /></mesh>
 

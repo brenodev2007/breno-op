@@ -1063,3 +1063,9 @@ section+section{margin-top:4px}
 .sessao-transicao b{font-size:clamp(28px,5vw,52px);color:#fff;text-shadow:0 4px 20px #000}
 @keyframes transicao{0%{opacity:0}15%{opacity:1}70%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.sessao-transicao{animation:none}}
+.mapas-modelos{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line2)}
+.mapas-modelo{display:flex;align-items:center;gap:12px;padding:12px;background:linear-gradient(135deg,#2b2016,#1a1612);border:1px solid var(--gold2);border-radius:8px;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.mapas-modelo:hover{border-color:var(--gold)}
+.mapas-modelo>span{display:flex;flex-direction:column;gap:2px}
+.mapas-modelo-ic{width:34px;height:34px;flex:none;color:var(--gold)}
+.sessao.cheia .sessao-topo,.sessao.cheia .sessao-lado,.sessao.cheia > .backup-banner{z-index:30}

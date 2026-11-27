@@ -10,6 +10,7 @@ import Controles, { Aparencia } from '../grid/Controles.jsx';
 import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
+import { NPCS_TAVERNA } from '../grid/Taverna.jsx';
 import Ficha from './Ficha.jsx';
 import { Combate, Rolador, RegrasRapidas, Apresentacao, adminDe, useAdmin } from './Escudo.jsx';
 import Inventario from './Inventario.jsx';
@@ -508,6 +509,18 @@ function MapasPainel({ tab, editar }) {
           );
         })}
       </ul>
+      <div className="mapas-modelos">
+        <span className="cap small">Modelos prontos</span>
+        <button type="button" className="mapas-modelo" onClick={() => editar((t) => {
+          novaCena(t, nome.trim() || 'Taverna do Corvo');
+          t.preset = 'taverna'; t.cols = 16; t.rows = 12; t.ambiente = 'interior'; t.brilho = 1; t.grade = true; t.luzes = []; t.mapa = null; t.mapa3d = null;
+          const pjs = t.tokens.filter((k) => k.tipo === 'pj').map((k, i) => ({ ...k, x: 7 + (i % 3), z: 11 - Math.floor(i / 3) }));
+          t.tokens = [...pjs, ...NPCS_TAVERNA.map((n, i) => ({ id: 'tav' + Date.now().toString(36) + i, tipo: 'npc', pv: 8, pvMax: 8, altura: 1, ...n }))];
+        })}>
+          <svg className="mapas-modelo-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 8h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M6 8c0-2 1.5-3 3-3 .8-1.2 2.6-1.5 3.8-.4C14.5 4.2 16 5.6 15 8" /></svg>
+          <span><b>Taverna</b><span className="muted small">Balcão, lareira, mesas, barris e 4 NPCs · 16×12</span></span>
+        </button>
+      </div>
       <div className="mapas-novo">
         <input className="field" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do novo mapa (ex.: Floresta)" aria-label="Nome do novo mapa" />
         <div className="flex">
