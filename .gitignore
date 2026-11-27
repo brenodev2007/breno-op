@@ -7,3 +7,4 @@ old/
 # variáveis de ambiente locais
 .env.local
 .env*.local
+.env

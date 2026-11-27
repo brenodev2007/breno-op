@@ -53,24 +53,49 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     });
   }, [naNuvem, camp.id, camp.nuvemId]);
 
-  // mover um boneco (jogador só move o seu — o banco confere)
-  const mover = useCallback(async (id, x, z) => {
-    let antes = null;
+  // mover e/ou virar um boneco (jogador só mexe no seu — o banco confere).
+  // Sem "olhar", o boneco fica virado para a direção em que andou.
+  const mover = useCallback(async (id, x, z, olhar) => {
+    const atual = (tabRef.current || TAB0).tokens.find((k) => k.id === id); if (!atual) return;
+    const antes = { x: atual.x, z: atual.z, olhar: atual.olhar || 0 };
+    const novoOlhar = olhar !== undefined ? olhar
+      : (x !== atual.x || z !== atual.z) ? Math.atan2(x - atual.x, z - atual.z) : antes.olhar;
     setTab((t) => {
       const n = JSON.parse(JSON.stringify(t));
       const tok = n.tokens.find((k) => k.id === id); if (!tok) return t;
-      antes = { x: tok.x, z: tok.z };
-      tok.x = x; tok.z = z;
+      tok.x = x; tok.z = z; tok.olhar = novoOlhar;
       if (!naNuvem) gravarLocal(camp.id, n);
       return n;
     });
     if (!naNuvem) return;
-    const { error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: x, nz: z });
+    let { error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: x, nz: z, nolhar: novoOlhar });
+    // banco sem o 006: só andar ainda funciona (sem guardar para onde olha)
+    const semFuncao = error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message));
+    if (semFuncao && olhar === undefined) ({ error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: x, nz: z }));
+    else if (semFuncao) error = { message: 'Para girar o boneco, rode o supabase/006_girar_boneco.sql no Supabase.' };
     if (error) {
-      setErro(/não é seu/i.test(error.message) ? 'Você só pode mover o seu personagem.' : error.message);
-      if (antes) setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const tok = n.tokens.find((k) => k.id === id); if (tok) { tok.x = antes.x; tok.z = antes.z; } return n; });
+      setErro(/não é seu/i.test(error.message) ? 'Você só pode mexer no seu personagem.' : error.message);
+      setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, antes); return n; });
     }
   }, [naNuvem, camp.id, camp.nuvemId]);
+
+  // girar no lugar (passo em radianos; positivo = sentido anti-horário visto de cima)
+  const girar = useCallback((id, passo) => {
+    const tok = (tabRef.current || TAB0).tokens.find((k) => k.id === id); if (!tok) return;
+    let o = (tok.olhar || 0) + passo;
+    o = Math.round(Math.atan2(Math.sin(o), Math.cos(o)) * 1000) / 1000; // mantém entre -π e π
+    if (mestre) { editar((n) => { const k = n.tokens.find((x) => x.id === id); if (k) k.olhar = o; }); return; } // mestre grava o tabuleiro direto
+    mover(id, tok.x, tok.z, o);
+  }, [mover, mestre, editar]);
+
+  // só o mestre tira monstros/NPCs do tabuleiro (o banco também só deixa o mestre editar)
+  const remover = useCallback((id) => {
+    if (!mestre) return null;
+    const tok = (tabRef.current || TAB0).tokens.find((k) => k.id === id);
+    if (!tok || tok.tipo === 'pj') return null;
+    editar((n) => { n.tokens = n.tokens.filter((t) => t.id !== id); });
+    return tok;
+  }, [mestre, editar]);
 
   // aparência do boneco (imagem/modelo). Mestre edita direto; jogador só o próprio, via banco.
   const visual = useCallback(async (id, imagem, modelo) => {
@@ -78,6 +103,15 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) { k.imagem = imagem || null; k.modelo = modelo || null; } return n; });
     const { error } = await supabase.rpc('visual_token', { c: camp.nuvemId, t: id, img: imagem || null, mdl: modelo || null });
     if (error) setErro(error.message);
+  }, [naNuvem, mestre, editar, camp.nuvemId]);
+
+  // formas do boneco (lista de imagens + a em uso). Mestre edita direto; jogador só o próprio, via banco.
+  const imagens = useCallback(async (id, lista, atual) => {
+    const aplicar = (k) => { k.imagens = lista; k.imagem = atual || lista[0] || null; if (k.imagem) k.modelo = null; };
+    if (!naNuvem || mestre) { editar((n) => { const t = n.tokens.find((k) => k.id === id); if (t) aplicar(t); }); return; }
+    setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) aplicar(k); return n; });
+    const { error } = await supabase.rpc('imagens_token', { c: camp.nuvemId, t: id, imgs: lista, img: atual || lista[0] || null });
+    if (error) setErro(error.code === 'PGRST202' || /could not find the function/i.test(error.message) ? 'Para guardar as formas do boneco, rode o supabase/007_formas_boneco.sql no Supabase.' : error.message);
   }, [naNuvem, mestre, editar, camp.nuvemId]);
 
   // Depois de trocar mapa/token: se o arquivo antigo não é mais usado em lugar nenhum, apaga do Storage
@@ -89,5 +123,5 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     }, 2500);
   }, [naNuvem, nuvem.user]);
 
-  return { tab, editar, mover, visual, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
+  return { tab, editar, mover, girar, remover, visual, imagens, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
 }

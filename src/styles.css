@@ -903,6 +903,57 @@ section+section{margin-top:4px}
 .g-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
 .g-palco{position:relative;height:calc(100vh - 230px);min-height:420px;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:#101112;touch-action:none}
 .g-palco canvas{display:block}
+/* aba Arquivos (biblioteca estilo tabletop) */
+.arq.arq-alvo{outline:2px dashed var(--gold);outline-offset:-4px}
+.arq-trilha{display:flex;flex-wrap:wrap;align-items:center;gap:2px;font-size:13px;color:var(--mut)}
+.arq-trilha button{background:none;border:0;color:var(--mut);padding:2px 5px;border-radius:4px;cursor:pointer;font:inherit}
+.arq-trilha button:hover{color:var(--tx);background:rgba(255,255,255,.06)}
+.arq-trilha button.on{color:var(--gold)}
+.arq-barra{gap:6px}.arq-barra .field{flex:1;min-width:0}
+.arq-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.arq-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 5px;border:1px solid var(--line2);border-radius:8px;background:rgba(255,255,255,.03);color:inherit;cursor:grab;font:inherit;min-width:0}
+.arq-tile:hover{border-color:var(--line3);background:rgba(255,255,255,.06)}
+.arq-tile.on{border-color:var(--gold);background:rgba(217,180,106,.1)}
+.arq-tile.arq-alvo{border-color:var(--gold);border-style:dashed;background:rgba(217,180,106,.16)}
+.arq-pasta{cursor:pointer}.arq-pasta .arq-thumb{color:var(--gold)}
+.arq-thumb{width:100%;height:76px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.arq-thumb img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+.arq-nome{font-size:12px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arq-cont{position:absolute;top:4px;right:5px;font-size:10px;padding:1px 5px;border-radius:99px;background:rgba(0,0,0,.6);color:var(--mut)}
+.arq-vazio{text-align:center;padding:18px 8px;border:1px dashed var(--line3);border-radius:8px;line-height:1.6}
+.arq-det{border-top:1px solid var(--line2);padding-top:10px}
+.arq-var{display:flex;flex-wrap:wrap;gap:6px}
+.arq-var-it{position:relative;width:52px;height:64px;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.arq-var-it.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.arq-var-it>button:first-child{width:100%;height:100%;padding:0;border:0;background:rgba(255,255,255,.03);cursor:pointer}
+.arq-var-it img{width:100%;height:100%;object-fit:contain}
+.arq-var-it .x{position:absolute;top:1px;right:1px;width:18px;height:18px;font-size:10px;padding:0;border-radius:99px;background:rgba(0,0,0,.7);border:0;color:#fff;cursor:pointer}
+.arq-var-add{width:52px;height:64px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line3);border-radius:6px;font-size:22px;color:var(--mut);cursor:pointer}
+.arq-var-add:hover{border-color:var(--gold);color:var(--gold)}
+/* tabuleiro recebendo algo arrastado */
+.g-palco.g-soltando{outline:2px dashed var(--gold);outline-offset:-3px}
+/* variações do boneco selecionado */
+.g-var{display:flex;gap:4px;align-items:center;padding-right:6px;margin-right:2px;border-right:1px solid var(--line3)}
+.g-var button{width:30px;height:38px;padding:0;border:1px solid var(--line2);border-radius:5px;background:rgba(255,255,255,.04);cursor:pointer}
+.g-var button.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.g-var img{width:100%;height:100%;object-fit:contain}
+.g-var button{position:relative}
+.g-var-n{position:absolute;left:1px;bottom:1px;min-width:13px;padding:0 3px;font-size:10px;line-height:13px;border-radius:3px;background:rgba(0,0,0,.75);color:#fff;pointer-events:none}
+/* NPCs (e meu boneco) arrastáveis para o tabuleiro */
+.npc-linha{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 6px;border:1px solid var(--line2);border-radius:8px;background:rgba(255,255,255,.03);cursor:grab;min-width:0}
+.npc-linha:hover{border-color:var(--line3);background:rgba(255,255,255,.06)}
+.npc-linha:active{cursor:grabbing}
+.npc-linha.ja{cursor:default;opacity:.7}
+.npc-linha.meu{border-color:var(--gold2)}
+.npc-capa{flex:none;width:34px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:rgba(0,0,0,.25);overflow:hidden}
+.npc-capa img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.npc-txt{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.npc-txt b{max-width:100%}
+.npc-n{position:static}
+.npc-li .escudo-npc-det{margin-top:6px}
+.npc-mini{width:30px;height:40px;object-fit:contain;border-radius:4px;background:rgba(255,255,255,.04)}
+.g-giro{position:absolute;right:12px;bottom:34px;z-index:3;display:flex;gap:6px;align-items:center;background:rgba(16,17,18,.85);border:1px solid var(--line3);border-radius:10px;padding:6px;backdrop-filter:blur(4px)}
+.g-giro .btn{min-width:36px;font-size:16px;line-height:1}
 .g-dica{position:absolute;left:12px;bottom:10px;right:12px;margin:0;font-size:12px;color:var(--mut);pointer-events:none;text-shadow:0 1px 2px #000}
 .g-painel{display:flex;flex-direction:column;gap:16px;max-height:calc(100vh - 230px);overflow:auto}
 .g-linha{display:flex;align-items:center;gap:8px}

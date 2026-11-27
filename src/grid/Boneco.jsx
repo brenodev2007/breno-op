@@ -9,6 +9,9 @@ export const celulaParaMundo = (x, z, cols, rows) => [x - cols / 2 + 0.5, z - ro
 
 const PELES = ['#f1c9a5', '#d9a77c', '#b07a52', '#7b4f32', '#4f3222'];
 const ALTURA_BASE = 1.3; // altura de uma pessoa, em casas
+export const GRAVIDADE_PADRAO = 9.8; // casas/s² (≈ Terra, já que 1 casa ≈ 1,5 m)
+const ALTURA_QUEDA = 3;   // de onde um boneco novo cai, em casas
+const QUIQUE = 0.32;      // quanto da velocidade volta no quique
 const escurecer = (hex, f) => { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); };
 
 // Se a imagem/modelo do token falhar, volta para o boneco padrão
@@ -21,23 +24,38 @@ class Reserva extends Component {
 
 // Miniatura no tabuleiro: anda, vira, pode ser arrastada, cai a 0 PV e pode carregar luz.
 // Aparência: boneco humano (padrão), imagem recortada em pé (token) ou modelo 3D (.glb).
-export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar }) {
+export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar, onMenu, gravidade = GRAVIDADE_PADRAO, cairAoEntrar = false }) {
   const raiz = useRef();
   const mov = useRef({ andando: false, fase: 0 }); // lido pelas aparências para animar
   const [alvoX, alvoZ] = celulaParaMundo(token.x, token.z, cols, rows);
   const inicial = useRef(null);
-  if (!inicial.current) inicial.current = [alvoX, alvoZ];
+  if (!inicial.current) inicial.current = [alvoX, alvoZ, cairAoEntrar && gravidade > 0 ? ALTURA_QUEDA : 0];
+  const olhar0 = useRef(token.olhar || 0); // só a rotação inicial; depois o useFrame cuida do giro
+  const vy = useRef(0); // velocidade vertical (queda)
   const escala = token.altura || 1;
   const caido = token.pvMax > 0 && token.pv <= 0;
 
   useFrame((_, dt) => {
     const r = raiz.current; if (!r) return;
-    if (arrasto) { // segue o cursor enquanto é arrastado
-      r.position.x = arrasto.x; r.position.z = arrasto.z; r.position.y = 0.18;
+    dt = Math.min(dt, 0.05); // aba em segundo plano não faz o boneco atravessar o chão
+    if (arrasto) { // segue o cursor erguido; ao soltar, cai com a gravidade da mesa
+      r.position.x = arrasto.x; r.position.z = arrasto.z;
+      r.position.y += ((gravidade > 0 ? 0.7 : 0.18) - r.position.y) * Math.min(1, dt * 14);
+      vy.current = 0;
       mov.current.andando = false;
       return;
     }
-    r.position.y += (0 - r.position.y) * Math.min(1, dt * 14);
+    if (gravidade > 0) {
+      // queda livre + quique amortecido
+      if (r.position.y > 0 || vy.current !== 0) {
+        vy.current -= gravidade * dt;
+        r.position.y += vy.current * dt;
+        if (r.position.y <= 0) {
+          r.position.y = 0;
+          vy.current = vy.current < -0.9 ? -vy.current * QUIQUE : 0;
+        }
+      }
+    } else r.position.y += (0 - r.position.y) * Math.min(1, dt * 14);
     const dx = alvoX - r.position.x, dz = alvoZ - r.position.z;
     const dist = Math.hypot(dx, dz);
     const andando = dist > 0.02 && !caido;
@@ -49,20 +67,27 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       r.rotation.y += diff * Math.min(1, dt * 12);
       mov.current.fase += dt * 11;
-    } else { r.position.x = alvoX; r.position.z = alvoZ; mov.current.fase *= 0.85; }
+    } else {
+      r.position.x = alvoX; r.position.z = alvoZ; mov.current.fase *= 0.85;
+      // parado: vira com calma para onde o boneco deve olhar (pelo caminho mais curto)
+      let diff = (token.olhar || 0) - r.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (Math.abs(diff) > 0.001) r.rotation.y += diff * Math.min(1, dt * 9);
+    }
     mov.current.andando = andando;
   });
 
   const baixar = (e) => {
     e.stopPropagation();
     onSelecionar(token.id);
-    if (podeMover && onArrastar) onArrastar(token.id, e);
+    if (e.button === 0 && podeMover && onArrastar) onArrastar(token.id, e); // botão direito só seleciona
   };
   const padrao = <CorpoHumano token={token} mov={mov} selecionado={selecionado} caido={caido} />;
 
   return (
-    <group ref={raiz} position={[inicial.current[0], 0, inicial.current[1]]} rotation={[0, token.olhar || 0, 0]}
+    <group ref={raiz} position={[inicial.current[0], inicial.current[2], inicial.current[1]]} rotation={[0, olhar0.current, 0]}
       onPointerDown={baixar}
+      onContextMenu={(e) => { e.stopPropagation(); if (e.nativeEvent) e.nativeEvent.preventDefault(); if (onMenu && !(e.delta > 6)) onMenu(token.id); }}
       onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = podeMover ? 'grab' : 'help'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>

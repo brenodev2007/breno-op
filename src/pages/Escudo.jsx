@@ -297,12 +297,23 @@ export function Referencia({ ref_ }) {
 // ---- Apresentação de documento em tela cheia (para mostrar aos jogadores na mesa) ----
 export function Apresentacao({ doc, fechar }) {
   const el = useRef(null);
+  const fecharRef = useRef(fechar); fecharRef.current = fechar;
+  // Roda uma vez só (antes rodava a cada render da Mesa e derrubava a tela cheia).
+  // Se a página já está em tela cheia (botão da Mesa ou F11), não mexe: o documento já cobre tudo.
   useEffect(() => {
-    const f = (e) => { if (e.key === 'Escape') fechar(); };
+    const f = (e) => { if (e.key === 'Escape') fecharRef.current(); };
     window.addEventListener('keydown', f);
-    try { el.current && el.current.requestFullscreen && el.current.requestFullscreen().catch(() => {}); } catch { /* sem tela cheia */ }
-    return () => { window.removeEventListener('keydown', f); try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* ok */ } };
-  }, [fechar]);
+    const jaCheia = !!document.fullscreenElement || (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2);
+    let minha = false;
+    if (!jaCheia) {
+      try { if (el.current && el.current.requestFullscreen) { minha = true; el.current.requestFullscreen().catch(() => { minha = false; }); } } catch { minha = false; }
+    }
+    return () => {
+      window.removeEventListener('keydown', f);
+      // só sai da tela cheia que ela mesma abriu
+      try { if (minha && document.fullscreenElement === el.current) document.exitFullscreen(); } catch { /* ok */ }
+    };
+  }, []);
   return (
     <div className="apresenta" ref={el} role="dialog" aria-modal="true" aria-label={doc.titulo}>
       <button type="button" className="btn apresenta-fechar" onClick={fechar}>Fechar</button>

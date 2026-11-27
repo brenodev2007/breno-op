@@ -2,7 +2,7 @@ import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSt
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import Boneco, { celulaParaMundo, LuzViva } from './Boneco.jsx';
+import Boneco, { celulaParaMundo, LuzViva, GRAVIDADE_PADRAO } from './Boneco.jsx';
 import { CenarioPronto, bloqueiosDe } from './Presets.jsx';
 
 export const METROS_POR_CASA = 1.5;
@@ -91,6 +91,24 @@ function Tocha({ luz, cols, rows, onClicar }) {
       <LuzViva raio={luz.raio || 5} cor={cor} altura={0.85} tremula={cor === '#ffb35c'} forca={1.2} />
     </group>
   );
+}
+
+// Deixa quem está fora do Canvas converter um ponto da tela (ex.: onde algo foi solto) em casa do tabuleiro
+function Projetor({ telaRef, cols, rows }) {
+  const { camera, gl } = useThree();
+  useEffect(() => {
+    if (!telaRef) return undefined;
+    const ray = new THREE.Raycaster(), chao = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p = new THREE.Vector3();
+    telaRef.current = (cx, cy) => {
+      const r = gl.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+      if (!ray.ray.intersectPlane(chao, p)) return null;
+      const x = Math.floor(p.x + cols / 2), z = Math.floor(p.z + rows / 2);
+      return x >= 0 && z >= 0 && x < cols && z < rows ? { x, z } : null;
+    };
+    return () => { telaRef.current = null; };
+  }, [telaRef, camera, gl, cols, rows]);
+  return null;
 }
 
 const digitando = () => { const a = document.activeElement; return a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
@@ -215,7 +233,7 @@ function Pings({ pings, cols, rows }) {
 }
 
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente }) {
+export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef }) {
   const { cols, rows } = tab;
   const [hover, setHover] = useState(null);
   const [arrasto, setArrasto] = useState(null); // { id, x, z } em coordenadas do mundo
@@ -225,6 +243,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   const escuro = amb.forca < 0.6;
   const maior = Math.max(cols, rows);
   const arrastoRef = useRef(null); arrastoRef.current = arrasto;
+  // bonecos que já estavam no mapa ao abrir não caem; só os que entram depois
+  const montadaEm = useRef(Date.now());
+  const chaveCena = (tab.cenaAtiva || 'base') + ':' + cols + 'x' + rows;
+  const ultimaCena = useRef(chaveCena);
+  if (ultimaCena.current !== chaveCena) { ultimaCena.current = chaveCena; montadaEm.current = Date.now(); }
 
   const celulaDe = (p) => {
     const x = Math.floor(p.x + cols / 2), z = Math.floor(p.z + rows / 2);
@@ -286,8 +309,17 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
 
   useEffect(() => {
     const tecla = (e) => {
-      if (digitando() || !sel || !podeMover(sel)) return;
-      const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+      if (digitando() || !sel || e.ctrlKey || e.metaKey || e.altKey) return;
+      // Delete/Backspace: o mestre tira o monstro/NPC selecionado
+      if ((e.key === 'Delete' || e.key === 'Backspace') && onApagar) { e.preventDefault(); onApagar(sel.id); return; }
+      if (!podeMover(sel)) return;
+      // R gira para a direita, Shift+R para a esquerda (45° por vez)
+      // V troca para a próxima variação (Shift+V volta)
+      // 1–9 escolhem a variação direto (1 = primeira imagem do NPC)
+      if (/^[1-9]$/.test(e.key) && onVariar) { e.preventDefault(); onVariar(sel.id, 0, +e.key - 1); return; }
+      if (e.key.toLowerCase() === 'v' && onVariar) { e.preventDefault(); onVariar(sel.id, e.shiftKey ? -1 : 1); return; }
+      if (e.key.toLowerCase() === 'r' && onGirar) { e.preventDefault(); onGirar(sel.id, e.shiftKey ? Math.PI / 4 : -Math.PI / 4); return; }
+      const d ={ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (!d) return;
       e.preventDefault();
       const c = { x: sel.x + d[0], z: sel.z + d[1] };
@@ -357,10 +389,12 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
 
       {tab.tokens.map((t) => (
         <Boneco key={t.id} token={t} cols={cols} rows={rows} selecionado={t.id === selecionado} meu={souDono(t)} podeMover={podeMover(t)}
-          arrasto={arrasto && arrasto.id === t.id ? arrasto : null} agiu={!!(agiram && agiram.has(t.id))} onSelecionar={onSelecionar} onArrastar={iniciarArraste} />
+          arrasto={arrasto && arrasto.id === t.id ? arrasto : null} agiu={!!(agiram && agiram.has(t.id))} onSelecionar={onSelecionar} onArrastar={iniciarArraste} onMenu={onApagar}
+          gravidade={tab.gravidade ?? GRAVIDADE_PADRAO} cairAoEntrar={Date.now() - montadaEm.current > 1200} />
       ))}
 
       <CameraTeclado limite={maior * 0.75} />
+      <Projetor telaRef={telaRef} cols={cols} rows={rows} />
       <OrbitControls makeDefault enabled={!arrasto} enableRotate={!pintaveis} target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.25} minDistance={3} maxDistance={maior * 2.2} enableDamping dampingFactor={0.12} />
     </Canvas>
   );

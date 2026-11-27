@@ -6,14 +6,15 @@ import { condicao } from '../regras.js';
 import { Avatar } from '../ui.jsx';
 import { useDialog } from '../components/Modal.jsx';
 import Cena from '../grid/Cena.jsx';
-import Controles, { Aparencia } from '../grid/Controles.jsx';
+import Controles from '../grid/Controles.jsx';
 import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
 import { PRESETS, bloqueiosDe } from '../grid/Presets.jsx';
 import { useAoVivo } from '../grid/aoVivo.js';
 import { tocarAmbiente, pararAmbiente, liberarAudio } from '../grid/somAmbiente.js';
-import { useBiblioteca } from '../grid/biblioteca.js';
+import { useBiblioteca, tokenDe, imagensDe } from '../grid/biblioteca.js';
+import Arquivos, { TIPO_ARRASTO, TIPO_NPC, TIPO_MEU, Formas, itensDeArquivos, subirImagens } from '../grid/Arquivos.jsx';
 import { FASES } from '../regras.js';
 import Ficha from './Ficha.jsx';
 import { Combate, Rolador, RegrasRapidas, Apresentacao, adminDe, useAdmin } from './Escudo.jsx';
@@ -30,10 +31,15 @@ export default function Mesa(props) {
   const local = !(camp.nuvemId && nuvem.user);
   const euMestre = modo === 'mestre' ? (local || camp.papel === 'mestre') : local && camp.virtual;
   const eu = nuvem.user && nuvem.user.id;
-  const { tab, editar, mover, visual, limparOrfao, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const { tab, editar, mover, girar, remover, visual, imagens, limparOrfao, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const [tirado, setTirado] = useState(null); // último monstro tirado do tabuleiro (para desfazer)
+  useEffect(() => { if (!tirado) return undefined; const t = setTimeout(() => setTirado(null), 6000); return () => clearTimeout(t); }, [tirado]);
   const nomeUser = (nuvem.user && nuvem.user.user_metadata && nuvem.user.user_metadata.nome) || (nuvem.user && nuvem.user.email && nuvem.user.email.split('@')[0]) || (euMestre ? 'Mestre' : (ativo && ativo.nome) || 'Jogador');
   const aoVivo = useAoVivo({ cid: local ? null : camp.nuvemId, user: nuvem.user || { id: 'local' }, nome: nomeUser, papel: euMestre ? 'mestre' : 'jogador' });
   const bib = useBiblioteca(euMestre ? nuvem.user : null);
+  const nuvemOk = !!(nuvem.user && supabase);
+  const telaRef = useRef(null); // converte ponto da tela → casa do tabuleiro (para soltar arquivos)
+  const [soltando, setSoltando] = useState(false);
   const [pings, setPings] = useState([]);
   const [toastRol, setToastRol] = useState(null);
   const [area, setArea] = useState({ forma: 'circulo', raio: 2, cor: '#d9b46a' });
@@ -106,6 +112,13 @@ export default function Mesa(props) {
     // tela cheia na página inteira (assim avisos e confirmações continuam visíveis); a Mesa cobre tudo por cima
     try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch { /* sem API (iPhone): ocupa a janela inteira */ }
   };
+  // F11 na Mesa usa a mesma tela cheia do botão (a do navegador o app não enxerga e se perde nela)
+  const alternarRef = useRef(alternarCheia); alternarRef.current = alternarCheia;
+  useEffect(() => {
+    const f = (e) => { if (e.key === 'F11' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); alternarRef.current(); } };
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, []);
   const [sel, setSel] = useState(null);
   const [aba, setAba] = useState(euMestre ? 'grupo' : 'ficha');
   const [fichaAberta, setFichaAberta] = useState(null); // 'ficha' | 'inventario' | 'anotacoes'
@@ -136,13 +149,18 @@ export default function Mesa(props) {
   const meuRef = ativo ? (local ? ativo.id : idNuvemDe(eu, ativo.id)) : null;
 
   // PV/PD ao vivo por ficha, para os bonecos mostrarem a barra certa
+  // fichas de NPC que o mestre criou em Personagens para esta campanha
+  const fichasNpc = useMemo(() => (euMestre && !camp.virtual ? props.doGrupo || [] : []), [euMestre, camp.virtual, props.doGrupo]);
+  const refNpc = (c) => (local ? c.id : idNuvemDe(eu, c.id) || c.id);
   const vivo = useMemo(() => {
     const m = {};
     fichas.forEach((r) => { const e = estadoDe(r.dados); m[r.id] = { pv: e.pv, pvMax: +r.dados.pv || 0 }; });
     if (local) db.lista.forEach((c) => { const e = estadoDe(c); m[c.id] = { pv: e.pv, pvMax: +c.pv || 0 }; });
+    // fichas de NPC do mestre: a cópia deste aparelho é a mais atual
+    fichasNpc.forEach((c) => { const e = estadoDe(c); const v = { pv: e.pv, pvMax: +c.pv || 0 }; m[c.id] = v; const nid = idNuvemDe(eu, c.id); if (nid) m[nid] = v; });
     if (ativo && meuRef) { const e = estadoDe(ativo); m[meuRef] = { pv: e.pv, pvMax: +ativo.pv || 0 }; }
     return m;
-  }, [fichas, local, db.lista, ativo, meuRef]);
+  }, [fichas, local, db.lista, ativo, meuRef, fichasNpc, eu]);
 
   if (!local && !camp.nuvemId) return <Aviso txt="Esta campanha ainda está sendo enviada para a nuvem. Aguarde alguns segundos…" />;
   if (!euMestre && camp.virtual) return <Aviso txt="Seu personagem não está em nenhuma campanha. Coloque-o numa campanha para entrar na mesa." link="#personagens" botao="Ir para Personagens" />;
@@ -150,6 +168,73 @@ export default function Mesa(props) {
 
   const souDono = (t) => !!(t.dono && t.dono === eu) || (local && !euMestre && t.ref === meuRef);
   const podeMover = (t) => euMestre || souDono(t);
+  // só o mestre, e só monstros/NPCs (personagens dos jogadores ficam)
+  const apagarToken = (id) => {
+    const tok = remover(id); if (!tok) return;
+    if (sel === id) setSel(null);
+    setTirado(tok);
+  };
+  const desfazerTirar = () => {
+    const tok = tirado; setTirado(null); if (!tok) return;
+    editar((n) => { if (!n.tokens.some((t) => t.id === tok.id)) n.tokens.push(tok); });
+  };
+  const selTok = sel ? tab.tokens.find((t) => t.id === sel) : null;
+
+  // ---- biblioteca → tabuleiro (estilo tabletop) ----
+  // põe itens da biblioteca a partir de uma casa (ou do centro), cada um na casa livre mais próxima
+  const porItens = (lista, casa) => {
+    let primeiro = null;
+    editar((n) => {
+      lista.forEach((it) => {
+        if (it.ref && n.tokens.some((t) => t.ref === it.ref)) return; // ficha ligada: um boneco só
+        const achou = casaLivre(n, casa); if (!achou) return;
+        const t = tokenDe(it, uid('tk'), achou.x, achou.z);
+        n.tokens.push(t); if (!primeiro) primeiro = t.id;
+      });
+    });
+    setTimeout(() => { if (primeiro) setSel(primeiro); }, 0);
+  };
+  const soltarNoTabuleiro = async (e) => {
+    setSoltando(false);
+    e.preventDefault();
+    const casa = telaRef.current ? telaRef.current(e.clientX, e.clientY) : null;
+    // jogador (ou mestre testando): o próprio personagem
+    if ([...(e.dataTransfer.types || [])].includes(TIPO_MEU)) {
+      if (meuToken) { const c = casaLivre(tab, casa, meuToken.id); if (c) mover(meuToken.id, c.x, c.z); setSel(meuToken.id); } else entrarNoTabuleiro(casa);
+      return;
+    }
+    if (!euMestre) return;
+    const npc = e.dataTransfer.getData(TIPO_NPC);
+    if (npc) { const it = itemDoArrasto(npc, admin, fichasNpc, refNpc); if (it) porItens([it], casa); return; }
+    const id = e.dataTransfer.getData(TIPO_ARRASTO);
+    if (id) { const it = bib.itens.find((x) => x.id === id); if (it) porItens([it], casa); return; }
+    const arquivos = [...e.dataTransfer.files].filter((f) => /^image\//.test(f.type));
+    if (!arquivos.length) { if (e.dataTransfer.files.length) dialog.avisar({ titulo: 'Formato não suportado', mensagem: 'Solte imagens PNG, WebP ou JPG.' }); return; }
+    let juntar = false;
+    if (arquivos.length > 1) juntar = await dialog.confirmar({ titulo: `Soltar ${arquivos.length} imagens`, ok: 'Um personagem só', cancelar: 'Personagens separados', mensagem: 'Essas imagens são variações do mesmo personagem ou cada uma é um personagem diferente?' });
+    try {
+      const novos = (await itensDeArquivos(arquivos, { juntar, pasta: 'Importados', nuvemOk, userId: eu })).map((n) => ({ ...n, id: 'b' + uid('i') }));
+      bib.adicionar(novos); // ficam guardados na pasta "Importados" da biblioteca
+      porItens(novos, casa);
+    } catch (err) { dialog.avisar({ titulo: 'Não foi possível usar a imagem', mensagem: err.message || String(err) }); }
+  };
+  // troca a variação do boneco (qualquer um que possa mexer nele):
+  // com "indice" vai direto para aquela imagem (teclas 1–9); senão anda "dir" (V / Shift+V)
+  const variar = (id, dir, indice) => {
+    const t = tab.tokens.find((k) => k.id === id); if (!t) return;
+    const l = imagensDe(t); if (l.length < 2) return;
+    const url = indice !== undefined ? l[indice] : l[(Math.max(0, l.indexOf(t.imagem)) + dir + l.length) % l.length];
+    if (url && url !== t.imagem) visual(id, url, null);
+  };
+  // mestre: adiciona imagens como variações de um boneco (e do item da biblioteca dele)
+  const addVariacaoToken = async (t, arquivos) => {
+    try {
+      const urls = await subirImagens(arquivos.filter((f) => /^image\//.test(f.type)), nuvemOk, eu);
+      if (!urls.length) return;
+      editar((n) => { const k = n.tokens.find((x) => x.id === t.id); if (k) { k.imagens = [...imagensDe(k), ...urls]; if (!k.imagem) { k.imagem = urls[0]; k.modelo = null; } } });
+      if (t.bib && bib.itens.some((x) => x.id === t.bib)) bib.atualizar(t.bib, (m) => { m.imagens = [...imagensDe(m), ...urls]; if (!m.imagem) m.imagem = urls[0]; });
+    } catch (err) { dialog.avisar({ titulo: 'Não foi possível usar a imagem', mensagem: err.message || String(err) }); }
+  };
   const nevoaSet = new Set(tab.nevoa || []);
   const visiveis = euMestre ? tab.tokens : tab.tokens.filter((t) => souDono(t) || !nevoaSet.has(t.x + ',' + t.z));
   const tokensVivos = { ...tab, tokens: visiveis.map((t) => (t.ref && vivo[t.ref] ? { ...t, ...vivo[t.ref] } : t)) };
@@ -179,15 +264,29 @@ export default function Mesa(props) {
   };
   const meuToken = tab.tokens.find((t) => meuRef && t.ref === meuRef);
 
-  const entrarNoTabuleiro = async () => {
+  // formas (imagens) do meu personagem: ficam na ficha e vão junto para o boneco
+  const minhasFormas = ativo ? (formasFicha(ativo).length ? formasFicha(ativo) : meuToken ? imagensDe(meuToken) : []) : [];
+  const mudarMinhasFormas = (lista, atual) => {
+    if (!ativo) return;
+    props.setDb((d) => ({ ...d, lista: d.lista.map((x) => (x.id === ativo.id ? { ...x, imagensToken: lista, imagemToken: atual || lista[0] || null } : x)) }));
+    if (meuToken) imagens(meuToken.id, lista, atual);
+  };
+
+  // entra no tabuleiro (na casa onde soltou, se arrastou) já com as formas
+  const entrarNoTabuleiro = async (casa) => {
     if (!ativo || !meuRef) return;
+    const c = casaLivre(tab, casa) || { x: 1, z: 1 };
+    const forms = minhasFormas; const principal = ativo.imagemToken && forms.includes(ativo.imagemToken) ? ativo.imagemToken : forms[0];
+    const ordem = principal ? [principal, ...forms.filter((u) => u !== principal)] : forms;
     if (local) {
       const e = estadoDe(ativo);
-      editar((n) => { n.tokens.push({ id: uid('tk'), ref: meuRef, dono: eu, nome: ativo.nome || 'PJ', tipo: 'pj', cor: '#2f5d7c', altura: 1, pele: 1, pv: e.pv, pvMax: +ativo.pv || 0, x: 1, z: 1, olhar: 0 }); });
+      editar((n) => { n.tokens.push({ id: uid('tk'), ref: meuRef, dono: eu, nome: ativo.nome || 'PJ', tipo: 'pj', cor: '#2f5d7c', altura: 1, pele: 1, pv: e.pv, pvMax: +ativo.pv || 0, x: c.x, z: c.z, olhar: 0, ...(forms.length ? { imagens: forms, imagem: principal } : {}) }); });
       return;
     }
     setEntrando(true);
-    const { error } = await supabase.rpc('entrar_tabuleiro', { c: cid, p: meuRef });
+    let { error } = await supabase.rpc('entrar_tabuleiro', { c: cid, p: meuRef, nx: c.x, nz: c.z, imgs: ordem.length ? ordem : null });
+    // banco sem o 007: entra do jeito antigo (canto do mapa, sem as formas)
+    if (error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message))) ({ error } = await supabase.rpc('entrar_tabuleiro', { c: cid, p: meuRef }));
     setEntrando(false);
     if (error) dialog.avisar({ titulo: 'Não foi possível entrar', mensagem: error.message });
   };
@@ -208,8 +307,7 @@ export default function Mesa(props) {
     ['rolagens', 'Rolagens', ICONES.rolagens],
     ['tabuleiro', 'Tabuleiro', ICONES.tabuleiro],
     ['mapas', 'Mapas', ICONES.mapas],
-    comCampanha && ['combate', 'Combate', ICONES.combate],
-    ['dados', 'Dados', ICONES.dados],
+    ['arquivos', 'Arquivos', ICONES.arquivos],
     comCampanha && ['npcs', 'NPCs', ICONES.npcs],
     comCampanha && ['docs', 'Docs', ICONES.docs],
     ['regras', 'Regras', ICONES.regras],
@@ -262,8 +360,12 @@ export default function Mesa(props) {
       {erro && <div className="backup-banner" role="alert"><span>{erro}</span><button type="button" className="btn sm" onClick={limparErro}>Ok</button></div>}
 
       <div className={'sessao-corpo' + (lado ? '' : ' sem-lado')}>
-        <div className="g-palco sessao-palco">
+        <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '')}
+          onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSoltando(false); }}
+          onDrop={soltarNoTabuleiro}>
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={(id, x, z) => mover(id, x, z)}
+            onGirar={girar} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
             ferramenta={euMestre ? ferramenta : null}
             onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
             verNevoa={euMestre ? 'mestre' : 'jogador'}
@@ -273,7 +375,7 @@ export default function Mesa(props) {
           {!euMestre && ativo && !meuToken && (
             <div className="sessao-entrar">
               <span>{nomeCompleto(ativo)} ainda não está no tabuleiro.</span>
-              <button type="button" className="btn solid" onClick={entrarNoTabuleiro} disabled={entrando || !meuRef}>{entrando ? 'Entrando…' : meuRef ? 'Entrar no tabuleiro' : 'Sincronizando ficha…'}</button>
+              <button type="button" className="btn solid" onClick={() => entrarNoTabuleiro()} disabled={entrando || !meuRef}>{entrando ? 'Entrando…' : meuRef ? 'Entrar no tabuleiro' : 'Sincronizando ficha…'}</button>
             </div>
           )}
           {combate && (
@@ -302,7 +404,34 @@ export default function Mesa(props) {
           {euMestre && ferramenta === 'area' && <div className="sessao-ferramenta">{area.forma === 'circulo' ? 'Clique no centro da área' : pendente ? 'Agora clique no destino' : 'Clique na origem'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPendente(null); }}>Pronto</button></div>}
           {transicao && <div className="sessao-transicao" aria-live="polite"><span className="cap">Novo lugar</span><b className="disp">{transicao}</b></div>}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
-          <p className="g-dica">Arraste o boneco até a casa (ou clique nele e depois na casa) · arraste o chão para girar · roda ou pinça para zoom · WASD move a câmera, Q/E gira, setas movem o boneco</p>
+          {selTok && podeMover(selTok) && !ferramenta && (
+            <div className="g-giro" role="group" aria-label={'Ações de ' + selTok.nome}>
+              {(imagensDe(selTok).length > 1 || euMestre) && (
+                <span className="g-var" role="radiogroup" aria-label="Variação (tecla V)">
+                  {imagensDe(selTok).length > 1 && imagensDe(selTok).map((u, i) => (
+                    <button key={u} type="button" role="radio" aria-checked={selTok.imagem === u} className={selTok.imagem === u ? 'on' : ''} onClick={() => visual(selTok.id, u, null)} title={'Variação ' + (i + 1) + (i < 9 ? ' (tecla ' + (i + 1) + ')' : '')}><img src={u} alt="" />{i < 9 && <span className="g-var-n">{i + 1}</span>}</button>
+                  ))}
+                  {euMestre && (
+                    <label className="btn sm" title="Adicionar variação (imagem) a este boneco">{imagensDe(selTok).length ? '+' : '+ Imagem'}
+                      <input type="file" multiple accept="image/png,image/webp,image/jpeg" className="sr" onChange={(e) => { const f = [...e.target.files]; e.target.value = ''; addVariacaoToken(selTok, f); }} />
+                    </label>
+                  )}
+                </span>
+              )}
+              <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI / 4)} title="Girar para a esquerda (Shift+R)" aria-label="Girar para a esquerda">↺</button>
+              <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI)} title="Virar para trás">⇅</button>
+              <button type="button" className="btn sm" onClick={() => girar(selTok.id, -Math.PI / 4)} title="Girar para a direita (R)" aria-label="Girar para a direita">↻</button>
+              {euMestre && selTok.tipo !== 'pj' && <button type="button" className="btn sm danger" onClick={() => apagarToken(selTok.id)} title="Tirar do tabuleiro (Delete ou botão direito)">Tirar</button>}
+            </div>
+          )}
+          {tirado && (
+            <div className="undo-toast" role="status">
+              <span className="small">“{tirado.nome}” saiu do tabuleiro</span>
+              <button type="button" className="btn sm solid" onClick={desfazerTirar}>↶ Desfazer</button>
+              <button type="button" className="x" aria-label="Fechar" onClick={() => setTirado(null)}>✕</button>
+            </div>
+          )}
+          <p className="g-dica">Arraste o boneco até a casa (ou clique nele e depois na casa) · arraste o chão para girar · roda ou pinça para zoom · WASD move a câmera, Q/E gira, setas movem o boneco, R/Shift+R vira o boneco, 1–9 ou V trocam a imagem{euMestre ? ' · Delete ou botão direito tira um monstro' : ''}</p>
         </div>
 
         <aside className={'sessao-lado' + (lado ? '' : ' fechado')}>
@@ -320,7 +449,10 @@ export default function Mesa(props) {
           {lado && (
             <div className="sessao-conteudo">
               {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
-              {aba === 'ficha' && meuToken && <Aparencia token={meuToken} visual={visual} naNuvem={naNuvem} eu={eu} limparOrfao={limparOrfao} />}
+              {aba === 'ficha' && ativo && (
+                <MeuBoneco ativo={ativo} meuToken={meuToken} formas={minhasFormas} onMudar={mudarMinhasFormas} nuvemOk={nuvemOk} eu={eu}
+                  entrando={entrando} pronto={!!meuRef} onEntrar={() => entrarNoTabuleiro()} onSelecionar={() => meuToken && setSel(meuToken.id)} />
+              )}
               {aba === 'mesa' && <ListaMesa tab={tab} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
               {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
               {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
@@ -329,11 +461,12 @@ export default function Mesa(props) {
                   ferramenta={ferramenta} setFerramenta={(f) => { setFerramenta(f); setPendente(null); }} area={area} setArea={setArea} bib={bib} />
               )}
               {aba === 'mapas' && <MapasPainel tab={tab} editar={editar} />}
+              {aba === 'arquivos' && <Arquivos bib={bib} nuvemOk={nuvemOk} userId={eu} onPor={(it) => porItens([it])} limparOrfao={limparOrfao} />}
               {aba === 'combate' && <Combate a={admin} camp={camp} nuvem={nuvem} salvarAdmin={salvarAdmin} />}
               {aba === 'dados' && (euMestre ? <Rolador /> : <Rolador titulo="Dados" dica="Todos na mesa veem. Para testes com perícia, use Ficha → Rolar e agir."
                 onRolar={(r) => aoVivo.enviar('rolagem', { quem: (ativo && ativo.nome) || nomeUser, nome: r.txt, total: r.total, dados: r.vals.map((v) => ({ valor: v })) })} />)}
               {aba === 'regras' && <section className="panel stack s"><span className="plate">Regras rápidas</span><RegrasRapidas /></section>}
-              {aba === 'npcs' && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} />}
+              {aba === 'npcs' && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} fichasNpc={fichasNpc} refDe={refNpc} nuvemOk={nuvemOk} eu={eu} setDb={props.setDb} porItens={porItens} />}
               {aba === 'docs' && <DocsRapido a={admin} mostrar={mostrarDoc} paraTodos={!local} />}
               {aba === 'notas' && (
                 <section className="panel stack s">
@@ -514,43 +647,133 @@ const ICONES = {
   ficha: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 18c.6-1.8 1.8-3 3-3s2.4 1.2 3 3',
   itens: 'M20 7H4v13h16zM16 7V4H8v3M4 12h16',
   rolagens: 'M3 5h18M3 12h18M3 19h12M18 17l3 3-3 3',
-  mapas: 'M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16'
+  mapas: 'M1 6v16l7-4 8 4 7-4V2l-7 4-8-4zM8 2v16M16 6v16',
+  arquivos: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'
 };
 
-// NPCs da campanha, com atalho para pôr no tabuleiro ou no combate
-function NpcsRapido({ a, tab, editar, salvarAdmin }) {
-  const [aberto, setAberto] = useState(null);
-  if (!a.npcs.length) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Nenhum NPC. Crie em Campanha → NPCs.</p></section>;
-  const noTabuleiro = (n) => editar((t) => {
-    const ocupado = (x, z) => t.tokens.some((k) => k.x === x && k.z === z);
-    let x = Math.floor(t.cols / 2), z = Math.floor(t.rows / 2), r = 0;
-    while (ocupado(x, z) && r < 40) { r++; x = Math.min(t.cols - 1, Math.floor(t.cols / 2) + (r % 7) - 3); z = Math.min(t.rows - 1, Math.floor(t.rows / 2) + Math.floor(r / 7)); }
-    t.tokens.push({ id: uid('tk'), nome: n.nome || 'NPC', tipo: 'npc', cor: n.atitude === 'aliado' ? '#3f6b51' : n.atitude === 'hostil' ? '#8a3b2e' : '#5a5a5a', altura: 1, pele: Math.floor(Math.random() * 5), pv: +n.pv || 0, pvMax: +n.pv || 0, x, z, olhar: 0 });
-  });
+// Jogador: o próprio personagem. Arraste o cartão para o tabuleiro e escolha as formas (imagens).
+function MeuBoneco({ ativo, meuToken, formas, onMudar, nuvemOk, eu, entrando, pronto, onEntrar, onSelecionar }) {
+  const atual = meuToken && meuToken.imagem && formas.includes(meuToken.imagem) ? meuToken.imagem : ativo.imagemToken;
+  const capa = atual && formas.includes(atual) ? atual : formas[0] || ativo.retrato;
   return (
     <section className="panel stack s">
-      <span className="plate">NPCs</span>
+      <span className="plate">Meu boneco</span>
+      <div className={'npc-linha meu' + (pronto ? '' : ' ja')} draggable={pronto}
+        onDragStart={(e) => { e.dataTransfer.setData(TIPO_MEU, ativo.id); e.dataTransfer.setData('text/plain', ativo.nome || ''); e.dataTransfer.effectAllowed = 'move'; }}
+        title={meuToken ? 'Arraste para mover o seu boneco' : 'Arraste para entrar no tabuleiro'}>
+        <span className="npc-capa">{capa ? <img src={capa} alt="" draggable={false} /> : <span className="g-bolinha" style={{ background: '#2f5d7c' }} />}</span>
+        <button type="button" className="npc-txt" onClick={onSelecionar}>
+          <b className="ellipsis">{ativo.nome || nomeCompleto(ativo) || 'Meu personagem'}</b>
+          <span className="muted small">{meuToken ? 'No tabuleiro · arraste para mover' : 'Arraste para o tabuleiro'}</span>
+        </button>
+        {!meuToken && <button type="button" className="btn sm solid" onClick={onEntrar} disabled={entrando || !pronto}>{entrando ? '…' : pronto ? 'Entrar' : 'Sincronizando…'}</button>}
+      </div>
+      <Formas lista={formas} atual={atual} onMudar={onMudar} nuvemOk={nuvemOk} userId={eu} />
+    </section>
+  );
+}
+
+// casa livre mais próxima de "c0" (ou do centro), sem bonecos nem cenário bloqueando
+function casaLivre(n, c0, ignorar) {
+  const bloq = bloqueiosDe(n.preset);
+  const livre = (x, z) => x >= 0 && z >= 0 && x < n.cols && z < n.rows && !bloq.has(x + ',' + z) && !n.tokens.some((t) => t.id !== ignorar && t.x === x && t.z === z);
+  const o = c0 || { x: Math.floor(n.cols / 2), z: Math.floor(n.rows / 2) };
+  for (let r = 0; r < Math.max(n.cols, n.rows); r++) {
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) === r && livre(o.x + dx, o.z + dz)) return { x: o.x + dx, z: o.z + dz };
+    }
+  }
+  return null;
+}
+
+// NPCs da aba NPCs → item no formato da biblioteca (para pôr no tabuleiro com porItens)
+const corAtitude = (a) => (a === 'aliado' ? '#3f6b51' : a === 'hostil' ? '#8a3b2e' : '#5a5a5a');
+const formasNpc = (n) => imagensDe({ imagem: n.imagem, imagens: n.imagens });
+const formasFicha = (c) => imagensDe({ imagem: c.imagemToken, imagens: c.imagensToken });
+const itemDeNpc = (n) => {
+  const l = formasNpc(n);
+  return { id: n.id, npc: n.id, nome: n.nome || 'NPC', tipo: 'npc', cor: corAtitude(n.atitude), altura: 1, pele: Math.floor(Math.random() * 5), pvMax: +n.pv || 0, imagens: l, imagem: n.imagem || l[0] || null };
+};
+const itemDeFicha = (c, ref) => {
+  const l = formasFicha(c);
+  return { id: c.id, ref, nome: c.nome || nomeCompleto(c) || 'NPC', tipo: 'npc', cor: '#8a3b2e', altura: 1, pele: Math.floor(Math.random() * 5), pvMax: +c.pv || 0, imagens: l, imagem: c.imagemToken || l[0] || null };
+};
+// acha o NPC de um arrasto da aba NPCs
+const itemDoArrasto = (dado, admin, fichasNpc, refDe) => {
+  try {
+    const { fonte, id } = JSON.parse(dado);
+    if (fonte === 'npc') { const n = admin.npcs.find((x) => x.id === id); return n ? itemDeNpc(n) : null; }
+    const c = fichasNpc.find((x) => x.id === id); return c ? itemDeFicha(c, refDe(c)) : null;
+  } catch { return null; }
+};
+
+// NPCs da campanha: arraste para o tabuleiro (ou "Pôr no tabuleiro"); cada um pode ter várias formas
+function NpcsRapido({ a, tab, editar, salvarAdmin, fichasNpc = [], refDe, nuvemOk, eu, setDb, porItens }) {
+  const [aberto, setAberto] = useState(null);
+  // muda as formas de um NPC e dos bonecos dele que já estão no tabuleiro
+  const nosBonecos = (bate, lista, atual) => {
+    if (!tab.tokens.some(bate)) return;
+    editar((t) => { t.tokens.forEach((k) => { if (bate(k)) { k.imagens = lista; k.imagem = atual || lista[0] || null; if (k.imagem) k.modelo = null; } }); });
+  };
+  const formasDaFicha = (c, lista, atual) => {
+    setDb((d) => ({ ...d, lista: d.lista.map((x) => (x.id === c.id ? { ...x, imagensToken: lista, imagemToken: atual || lista[0] || null } : x)) }));
+    const ref = refDe(c); nosBonecos((k) => k.ref === ref || k.ref === c.id, lista, atual);
+  };
+  const formasDoNpc = (n, lista, atual) => {
+    salvarAdmin((x) => { const k = x.npcs.find((y) => y.id === n.id); if (k) { k.imagens = lista; k.imagem = atual || lista[0] || null; } });
+    nosBonecos((k) => k.npc === n.id, lista, atual);
+  };
+  if (!a.npcs.length && !fichasNpc.length) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Nenhum NPC. Crie em Campanha → NPCs ou em Personagens (fichas de NPC).</p></section>;
+
+  const linha = ({ chave, fonte, id, nome, sub, pv, cor, formas, atual, ja, item, detalhes, mudar }) => {
+    const capa = atual && formas.includes(atual) ? atual : formas[0];
+    return (
+      <li key={chave} className="npc-li">
+        <div className={'npc-linha' + (ja ? ' ja' : '')} draggable={!ja}
+          onDragStart={(e) => { e.dataTransfer.setData(TIPO_NPC, JSON.stringify({ fonte, id })); e.dataTransfer.setData('text/plain', nome); e.dataTransfer.effectAllowed = 'copy'; }}
+          title={ja ? 'Já está no tabuleiro' : 'Arraste para o tabuleiro'}>
+          <span className="npc-capa">{capa ? <img src={capa} alt="" draggable={false} /> : <span className="g-bolinha" style={{ background: cor }} />}</span>
+          <button type="button" className="npc-txt" onClick={() => setAberto(aberto === chave ? null : chave)} aria-expanded={aberto === chave}>
+            <b className="ellipsis">{nome}</b>
+            {sub && <span className="muted small ellipsis">{sub}</span>}
+          </button>
+          {formas.length > 1 && <span className="arq-cont npc-n" title={formas.length + ' formas'}>×{formas.length}</span>}
+          {pv && <span className="escudo-npc-pv">{pv}</span>}
+          <button type="button" className="btn sm solid" disabled={ja} onClick={() => porItens([item()])} title="Pôr no tabuleiro (ou arraste)">{ja ? 'Na mesa' : 'Pôr'}</button>
+        </div>
+        {aberto === chave && (
+          <div className="escudo-npc-det stack s">
+            {detalhes}
+            <Formas lista={formas} atual={atual} onMudar={mudar} nuvemOk={nuvemOk} userId={eu} />
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <section className="panel stack s">
+      <span className="muted small">Arraste um NPC para uma casa do tabuleiro. Clique no nome para ver as formas (imagens).</span>
+      {fichasNpc.length > 0 && <>
+        <span className="plate">Fichas de NPC</span>
+        <ul className="escudo-npcs">
+          {fichasNpc.map((c) => linha({
+            chave: 'f:' + c.id, fonte: 'ficha', id: c.id, nome: c.nome || nomeCompleto(c) || 'Sem nome', cor: '#8a3b2e',
+            pv: +c.pv > 0 ? `${estadoDe(c).pv}/${c.pv} PV` : null, formas: formasFicha(c), atual: c.imagemToken,
+            ja: tab.tokens.some((k) => k.ref === refDe(c)), item: () => itemDeFicha(c, refDe(c)), mudar: (l, u) => formasDaFicha(c, l, u)
+          }))}
+        </ul>
+      </>}
+      {a.npcs.length > 0 && <span className="plate">NPCs da campanha</span>}
       <ul className="escudo-npcs">
-        {a.npcs.map((n) => (
-          <li key={n.id}>
-            <button type="button" className="escudo-npc" onClick={() => setAberto(aberto === n.id ? null : n.id)} aria-expanded={aberto === n.id}>
-              <span className={'atitude-dot ' + n.atitude} aria-hidden="true" />
-              <b className="ellipsis">{n.nome || 'Sem nome'}</b>
-              <span className="muted small ellipsis">{n.papel}</span>
-              {n.pv ? <span className="escudo-npc-pv">{n.pv} PV</span> : null}
-            </button>
-            {aberto === n.id && (
-              <div className="escudo-npc-det">
-                {n.combate && <p><span className="cap muted small">Combate</span><br />{n.combate}</p>}
-                {n.notas && <p className="muted">{n.notas}</p>}
-                <div className="flex">
-                  <button type="button" className="btn sm solid" onClick={() => noTabuleiro(n)}>Pôr no tabuleiro</button>
-                  <button type="button" className="btn sm" onClick={() => salvarAdmin((x) => { x.combate.lista.push({ id: uid('cb'), nome: n.nome || 'NPC', tipo: 'npc', pv: +n.pv || 0, pvMax: +n.pv || 0, agiu: false }); })}>Pôr no combate</button>
-                </div>
-              </div>
-            )}
-          </li>
-        ))}
+        {a.npcs.map((n) => linha({
+          chave: 'n:' + n.id, fonte: 'npc', id: n.id, nome: n.nome || 'Sem nome', sub: n.papel, cor: corAtitude(n.atitude),
+          pv: n.pv ? n.pv + ' PV' : null, formas: formasNpc(n), atual: n.imagem, ja: false, item: () => itemDeNpc(n), mudar: (l, u) => formasDoNpc(n, l, u),
+          detalhes: <>
+            {n.combate && <p style={{ margin: 0 }}><span className="cap muted small">Combate</span><br />{n.combate}</p>}
+            {n.notas && <p className="muted" style={{ margin: 0 }}>{n.notas}</p>}
+          </>
+        }))}
       </ul>
       {tab.tokens.length > 0 && <span className="muted small">{tab.tokens.filter((t) => t.tipo === 'npc').length} NPC(s) no tabuleiro agora.</span>}
     </section>

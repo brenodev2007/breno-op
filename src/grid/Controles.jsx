@@ -3,6 +3,9 @@ import { supabase, subirImagem, subirModelo } from '../nuvem.js';
 import { uid, lerImagem, estadoDe, nomeCompleto } from '../store.js';
 import { useDialog } from '../components/Modal.jsx';
 import { AMBIENTES } from './Cena.jsx';
+import { GRAVIDADE_PADRAO } from './Boneco.jsx';
+
+const GRAVIDADES = [[0, 'Sem'], [1.6, 'Lua'], [GRAVIDADE_PADRAO, 'Terra'], [25, 'Pesada']];
 import { SONS } from './somAmbiente.js';
 import { prepararImagemToken, prepararModelo } from './uploads.js';
 
@@ -40,7 +43,8 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
     let fichas = [];
     if (naNuvem) {
       const { data } = await supabase.from('personagens').select('id, dono_id, dados').eq('campanha_id', camp.nuvemId);
-      fichas = (data || []).map((r) => ({ ref: r.id, dono: r.dono_id, c: r.dados }));
+      // as fichas do próprio mestre são NPCs: entram pela aba NPCs, não como jogadores
+      fichas = (data || []).filter((r) => r.dono_id !== eu).map((r) => ({ ref: r.id, dono: r.dono_id, c: r.dados }));
     } else fichas = db.lista.map((c) => ({ ref: c.id, dono: null, c }));
     setBuscando(false);
     editar((n) => {
@@ -170,21 +174,8 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
 
               {bib && (
                 <section className="panel stack s">
-                  <span className="plate">Biblioteca de NPCs · {bib.itens.length}</span>
-                  {!bib.itens.length ? <span className="muted small">Selecione um NPC no tabuleiro e use “Salvar na biblioteca” para reutilizá-lo em qualquer campanha.</span> : (
-                    <ul className="g-lista">
-                      {bib.itens.map((m) => (
-                        <li key={m.id} className="g-bib">
-                          <button type="button" onClick={() => { const p = livre(); editar((n) => { n.tokens.push({ ...m, id: uid('tk'), pv: m.pvMax || 0, x: p.x, z: p.z, olhar: 0 }); }); }} title="Pôr no tabuleiro">
-                            <span className="g-bolinha" style={{ background: m.cor || '#5a5a5a' }} />
-                            <span className="ellipsis">{m.nome}</span>
-                            <span className="muted small">{m.modelo ? '3D' : m.imagem ? 'imagem' : ''}</span>
-                          </button>
-                          <button type="button" className="x" aria-label={'Tirar ' + m.nome + ' da biblioteca'} onClick={() => bib.remover(m.id)}>✕</button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <span className="plate">Biblioteca · {bib.itens.length}</span>
+                  <span className="muted small">Seus personagens e NPCs reutilizáveis agora ficam na aba <b>Arquivos</b>, em pastas, com variações. De lá, é só arrastar para o tabuleiro. “Salvar na biblioteca” guarda o boneco selecionado na pasta NPCs.</span>
                 </section>
               )}
 
@@ -238,6 +229,19 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
                   <input type="range" min="0" max="1" step="0.05" value={tab.somVol ?? 0.5} onChange={(e) => { const v = +e.target.value; editar((n) => { n.somVol = v; }); }} />
                 </label>
                 <span className="muted small">Gerado no navegador (não ocupa armazenamento). Cada jogador pode silenciar no topo da mesa.</span>
+              </section>
+
+              <section className="panel stack s">
+                <span className="plate">Gravidade</span>
+                <div className="seg" role="radiogroup" aria-label="Gravidade">
+                  {GRAVIDADES.map(([v, nome]) => (
+                    <button key={nome} type="button" role="radio" aria-checked={(tab.gravidade ?? GRAVIDADE_PADRAO) === v} className={(tab.gravidade ?? GRAVIDADE_PADRAO) === v ? 'on' : ''} onClick={() => editar((n) => { n.gravidade = v; })}>{nome}</button>
+                  ))}
+                </div>
+                <label className="lbl">Força · {(tab.gravidade ?? GRAVIDADE_PADRAO) ? (tab.gravidade ?? GRAVIDADE_PADRAO).toLocaleString('pt-BR') + ' casas/s²' : 'desligada'}
+                  <input type="range" min="0" max="40" step="0.5" value={tab.gravidade ?? GRAVIDADE_PADRAO} onChange={(e) => { const v = +e.target.value; editar((n) => { n.gravidade = v; }); }} />
+                </label>
+                <span className="muted small">Bonecos que entram no tabuleiro ou são soltos depois de arrastar caem e quicam. Em 0 eles só pousam, sem queda.</span>
               </section>
 
               <section className="panel stack s">
