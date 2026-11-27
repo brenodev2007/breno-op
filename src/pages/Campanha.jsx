@@ -42,7 +42,7 @@ export default function Campanha({ db, setDb, camp, nuvem, modo }) {
 
   const listas = {
     sessao: { chave: 'sessoes', vazio: () => ({ id: uid('s'), numero: (a.sessoes.reduce((m, s) => Math.max(m, s.numero || 0), 0) + 1), data: hoje(), titulo: '', plano: '', resumo: '' }) },
-    npc: { chave: 'npcs', vazio: () => ({ id: uid('n'), nome: '', papel: '', atitude: 'neutro', notas: '' }) },
+    npc: { chave: 'npcs', vazio: () => ({ id: uid('n'), nome: '', papel: '', atitude: 'neutro', pv: '', combate: '', notas: '' }) },
     nota: { chave: 'notas', vazio: () => ({ id: uid('t'), tag: 'Segredo', titulo: '', texto: '' }) }
   };
   const guardar = () => {
@@ -66,7 +66,8 @@ export default function Campanha({ db, setDb, camp, nuvem, modo }) {
       <section className="head" style={{ marginBottom: 0 }}>
         <h1 className="disp">{camp.nome}</h1>
         <span className="mesa-papel mestre">Mestre</span>
-        <a className="btn solid ml" href="#mesa">Abrir a Mesa</a>
+        <a className="btn ml" href="#escudo">Escudo do Mestre</a>
+        <a className="btn solid" href="#mesa">Abrir a Mesa</a>
       </section>
 
       <nav className="camp-abas" aria-label="Seções da campanha">
@@ -171,6 +172,8 @@ export default function Campanha({ db, setDb, camp, nuvem, modo }) {
               <label className="lbl">Atitude com o grupo
                 <select className="field" value={edit.item.atitude} onChange={campo('atitude')}>{ATITUDES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </label>
+              <label className="lbl">PV<input className="field" type="number" min="0" inputMode="numeric" value={edit.item.pv || ''} onChange={campo('pv')} placeholder="—" /></label>
+              <label className="lbl">Como luta (aparece no Escudo)<textarea className="field" rows="2" value={edit.item.combate || ''} onChange={campo('combate')} placeholder="Ex.: Faca d6+1 · Luta d8 · foge com metade dos PV" /></label>
               <label className="lbl">Notas<textarea className="field" rows="4" value={edit.item.notas} onChange={campo('notas')} placeholder="Motivação, segredos, como fala…" /></label>
             </>}
             {edit.tipo === 'nota' && <>

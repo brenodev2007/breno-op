@@ -14,6 +14,7 @@ import Inicio from './pages/Inicio.jsx';
 import Login from './pages/Login.jsx';
 import Mesa from './pages/Mesa.jsx';
 import Campanha from './pages/Campanha.jsx';
+import Escudo from './pages/Escudo.jsx';
 import EscolhaModo from './pages/EscolhaModo.jsx';
 import { Avatar } from './ui.jsx';
 import { usePWA, atualizar } from './pwa.js';
@@ -22,6 +23,7 @@ import { useNuvem } from './nuvem.js';
 const ABAS = [
   ['inicio', 'Início', 'M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6'],
   ['mesa', 'Mesa', 'M3 7h18v4H3zM5 11v9M19 11v9M8 4h8v3H8z'],
+  ['escudo', 'Escudo', 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z'],
   ['campanha', 'Campanha', 'M4 4h12l4 4v12H4zM8 10h8M8 14h8M8 18h5'],
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   ['ficha', 'Ficha', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'],
@@ -150,8 +152,8 @@ export default function App() {
   const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem, modo: modoEf };
   const mestre = ehMestre && !camp.virtual;
   // Mestre administra a campanha; Jogador cuida dos personagens
-  const ABAS_MESTRE = ['inicio', 'mesa', 'campanha', 'galeria'];
-  const abas = ehMestre ? ABAS.filter(([k]) => ABAS_MESTRE.includes(k)) : ABAS.filter(([k]) => k !== 'mesa' && k !== 'campanha');
+  const ABAS_MESTRE = ['inicio', 'mesa', 'escudo', 'campanha', 'galeria'];
+  const abas = ehMestre ? ABAS.filter(([k]) => ABAS_MESTRE.includes(k)) : ABAS.filter(([k]) => !['mesa', 'campanha', 'escudo'].includes(k));
 
   // link de convite: #entrar/CODIGO
   useEffect(() => {
@@ -257,6 +259,7 @@ export default function App() {
         {rota === 'inicio' && <Inicio {...props} />}
         {rota === 'mesa' && <Mesa {...props} />}
         {rota === 'campanha' && <Campanha {...props} />}
+        {rota === 'escudo' && <Escudo {...props} />}
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}
         {rota === 'ficha' && <Ficha {...props} />}
         {rota === 'inventario' && <Inventario {...props} />}

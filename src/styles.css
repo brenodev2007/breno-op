@@ -819,3 +819,80 @@ section+section{margin-top:4px}
 .mesa-cod-sm{font-size:20px;letter-spacing:.2em;color:var(--gold);margin-right:12px}
 @media (max-width:860px){.camp-grid{grid-template-columns:1fr}}
 @media (max-width:600px){.camp-cards{grid-template-columns:1fr}.camp-item{padding:14px;gap:12px}.camp-item .btn{flex:none}.mesa-barra .btn{margin-left:0;width:100%}}
+
+/* ---- Escudo do Mestre ---- */
+.escudo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;align-items:start}
+.escudo-combate{grid-column:span 2}
+.escudo-largo{grid-column:1/-1}
+.escudo-painel{display:flex;flex-direction:column;gap:16px;border-top:3px solid var(--gold2)}
+.escudo-topo{display:flex;align-items:center;gap:12px;min-width:0}
+.escudo-rodada{font-size:14px;color:var(--tx2)}
+.escudo-rodada b{font:400 24px 'Special Elite',monospace;color:var(--gold);margin-left:6px}
+.escudo-fases{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.escudo-fase{padding:12px 8px;background:var(--bg2);border:1px solid var(--line2);border-radius:6px;color:var(--mut);cursor:pointer;font:inherit;text-align:center}
+.escudo-fase .cap{font-size:11px}
+.escudo-fase.feita{color:var(--tx2);opacity:.6}
+.escudo-fase.on{border-color:var(--gold);color:var(--gold);background:rgba(217,180,106,.08);box-shadow:inset 0 0 0 1px var(--gold)}
+.escudo-comb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.escudo-comb li{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--bg2);border:1px solid var(--line2);border-radius:6px;min-width:0}
+.escudo-comb li b{flex:1;min-width:0}
+.escudo-comb li.agiu{opacity:.5}
+.escudo-comb li.caido b{text-decoration:line-through;color:var(--mut)}
+.escudo-agiu input{width:20px;height:20px;accent-color:var(--gold);cursor:pointer}
+.escudo-tipo{font:700 10px Oswald,'Arial Narrow',sans-serif;letter-spacing:.08em;padding:2px 7px;border-radius:3px;flex:none}
+.escudo-tipo.pj{background:var(--pd);color:#0f1a20}
+.escudo-tipo.npc{background:var(--pv);color:#1e0d08}
+.escudo-pv{display:flex;align-items:center;gap:6px;flex:none}
+.escudo-pv .field{width:58px;text-align:center;padding:4px;min-height:32px}
+.escudo-add{display:flex;gap:10px}
+.escudo-add .field{flex:1;min-width:0}
+.escudo-dados{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.escudo-dados .btn{font:700 15px Barlow,sans-serif;padding:0}
+.escudo-num{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mut);flex:1}
+.escudo-res{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:110px;background:var(--bg2);border:1px dashed var(--line3);border-radius:8px}
+.escudo-res b{font-size:52px;line-height:1;color:var(--tx)}
+.escudo-res b.bom{color:#a8e0bd}
+.escudo-res b.ruim{color:var(--err)}
+.escudo-hist{margin:0;line-height:1.6}
+.escudo-npcs,.escudo-docs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.escudo-npc{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;background:var(--bg2);border:1px solid var(--line2);border-radius:6px;color:var(--tx);font:inherit;text-align:left;cursor:pointer;min-width:0}
+.escudo-npc:hover{border-color:var(--gold2)}
+.escudo-npc .muted{flex:1;min-width:0}
+.escudo-npc-pv{font:700 12px Barlow,sans-serif;color:var(--pv);flex:none}
+.atitude-dot{width:10px;height:10px;border-radius:50%;background:var(--mut);flex:none}
+.atitude-dot.aliado{background:#5fb37e}
+.atitude-dot.hostil{background:var(--pv)}
+.atitude-dot.desconhecido{background:transparent;border:1px dashed var(--mut)}
+.escudo-npc-det{padding:12px 12px 4px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.escudo-npc-det p{margin:0;line-height:1.5}
+.escudo-npc-det .btn{align-self:flex-start}
+.escudo-docs li{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg2);border:1px solid var(--line2);border-radius:6px;min-width:0}
+.escudo-doc-txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.escudo-doc-prev{max-height:220px;object-fit:contain;border-radius:6px;border:1px solid var(--line2)}
+.escudo-ref-abas{display:flex;gap:8px;flex-wrap:wrap}
+.escudo-ref-abas button{background:var(--bg2);border:1px solid var(--line2);border-radius:99px;padding:7px 14px;color:var(--mut);font:600 13px Barlow,sans-serif;cursor:pointer}
+.escudo-ref-abas button.on{border-color:var(--gold);color:var(--gold)}
+.escudo-dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.escudo-dl>div{padding:14px;background:var(--bg2);border:1px solid var(--line2);border-radius:6px}
+.escudo-dl dt{font:700 13px Oswald,'Arial Narrow',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+.escudo-dl dd{margin:0;font-size:14px;line-height:1.55;color:var(--tx2)}
+.escudo-ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.escudo-ol li{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--bg2);border:1px solid var(--line2);border-radius:6px}
+.escudo-ol b{font:400 22px 'Special Elite',monospace;color:var(--gold);width:24px;text-align:center}
+.escudo-rascunho{min-height:150px;resize:vertical;line-height:1.6}
+.apresenta{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at center,#2a261d,#0c0d0d 75%);display:flex;align-items:center;justify-content:center;padding:32px 16px;overflow:auto}
+.apresenta-fechar{position:fixed;top:16px;right:16px;z-index:2}
+.apresenta-papel{width:min(860px,100%);max-height:100%;overflow:auto;background:#e9e0c9;color:#2a241a;border-radius:4px;padding:clamp(24px,5vw,56px);box-shadow:0 30px 80px rgba(0,0,0,.7);display:flex;flex-direction:column;gap:18px}
+.apresenta-tipo{color:#7a6a48;font-size:12px}
+.apresenta-papel h2{margin:0;font-size:clamp(26px,4vw,40px);color:#2a241a}
+.apresenta-papel img{width:100%;max-height:60vh;object-fit:contain;border-radius:2px}
+.apresenta-texto{white-space:pre-wrap;font:400 clamp(16px,2vw,20px)/1.7 'Special Elite','Courier New',monospace}
+@media (max-width:1100px){.escudo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.escudo-combate{grid-column:1/-1}}
+@media (max-width:760px){
+  .escudo-grid{grid-template-columns:1fr;gap:16px}
+  .escudo-fases{grid-template-columns:repeat(2,1fr)}
+  .escudo-comb li{flex-wrap:wrap;gap:8px 10px}
+  .escudo-comb li b{flex:1 1 60%}
+  .escudo-docs li{flex-wrap:wrap}
+  .escudo-docs .escudo-doc-txt{flex:1 1 100%}
+}
