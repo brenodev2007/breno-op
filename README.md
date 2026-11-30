@@ -246,8 +246,3 @@ Desenvolvido por:
 [brenodev2007](https://github.com/brenodev2007)
 [@jotapedrodev](https://github.com/jotapedrodev)
 
-
-<p align="center">
-  <i>Transformando histórias em experiências.</i>
-</p>
-
