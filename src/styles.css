@@ -1323,3 +1323,14 @@ body.na-mesa .page-in{animation:none}
 
 /* nada cortado com reticências: o texto quebra linha e aparece inteiro */
 .pcard-dono,.bottomnav a span,.contexto-txt b,.contexto-tag,.arq-nome{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.2}
+
+/* sub-abas da campanha (mestre): Visão geral · Mesa · Escudo */
+.camp-sub{display:flex;gap:4px;padding-top:14px;border-bottom:1px solid var(--line3);flex-wrap:wrap}
+.camp-sub-tab{font:600 14px Barlow,sans-serif;color:var(--tx2);text-decoration:none;padding:10px 16px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.camp-sub-tab:hover{color:var(--tx)}
+.camp-sub-tab.on{color:var(--gold);border-bottom-color:var(--gold)}
+/* token do personagem na ficha */
+.ficha-token{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:120px;max-width:160px;text-align:center}
+.ficha-token-prev{width:88px;height:104px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line3);border-radius:6px;background:repeating-conic-gradient(rgba(255,255,255,.04) 0 25%,transparent 0 50%) 0 0/14px 14px}
+.ficha-token-prev img{max-width:100%;max-height:100%;object-fit:contain}
+.ficha-token .btn{width:100%}

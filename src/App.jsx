@@ -157,7 +157,8 @@ export default function App() {
   const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem, modo: modoEf };
   const mestre = ehMestre && !camp.virtual;
   // Mestre administra a campanha; Jogador cuida dos personagens
-  const ABAS_MESTRE = ['inicio', 'mesas', 'escudo', 'campanha', 'galeria'];
+  const ABAS_MESTRE = ['inicio', 'campanha', 'galeria'];
+  const DA_CAMPANHA = [['campanha', 'Visão geral'], ['mesas', 'Mesa'], ['escudo', 'Escudo']]; // mestre: tudo da campanha num lugar só
   const abas = ehMestre ? ABAS.filter(([k]) => ABAS_MESTRE.includes(k)) : ABAS.filter(([k]) => !['campanha', 'escudo'].includes(k));
 
   // link de convite: #entrar/CODIGO
@@ -187,7 +188,7 @@ export default function App() {
           </a>
           <nav className="tabs" aria-label="Seções">
             {abas.filter(([k]) => !DO_PERS.includes(k)).map(([k, l]) => (
-              <a key={k} href={'#' + k} className={'tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
+              <a key={k} href={'#' + k} className={'tab' + (rota === k || (ehMestre && k === 'campanha' && DA_CAMPANHA.some(([d]) => d === rota)) ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
             ))}
             {!ehMestre && (<>
             <span className="tabs-sep" aria-hidden="true" />
@@ -217,6 +218,11 @@ export default function App() {
         </div>
       </header>
       {rota !== 'inicio' && ehMestre && <CampanhaBar db={db} setDb={setDb} camp={camp} nuvem={nuvem} modo={modoEf} />}
+      {ehMestre && DA_CAMPANHA.some(([d]) => d === rota) && (
+        <nav className="wrap camp-sub" aria-label="Seções da campanha">
+          {DA_CAMPANHA.map(([k, l]) => <a key={k} href={'#' + k} className={'camp-sub-tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>)}
+        </nav>
+      )}
       {DO_PERS.includes(rota) && (
         <div className="contexto">
           <div className="wrap contexto-in">
