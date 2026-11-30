@@ -62,7 +62,7 @@ export default function Sessoes({ ativo: c, mudar, salvar }) {
                   <span className="sess-num">{s.numero}</span>
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1, padding: 4 }}>
                     <b className="ellipsis">{s.titulo || 'Sessão ' + s.numero}</b>
-                    <span className="muted small ellipsis">{dataBR(s.data)}{s.resumo ? ' · ' + s.resumo.split('\n')[0] : ''}</span>
+                    <span className="muted small">{dataBR(s.data)}</span>
                   </span>
                 </button>
               ))}

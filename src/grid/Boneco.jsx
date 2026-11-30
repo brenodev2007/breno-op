@@ -12,9 +12,10 @@ export const celulaParaMundo = (x, z, cols, rows) => [x - cols / 2 + 0.5, z - ro
 
 const PELES = ['#f1c9a5', '#d9a77c', '#b07a52', '#7b4f32', '#4f3222'];
 const ALTURA_BASE = 1.3; // altura de uma pessoa, em casas
-export const GRAVIDADE_PADRAO = 9.8; // casas/s² (≈ Terra, já que 1 casa ≈ 1,5 m)
+export const GRAVIDADE_PADRAO = 6.5; // casas/s² (9,8 m/s² ÷ 1,5 m por casa = Terra)
 const ALTURA_QUEDA = 3;   // de onde um boneco novo cai, em casas
-const QUIQUE = 0.32;      // quanto da velocidade volta no quique
+const QUIQUE = 0.28;      // quanto da velocidade volta no quique
+const VEL_MAX = 14;       // velocidade máxima de queda (resistência do ar), casas/s
 const escurecer = (hex, f) => { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); };
 
 // Se a imagem/modelo do token falhar, volta para o boneco padrão
@@ -45,9 +46,11 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
     casa.current = { x: token.x, z: token.z };
   }, [token.x, token.z]); // eslint-disable-line react-hooks/exhaustive-deps
   const arrastou = useRef(false);
+  const vel = useRef(0); // velocidade de caminhada (acelera/desacelera)
   const vy = useRef(0); // velocidade vertical (queda)
+  const impacto = useRef(0), mola = useRef();
   const escala = token.altura || 1;
-  const caido = token.pvMax > 0 && token.pv <= 0;
+  const caido = !!token.deitado || (token.pvMax > 0 && token.pv <= 0); // deitado à mão (cena de morrendo) ou sem PV
 
   useFrame((_, dt) => {
     const r = raiz.current; if (!r) return;
@@ -66,14 +69,21 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
     if (gravidade > 0) {
       // queda livre + quique amortecido
       if (r.position.y > piso + 0.001 || vy.current !== 0) {
-        vy.current -= gravidade * dt;
+        vy.current = Math.max(-VEL_MAX, vy.current - gravidade * dt);
         r.position.y += vy.current * dt;
         if (r.position.y <= piso) {
           r.position.y = piso;
-          vy.current = vy.current < -0.9 ? -vy.current * QUIQUE : 0;
+          impacto.current = Math.max(impacto.current, Math.min(0.22, -vy.current * 0.025)); // achata no pouso
+          vy.current = vy.current < -1.2 ? -vy.current * QUIQUE : 0;
         }
       } else if (r.position.y < piso) r.position.y = piso;
     } else r.position.y += (piso - r.position.y) * Math.min(1, dt * 14);
+    // mola do pouso: achata e volta, sem mudar o volume
+    if (mola.current) {
+      impacto.current *= Math.max(0, 1 - dt * 9);
+      const s = impacto.current * Math.cos(performance.now() / 45);
+      mola.current.scale.set(1 + s * 0.5, 1 - s, 1 + s * 0.5);
+    }
     if (posRef) posRef.current = r.position;
     let ax = alvoX, az = alvoZ;
     if (rota.current.length) {
@@ -84,7 +94,10 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
     const dist = Math.hypot(dx, dz);
     const andando = dist > 0.02 && !caido;
     if (andando) {
-      const passo = Math.min(dist, dt * 3.6);
+      // acelera na saída e freia na chegada ao fim do caminho
+      const resto = dist + rota.current.length;
+      vel.current = Math.min(3.6, vel.current + dt * 9);
+      const passo = Math.min(dist, dt * Math.max(0.6, Math.min(vel.current, resto * 3)));
       r.position.x += (dx / dist) * passo;
       r.position.z += (dz / dist) * passo;
       let diff = Math.atan2(dx, dz) - r.rotation.y;
@@ -92,7 +105,7 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       r.rotation.y += diff * Math.min(1, dt * 12);
       mov.current.fase += dt * 11;
     } else {
-      r.position.x = alvoX; r.position.z = alvoZ; mov.current.fase *= 0.85;
+      r.position.x = alvoX; r.position.z = alvoZ; mov.current.fase *= 0.85; vel.current = 0;
       // parado: vira com calma para onde o boneco deve olhar (pelo caminho mais curto)
       let diff = (token.olhar || 0) - r.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -115,13 +128,13 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = podeMover ? 'grab' : 'help'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>
-      <group scale={escala}>
+      <group ref={mola}><group scale={escala}>
         {token.modelo ? (
           <Reserva chave={token.modelo} reserva={padrao}><Suspense fallback={padrao}><CorpoModelo url={token.modelo} mov={mov} caido={caido} /></Suspense></Reserva>
         ) : token.imagem ? (
-          <Reserva chave={token.imagem} reserva={padrao}><Suspense fallback={padrao}><CorpoImagem url={token.imagem} mov={mov} caido={caido} /></Suspense></Reserva>
+          <Reserva chave={token.imagem} reserva={padrao}><Suspense fallback={padrao}><CorpoImagem url={token.imagem} mov={mov} caido={caido} cor={token.cor} /></Suspense></Reserva>
         ) : padrao}
-      </group>
+      </group></group>
 
       {/* o círculo é a única marca de que o boneco está em uso */}
       {selecionado && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]} raycast={() => null}><ringGeometry args={[0.38, 0.43, 48]} /><meshBasicMaterial color="#ffd27a" transparent opacity={0.95} depthWrite={false} toneMapped={false} /></mesh>}
@@ -264,7 +277,7 @@ function CorpoHumano({ token, mov, caido }) {
 const PERFIL_TRONCO = [[0, 0.5], [0.165, 0.56], [0.172, 0.66], [0.155, 0.76], [0.178, 0.88], [0.195, 0.98], [0.165, 1.04], [0.08, 1.08], [0, 1.09]].map(([x, y]) => new THREE.Vector2(x, y));
 
 // ---------- Aparência 2: imagem do token em pé (miniatura de papel), sempre virada para a câmera ----------
-function CorpoImagem({ url, mov, caido }) {
+function CorpoImagem({ url, mov, caido, cor }) {
   const tex = useTexture(url);
   const placa = useRef();
   const grupo = useRef();
@@ -272,7 +285,23 @@ function CorpoImagem({ url, mov, caido }) {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     const img = tex.image || { width: 1, height: 1 };
-    const prop = (img.width || 1) / (img.height || 1);
+    // corta as bordas transparentes: os pés desenhados ficam colados no chão
+    let w = img.width || 1, h0 = img.height || 1;
+    try {
+      const W = Math.min(256, w), Hh = Math.max(1, Math.round((h0 / w) * W));
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, W, Hh);
+      const d = cx.getImageData(0, 0, W, Hh).data;
+      let x0 = W, x1 = -1, y0 = Hh, y1 = -1;
+      for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 127) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 >= x0 && y1 >= y0) {
+        const rw = (x1 - x0 + 1) / W, rh = (y1 - y0 + 1) / Hh;
+        tex.repeat.set(rw, rh); tex.offset.set(x0 / W, 1 - (y1 + 1) / Hh);
+        w *= rw; h0 *= rh;
+      }
+    } catch { /* imagem de outro domínio sem permissão: usa inteira */ }
+    tex.needsUpdate = true;
+    const prop = w / h0;
     const h = ALTURA_BASE * 0.98;
     return { largura: Math.min(1.4, h * prop), altura: h };
   }, [tex]);
@@ -302,8 +331,8 @@ function CorpoImagem({ url, mov, caido }) {
         <meshStandardMaterial map={tex} alphaTest={0.5} transparent side={THREE.DoubleSide} roughness={0.8} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} raycast={() => null}><circleGeometry args={[largura * 0.42, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.35} depthWrite={false} /></mesh>
-      {/* pezinho discreto para a figura ficar em pé (não é base redonda) */}
-      <mesh position={[0, 0.015, 0]} castShadow><boxGeometry args={[largura * 0.5, 0.03, 0.12]} /><meshStandardMaterial color="#1d1a16" roughness={0.9} /></mesh>
+      {/* disco fino translúcido na cor do token */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]} raycast={() => null}><ringGeometry args={[largura * 0.3, largura * 0.4, 40]} /><meshBasicMaterial color={cor || '#c9a227'} transparent opacity={0.55} depthWrite={false} /></mesh>
     </group>
   );
 }

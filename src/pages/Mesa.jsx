@@ -552,9 +552,10 @@ function Tabuleiro(props) {
                   )}
                 </span>
               )}
-              <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI / 4)} title="Girar para a esquerda (Shift+R)" aria-label="Girar para a esquerda">↺</button>
-              <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI)} title="Virar para trás">⇅</button>
-              <button type="button" className="btn sm" onClick={() => girar(selTok.id, -Math.PI / 4)} title="Girar para a direita (R)" aria-label="Girar para a direita">↻</button>
+              <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI / 4)} title="Girar para a esquerda (Shift+R)" aria-label="Girar para a esquerda"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 3v6h6" /></svg></button>
+              <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI)} title="Virar para trás" aria-label="Virar para trás"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" /></svg></button>
+              <button type="button" className="btn sm" onClick={() => girar(selTok.id, -Math.PI / 4)} title="Girar para a direita (R)" aria-label="Girar para a direita"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6" /></svg></button>
+              {euMestre && <button type="button" className={'btn sm' + (selTok.deitado ? ' on' : '')} aria-pressed={!!selTok.deitado} onClick={() => editar((n) => { const k = n.tokens.find((x) => x.id === selTok.id); if (k) k.deitado = !k.deitado; })} title={selTok.deitado ? 'Levantar o boneco' : 'Deitar o boneco no chão (morrendo, inconsciente)'}>{selTok.deitado ? 'Levantar' : 'Deitar'}</button>}
               {euMestre && selTok.tipo !== 'pj' && <button type="button" className="btn sm danger" onClick={() => apagarToken(selTok.id)} title="Tirar do tabuleiro (Delete)">Tirar</button>}
             </div>
           )}

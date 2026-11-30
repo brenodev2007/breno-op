@@ -4,6 +4,8 @@ import { ajustarMapa, VERSAO_MAPA } from './mapas.js';
 import { criarHistorico, compartilhar } from './historico.js';
 import { diferenca, aplicar, reaplicar } from './sincronia.js';
 
+// cópia leve: só a lista de bonecos (o resto do tabuleiro é reaproveitado)
+const copiaTokens = (t) => ({ ...t, tokens: t.tokens.map((k) => ({ ...k })) });
 export const TAB0 = { cols: 40, rows: 28, mapa: null, tokens: [], vMapa: VERSAO_MAPA };
 const chaveLocal = (id) => 'rpgfichas:tabuleiro:' + (id || 'teste');
 // tabuleiro salvo → pronto para usar (mapas antigos crescem para o tamanho novo)
@@ -117,7 +119,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
 
   // alterações estruturais (só mestre): adicionar/remover boneco, mapa, tamanho
   const editar = useCallback((fn) => {
-    const antes = tabRef.current || TAB0, n = JSON.parse(JSON.stringify(antes)); fn(n);
+    const antes = tabRef.current || TAB0, n = structuredClone(antes); fn(n);
     por(n);
     hist.current.anotar(antes, tabRef.current); const e = hist.current.estado(); setPassos((p) => (p.volta === e.volta && p.ida === e.ida ? p : e));
     if (!naNuvem) gravarLocal(camp.id, n);
@@ -142,7 +144,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
       : (x !== atual.x || z !== atual.z) ? Math.atan2(x - atual.x, z - atual.z) : antes.olhar;
     if (naNuvem && mestre) { editar((n) => { const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, { x, z, olhar: novoOlhar }); }); return; }
     mudar((t) => {
-      const n = JSON.parse(JSON.stringify(t));
+      const n = copiaTokens(t);
       const tok = n.tokens.find((k) => k.id === id); if (!tok) return t;
       tok.x = x; tok.z = z; tok.olhar = novoOlhar;
       if (!naNuvem) gravarLocal(camp.id, n);
@@ -156,7 +158,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     else if (semFuncao) error = { message: 'Para girar o boneco, rode o supabase/006_girar_boneco.sql no Supabase.' };
     if (error) {
       setErro(/não é seu/i.test(error.message) ? 'Você só pode mexer no seu personagem.' : error.message);
-      mudar((t) => { const n = JSON.parse(JSON.stringify(t)); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, antes); return n; });
+      mudar((t) => { const n = copiaTokens(t); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, antes); return n; });
     }
   }, [naNuvem, mestre, editar, mudar, camp.id, camp.nuvemId]);
 
@@ -181,7 +183,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   // aparência do boneco (imagem/modelo). Mestre edita direto; jogador só o próprio, via banco.
   const visual = useCallback(async (id, imagem, modelo) => {
     if (!naNuvem || mestre) { editar((n) => { const t = n.tokens.find((k) => k.id === id); if (t) { t.imagem = imagem || null; t.modelo = modelo || null; } }); return; }
-    mudar((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) { k.imagem = imagem || null; k.modelo = modelo || null; } return n; });
+    mudar((t) => { const n = copiaTokens(t); const k = n.tokens.find((x) => x.id === id); if (k) { k.imagem = imagem || null; k.modelo = modelo || null; } return n; });
     const { error } = await supabase.rpc('visual_token', { c: camp.nuvemId, t: id, img: imagem || null, mdl: modelo || null });
     if (error) setErro(error.message);
   }, [naNuvem, mestre, editar, camp.nuvemId]);
@@ -190,7 +192,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   const imagens = useCallback(async (id, lista, atual) => {
     const aplicar = (k) => { k.imagens = lista; k.imagem = atual || lista[0] || null; if (k.imagem) k.modelo = null; };
     if (!naNuvem || mestre) { editar((n) => { const t = n.tokens.find((k) => k.id === id); if (t) aplicar(t); }); return; }
-    mudar((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) aplicar(k); return n; });
+    mudar((t) => { const n = copiaTokens(t); const k = n.tokens.find((x) => x.id === id); if (k) aplicar(k); return n; });
     const { error } = await supabase.rpc('imagens_token', { c: camp.nuvemId, t: id, imgs: lista, img: atual || lista[0] || null });
     if (error) setErro(error.code === 'PGRST202' || /could not find the function/i.test(error.message) ? 'Para guardar as formas do boneco, rode o supabase/007_formas_boneco.sql no Supabase.' : error.message);
   }, [naNuvem, mestre, editar, camp.nuvemId]);
@@ -200,7 +202,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   const lanterna = useCallback(async (id, tipo, ligada) => {
     const aplicar = (n) => { const t = n.tokens.find((k) => k.id === id); if (t) t.lanterna = tipo ? { tipo, ligada } : null; };
     if (!naNuvem || mestre) { editar(aplicar); return; }
-    mudar((t) => { const n = JSON.parse(JSON.stringify(t)); aplicar(n); return n; });
+    mudar((t) => { const n = copiaTokens(t); aplicar(n); return n; });
     const { error } = await supabase.rpc('lanterna_token', { c: camp.nuvemId, t: id, tipo: tipo || null, ligada: !!ligada });
     if (error) setErro(falta9(error));
   }, [naNuvem, mestre, editar, camp.nuvemId]);

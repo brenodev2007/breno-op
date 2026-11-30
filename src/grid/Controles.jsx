@@ -4,7 +4,7 @@ import { uid, lerImagem, estadoDe, nomeCompleto } from '../store.js';
 import { useDialog } from '../components/Modal.jsx';
 import { GRAVIDADE_PADRAO } from './Boneco.jsx';
 
-const GRAVIDADES = [[0, 'Sem'], [1.6, 'Lua'], [GRAVIDADE_PADRAO, 'Terra'], [25, 'Pesada']];
+const GRAVIDADES = [[0, 'Sem'], [1.1, 'Lua'], [GRAVIDADE_PADRAO, 'Terra'], [25, 'Pesada']];
 import { LANTERNAS } from './lanterna.js';
 import { MAX_CASAS, TAMANHOS, casaLivre } from './mapas.js';
 import { prepararImagemToken, prepararModelo } from './uploads.js';

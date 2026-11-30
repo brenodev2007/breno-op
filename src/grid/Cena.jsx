@@ -7,7 +7,7 @@ import { CenarioPronto } from './Presets.jsx';
 import Construcao from './Pecas.jsx';
 import Fumaca from './Fumaca.jsx';
 import { useArquivo } from './arquivoLocal.js';
-import { bloqueios, caminho } from './mapas.js';
+import { bloqueios, caminho, alcance } from './mapas.js';
 import { casasDaPeca, casasDePonte } from './construcao.js';
 import { criarAltura, acertar, sobe } from './relevo.js';
 import { CLIMAS } from './clima.js';
@@ -252,6 +252,7 @@ function Pings({ pings, cols, rows, chao }) {
 export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onLanterna, obra }) {
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
+  const [sombra, setSombra] = useState(2048); // cai para 1024 se o computador não aguentar
   const [hover, setHover] = useState(null);
   const [movendo, setMovendo] = useState(null); // elemento do cenário sendo arrastado
   const movRef = useRef(null); movRef.current = movendo;
@@ -286,6 +287,8 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
     const c = (!dx || !dz || (tenta(dx, 0) && tenta(0, dz)) ? tenta(dx, dz) : null) || tenta(dx, 0) || tenta(0, dz);
     if (c) onMover(seguido.id, c.x, c.z);
   };
+  // casas alcançáveis do boneco selecionado (6 casas = 9 m)
+  const alcancaveis = useMemo(() => (sel && !ferramenta && podeMover(sel) ? alcance(tab, sel, sel.deslocamento || 6) : []), [sel && sel.id, sel && sel.x, sel && sel.z, ferramenta, tab.tokens, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   // sem arrastar, o boneco só vai aonde existe caminho
   const alcanca = (t, c) => !!caminho(tab, t, c);
   const livre = (id, c) => !bloq.has(c.x + ',' + c.z) && !tab.tokens.some((t) => t.id !== id && t.x === c.x && t.z === c.z);
@@ -399,20 +402,20 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   const corCasa = ferramenta === 'nevoa+' ? '#6b4fb8' : ferramenta === 'nevoa-' ? '#7dff9b' : ferramenta === 'area' ? '#d9b46a' : ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
 
   return (
-    <Canvas key={(tab.cenaAtiva || 'base') + ':' + cols + 'x' + rows} shadows dpr={Math.min(dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: true }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
+    <Canvas key={cols + 'x' + rows} shadows dpr={Math.min(dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: true }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
       onPointerMissed={() => { if (!ferramenta) onSelecionar(null); }}>
       <color attach="background" args={[amb.fundo]} />
       <Reflexos forca={amb.reflexo * brilho} />
       <Ceu amb={amb} ambNome={tab.ambiente || 'dia'} panorama={tab.panorama} giro={tab.panoGiro || 0} />
       {!tab.preset && <Suspense fallback={null}>{natural(tab.piso || 'folhas') && <Rasteira H={H} cols={cols} rows={rows} pisos={tab.pisos} agua={tab.agua} clima={tab.clima} dens={tab.vegeta ?? 1} bloq={bloq} />}{(tab.mataDens ?? 1) > 0 && natural(tab.piso || 'folhas') && <MataLonge H={H} cols={cols} rows={rows} clima={tab.clima} dens={tab.mataDens ?? 1} tipo={tab.mataTipo} />}</Suspense>}
       <Clima tipo={tab.clima} H={H} cols={cols} rows={rows} escuro={escuro} />
-      <PerformanceMonitor bounds={() => [38, 56]} flipflops={4} onDecline={() => setDpr((d) => Math.max(0.7, d - 0.2))} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.2))} />
+      <PerformanceMonitor bounds={() => [38, 56]} flipflops={4} onDecline={() => { setDpr((d) => Math.max(0.7, d - 0.2)); setSombra(1024); }} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.2))} />
       <SombrasLeves />
       <Centralizar maior={maior} rows={rows} alvo={sel ? [celulaParaMundo(sel.x, sel.z, cols, rows)[0], chao(...celulaParaMundo(sel.x, sel.z, cols, rows)) + 1, celulaParaMundo(sel.x, sel.z, cols, rows)[1]] : null} />
       <CameraNoChao H={H} />
       <hemisphereLight args={[amb.hemi || '#d8d2c2', amb.hemiBaixo || '#3a3128', amb.ceu * brilho * cl.ceu]} />
       <directionalLight castShadow position={amb.solPos.map((v) => v * maior)} intensity={amb.forca * brilho * cl.sol} color={amb.sol}
-        shadow-mapSize={[3072, 3072]} shadow-normalBias={0.04} shadow-camera-near={1} shadow-camera-far={maior * 3} shadow-camera-left={-maior * 0.65} shadow-camera-right={maior * 0.65} shadow-camera-top={maior * 0.65} shadow-camera-bottom={-maior * 0.65} shadow-bias={-0.0003} />
+        key={sombra} shadow-mapSize={[sombra, sombra]} shadow-normalBias={0.04} shadow-camera-near={1} shadow-camera-far={maior * 3} shadow-camera-left={-maior * 0.65} shadow-camera-right={maior * 0.65} shadow-camera-top={maior * 0.65} shadow-camera-bottom={-maior * 0.65} shadow-bias={-0.0003} />
       <ambientLight intensity={0.08 * brilho} />
 
       {/* chão: recebe cliques, movimento do cursor e o arrasto dos bonecos */}
@@ -454,6 +457,10 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
         </>
       )}
 
+      {alcancaveis.map((c) => { const [x, z] = celulaParaMundo(c.x, c.z, cols, rows); return (
+        <mesh key={c.x + ',' + c.z} position={[x, chao(x, z) + 0.05, z]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+          <planeGeometry args={[0.9, 0.9]} /><meshBasicMaterial color="#7ac8ff" transparent opacity={0.16} depthWrite={false} />
+        </mesh>); })}
       {tab.tokens.map((t) => (
         <Boneco key={t.id} token={t} cols={cols} rows={rows} selecionado={t.id === selecionado} meu={souDono(t)} podeMover={podeMover(t)}
           arrasto={arrasto && arrasto.id === t.id ? arrasto : null} agiu={!!(agiram && agiram.has(t.id))} onSelecionar={ferramenta ? () => {} : onSelecionar} onArrastar={iniciarArraste} mapa={tab} chao={chao} posRef={t.id === seguirId ? posSeguir : null}

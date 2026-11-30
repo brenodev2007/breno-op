@@ -108,6 +108,25 @@ export function casaLivre(n, c0, ignorar) {
   return null;
 }
 
+// Casas que o boneco alcança andando até "passos" casas (mesma regra do caminho, sem passar por outros bonecos)
+export function alcance(mapa, de, passos = 6) {
+  const { cols, rows } = mapa, bloq = bloqueios(mapa), k = (x, z) => z * cols + x;
+  const ocup = new Set((mapa.tokens || []).filter((t) => t.id !== de.id).map((t) => k(t.x, t.z)));
+  const ok = (x, z) => dentro({ cols, rows }, x, z) && !bloq.has(x + ',' + z) && !ocup.has(k(x, z));
+  const dist = new Map([[k(de.x, de.z), 0]]), fila = [k(de.x, de.z)], fora = [];
+  for (let i = 0; i < fila.length; i++) {
+    const x = fila[i] % cols, z = Math.floor(fila[i] / cols), d = dist.get(fila[i]);
+    if (d >= passos) continue;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const c = k(x + dx, z + dz);
+      if (dist.has(c) || !ok(x + dx, z + dz) || !sobe(mapa, x, z, x + dx, z + dz)) continue;
+      if (dx && dz && (!ok(x + dx, z) || !ok(x, z + dz))) continue;
+      dist.set(c, d + 1); fila.push(c); fora.push({ x: x + dx, z: z + dz });
+    }
+  }
+  return fora;
+}
+
 // Caminho que contorna paredes e móveis (busca em largura, 8 direções). null = não dá para chegar.
 export function caminho(mapa, de, para) {
   const { cols, rows } = mapa, bloq = bloqueios(mapa), k = (x, z) => z * cols + x;
@@ -134,7 +153,7 @@ export function aplicarPreset(t, k) {
   if (BASES[k]) Object.assign(t, BASES[k]());
   Object.assign(t, { preset: BASES[k] ? null : k, cols: pr.cols, rows: pr.rows, ambiente: pr.ambiente, brilho: pr.brilho || 1, grade: true, mapa: null, mapa3d: null, som: pr.som, somVol: 0.5, nevoa: [], marcas: [], luzes: [], vMapa: VERSAO_MAPA });
   const pjs = t.tokens.filter((x) => x.tipo === 'pj');
-  t.tokens = pr.npcs.map((n, i) => ({ id: 'np' + Date.now().toString(36) + i, tipo: 'npc', pv: 8, pvMax: 8, altura: 1, olhar: 0, ...n }));
+  t.tokens = []; // mapa novo: só os PJs, sem bonecos de exemplo
   pjs.forEach((p) => { const c = casaLivre(t, { x: pr.entrada[0], z: pr.entrada[1] }); t.tokens.push({ ...p, ...c }); });
   return t;
 }

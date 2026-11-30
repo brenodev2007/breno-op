@@ -52,7 +52,7 @@ export default function Anotacoes({ ativo: c, mudar, salvar }) {
               <button key={n.id} type="button" className={'row' + (atual && n.id === atual.id ? ' sel' : '')} onClick={() => { setSel(n.id); setEditando(true); }}>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1, padding: 4 }}>
                   <b>{n.titulo || 'Sem título'}</b>
-                  <span className="muted small ellipsis">{n.texto ? n.texto.split('\n')[0] : 'Sem texto ainda'}</span>
+                  {!n.texto && <span className="muted small">Sem texto ainda</span>}
                 </span>
                 <span className="cap muted" style={{ fontSize: 10 }}>{n.tag}</span>
               </button>
