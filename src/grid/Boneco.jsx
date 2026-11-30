@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { clone as clonarComEsqueleto } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { caminho } from './mapas.js';
 import { acesa } from './lanterna.js';
+import { poseDeitada } from './relevo.js';
 import { useArquivo } from './arquivoLocal.js';
+import { RITMO } from './vento.js';
 
 // Converte célula do grid → posição no mundo (centro da célula)
 export const celulaParaMundo = (x, z, cols, rows) => [x - cols / 2 + 0.5, z - rows / 2 + 0.5];
@@ -18,6 +20,16 @@ const QUIQUE = 0.28;      // quanto da velocidade volta no quique
 const VEL_MAX = 14;       // velocidade máxima de queda (resistência do ar), casas/s
 const escurecer = (hex, f) => { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); };
 
+// Deita o boneco acompanhando a inclinação do terreno e o ergue até nada ficar enterrado.
+// Na água, o corpo boia na superfície. O meio do corpo fica no centro da casa.
+function deitarNoChao(raiz, inc, dei, f, chao, alt, grossura) {
+  if (!f) { if (dei.rotation.x) { dei.rotation.x = 0; dei.position.z = 0; inc.rotation.set(0, 0, 0); inc.position.y = 0; } return; }
+  const L = alt / 2, { a, b, base } = poseDeitada(raiz.position.x, raiz.position.z, raiz.rotation.y, chao.sup || chao, alt);
+  dei.rotation.x = (-Math.PI / 2) * f; dei.position.z = L * f;
+  inc.rotation.set(Math.atan(a) * f, 0, Math.atan(b) * f);
+  inc.position.y = (base - raiz.position.y + grossura) * f;
+}
+
 // Se a imagem/modelo do token falhar, volta para o boneco padrão
 class Reserva extends Component {
   constructor(p) { super(p); this.state = { erro: false }; }
@@ -28,7 +40,7 @@ class Reserva extends Component {
 
 // Miniatura no tabuleiro: anda, vira, pode ser arrastada, cai a 0 PV e pode carregar luz.
 // Aparência: boneco humano (padrão), imagem recortada em pé (token) ou modelo 3D (.glb).
-export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar, gravidade = GRAVIDADE_PADRAO, cairAoEntrar = false, mapa, posRef, chao = () => 0 }) {
+export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar, gravidade = GRAVIDADE_PADRAO, cairAoEntrar = false, mapa, posRef, chao = () => 0, verNome = false }) {
   const raiz = useRef();
   const mov = useRef({ andando: false, fase: 0 }); // lido pelas aparências para animar
   const [alvoX, alvoZ] = celulaParaMundo(token.x, token.z, cols, rows);
@@ -49,12 +61,17 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
   const vel = useRef(0); // velocidade de caminhada (acelera/desacelera)
   const vy = useRef(0); // velocidade vertical (queda)
   const impacto = useRef(0), mola = useRef();
+  const inclina = useRef(), deita = useRef(), tombo = useRef(null); // deitado: 0 = em pé, 1 = no chão
+  const peito = useRef(), folego = useRef(Math.random() * 6.28);
   const escala = token.altura || 1;
   const caido = !!token.deitado || (token.pvMax > 0 && token.pv <= 0); // deitado à mão (cena de morrendo) ou sem PV
 
   useFrame((_, dt) => {
     const r = raiz.current; if (!r) return;
     dt = Math.min(dt, 0.05); // aba em segundo plano não faz o boneco atravessar o chão
+    if (tombo.current === null) tombo.current = caido ? 1 : 0;
+    const quer = caido && !arrasto ? 1 : 0; tombo.current += (quer - tombo.current) * Math.min(1, dt * 6); if (Math.abs(quer - tombo.current) < 0.002) tombo.current = quer;
+    if (deita.current) deitarNoChao(r, inclina.current, deita.current, tombo.current, chao, (mov.current.alt || ALTURA_BASE) * escala, (mov.current.grossura || 0.17) * escala);
     const piso = chao(r.position.x, r.position.z);
     // andando, o pé acompanha a subida e a descida do terreno
     if (pisoAntes.current !== null && vy.current === 0 && !arrasto && Math.abs(r.position.y - pisoAntes.current) < 0.05) r.position.y = piso;
@@ -84,6 +101,8 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       const s = impacto.current * Math.cos(performance.now() / 45);
       mola.current.scale.set(1 + s * 0.5, 1 - s, 1 + s * 0.5);
     }
+    // respiração: o corpo enche e esvazia a partir dos pés. Ferido ou andando respira mais rápido; caído, devagar e fundo
+    if (peito.current) { const ferido = token.pvMax > 0 && token.pv > 0 ? 1 - token.pv / token.pvMax : 0, morto = token.pvMax > 0 && token.pv <= 0; folego.current += dt * (morto ? 0.7 : caido ? 1.1 : 1.65 + ferido * 1.7 + (mov.current.andando ? 1.6 : 0)) * RITMO.respira; const s = Math.sin(folego.current), q = s * 0.5 + Math.sin(folego.current - 0.9) * 0.5, f = morto ? 0.4 : 1 + ferido * 0.6; mov.current.sopro = q * f; peito.current.scale.set(1 + q * 0.011 * f, 1 + q * 0.013 * f, 1 + q * 0.018 * f); peito.current.rotation.z = mov.current.andando || caido ? 0 : Math.sin(folego.current * 0.31) * 0.012; }
     if (posRef) posRef.current = r.position;
     let ax = alvoX, az = alvoZ;
     if (rota.current.length) {
@@ -128,14 +147,15 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = podeMover ? 'grab' : 'help'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>
-      <group ref={mola}><group scale={escala}>
+      <group ref={mola}><group ref={inclina}><group ref={deita}><group scale={escala}><group ref={peito}>
         {token.modelo ? (
           <Reserva chave={token.modelo} reserva={padrao}><Suspense fallback={padrao}><CorpoModelo url={token.modelo} mov={mov} caido={caido} /></Suspense></Reserva>
         ) : token.imagem ? (
           <Reserva chave={token.imagem} reserva={padrao}><Suspense fallback={padrao}><CorpoImagem url={token.imagem} mov={mov} caido={caido} cor={token.cor} /></Suspense></Reserva>
         ) : padrao}
-      </group></group>
+      </group></group></group></group></group>
 
+      {token.oculto && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]} raycast={() => null}><ringGeometry args={[0.4, 0.47, 6]} /><meshBasicMaterial color="#b78cff" transparent opacity={0.9} depthWrite={false} toneMapped={false} /></mesh>}
       {/* o círculo é a única marca de que o boneco está em uso */}
       {selecionado && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]} raycast={() => null}><ringGeometry args={[0.38, 0.43, 48]} /><meshBasicMaterial color="#ffd27a" transparent opacity={0.95} depthWrite={false} toneMapped={false} /></mesh>}
 
@@ -144,12 +164,12 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       {/* luz carregada (tocha, lanterna) */}
       {token.luz > 0 && <LuzViva raio={token.luz} cor={token.luzCor || '#ffb35c'} altura={1.1 * escala} tremula={(token.luzCor || '#ffb35c') === '#ffb35c'} />}
 
-      <Html position={[0, caido ? 0.5 : (ALTURA_BASE + 0.15) * escala, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <div className={'g-rotulo' + (meu ? ' meu' : '') + (token.tipo === 'npc' ? ' npc' : '') + (caido ? ' caido' : '') + (agiu ? ' agiu' : '')}>
+      {verNome && <Html position={[0, caido ? 0.5 : (ALTURA_BASE + 0.15) * escala, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+        <div className={'g-rotulo' + (meu ? ' meu' : '') + (token.tipo === 'npc' ? ' npc' : '') + (caido ? ' caido' : '') + (agiu ? ' agiu' : '') + (token.oculto ? ' oculto' : '')}>
           <span>{token.nome}{agiu ? ' · agiu' : ''}</span>
           {token.pvMax > 0 && <i><b style={{ width: Math.max(0, Math.min(100, (token.pv / token.pvMax) * 100)) + '%' }} /></i>}
         </div>
-      </Html>
+      </Html>}
     </group>
   );
 }
@@ -197,6 +217,7 @@ export function LuzViva({ raio = 4, cor = '#ffb35c', altura = 1, tremula = true,
 function CorpoHumano({ token, mov, caido }) {
   const corpo = useRef();
   const pernaE = useRef(), pernaD = useRef(), bracoE = useRef(), bracoD = useRef();
+  const tronco = useRef(), ombros = useRef(), cabeca = useRef();
   const largura = token.porte || 1;
   const cores = useMemo(() => ({
     roupa: token.cor || '#8a3b2e',
@@ -212,10 +233,11 @@ function CorpoHumano({ token, mov, caido }) {
     if (pernaD.current) pernaD.current.rotation.x = -s;
     if (bracoE.current) bracoE.current.rotation.x = -s * 0.8;
     if (bracoD.current) bracoD.current.rotation.x = s * 0.8;
+    if (tronco.current) { const q = mov.current.sopro || 0; tronco.current.scale.set(1 + q * 0.03, 1, 0.68 * (1 + q * 0.06)); ombros.current && (ombros.current.position.y = q * 0.007); }
+    if (cabeca.current) { const t = st.clock.elapsedTime + token.x * 3 + token.z; cabeca.current.rotation.y = Math.sin(t * 0.37) * Math.sin(t * 0.21) * 0.32 * (andando ? 0.2 : 1); cabeca.current.rotation.x = (mov.current.sopro || 0) * -0.025; }
     if (corpo.current) {
       corpo.current.position.y = andando ? Math.abs(Math.sin(fase)) * 0.03 : Math.sin(st.clock.elapsedTime * 1.6 + token.x) * 0.006;
-      const alvo = caido ? -Math.PI / 2 : 0;
-      corpo.current.rotation.x += (alvo - corpo.current.rotation.x) * Math.min(1, dt * 5);
+      mov.current.alt = 1.35; mov.current.grossura = 0.19;
     }
   });
 
@@ -243,7 +265,7 @@ function CorpoHumano({ token, mov, caido }) {
     <group ref={corpo} scale={[largura, 1, largura]}>
       {perna(pernaE, -0.085)}{perna(pernaD, 0.085)}
       {/* tronco, saia do casaco, lapelas e cinto */}
-      <mesh castShadow scale={[1, 1, 0.68]}><latheGeometry args={[PERFIL_TRONCO, 28]} />{mat(cores.roupa)}</mesh>
+      <mesh ref={tronco} castShadow scale={[1, 1, 0.68]}><latheGeometry args={[PERFIL_TRONCO, 28]} />{mat(cores.roupa)}</mesh>
       <mesh castShadow position={[0, 0.55, 0]} scale={[1, 1, 0.75]}><cylinderGeometry args={[0.165, 0.225, 0.28, 24, 1, true, 0.22, Math.PI * 2 - 0.44]} /><meshStandardMaterial color={cores.roupa} roughness={0.85} side={THREE.DoubleSide} /></mesh>
       <mesh position={[0, 0.84, 0.108]} rotation={[-0.06, 0, 0]}><boxGeometry args={[0.05, 0.34, 0.03]} />{mat('#d2c5aa')}</mesh>
       {[-1, 1].map((l) => <mesh key={l} castShadow position={[l * 0.06, 0.95, 0.118]} rotation={[-0.15, 0, l * 0.28]}><boxGeometry args={[0.055, 0.2, 0.02]} />{mat(cores.calca)}</mesh>)}
@@ -251,10 +273,10 @@ function CorpoHumano({ token, mov, caido }) {
       <mesh position={[0, 0.69, 0.128]}><boxGeometry args={[0.055, 0.045, 0.015]} /><meshStandardMaterial color="#b08d45" metalness={0.8} roughness={0.3} /></mesh>
       <mesh castShadow position={[0.15, 0.65, 0.05]}><boxGeometry args={[0.07, 0.09, 0.09]} />{mat(couro, 0.6)}</mesh>
       <mesh position={[0, 1.075, 0]} scale={[1, 1, 0.9]}><cylinderGeometry args={[0.075, 0.12, 0.07, 18, 1, true]} /><meshStandardMaterial color={cores.calca} roughness={0.8} side={THREE.DoubleSide} /></mesh>
-      {braco(bracoE, -0.188)}{braco(bracoD, 0.188)}
+      <group ref={ombros}>{braco(bracoE, -0.188)}{braco(bracoD, 0.188)}</group>
       <mesh position={[0, 1.1, 0]}><cylinderGeometry args={[0.046, 0.054, 0.11, 14]} />{mat(cores.pele, 0.6)}</mesh>
       {/* cabeça: crânio, queixo, rosto e cabelo */}
-      <group position={[0, 1.23, 0]}>
+      <group ref={cabeca} position={[0, 1.23, 0]}>
         <mesh castShadow scale={[0.88, 1.08, 0.97]}><sphereGeometry args={[0.112, 26, 22]} />{mat(cores.pele, 0.6)}</mesh>
         <mesh position={[0, -0.067, 0.022]} scale={[0.84, 0.7, 0.9]}><sphereGeometry args={[0.083, 18, 14]} />{mat(cores.pele, 0.6)}</mesh>
         <mesh position={[0, -0.012, 0.112]} rotation={[-0.3, 0, 0]}><coneGeometry args={[0.016, 0.05, 8]} />{mat(cores.pele, 0.6)}</mesh>
@@ -314,14 +336,15 @@ function CorpoImagem({ url, mov, caido, cor }) {
     // vira a figura para a câmera, compensando a rotação do boneco
     g.getWorldPosition(aux.v);
     const yawPai = g.parent ? aux.e.setFromQuaternion(g.parent.getWorldQuaternion(aux.q), 'YXZ').y : 0;
-    g.rotation.y = Math.atan2(st.camera.position.x - aux.v.x, st.camera.position.z - aux.v.z) - yawPai;
+    // deitada, a figura fica parada no chão (não acompanha a câmera)
+    if (caido) { const q = Math.atan2(Math.sin(g.rotation.y), Math.cos(g.rotation.y)); g.rotation.y = q * Math.max(0, 1 - dt * 9); }
+    else g.rotation.y = Math.atan2(st.camera.position.x - aux.v.x, st.camera.position.z - aux.v.z) - yawPai;
+    mov.current.alt = altura; mov.current.grossura = 0.035;
     const { andando, fase } = mov.current;
     if (placa.current) {
       placa.current.position.y = altura / 2 + (andando ? Math.abs(Math.sin(fase)) * 0.05 : 0);
       placa.current.rotation.z = andando ? Math.sin(fase) * 0.06 : 0;
     }
-    const alvo = caido ? -Math.PI / 2 : 0;
-    g.rotation.x += (alvo - g.rotation.x) * Math.min(1, dt * 5);
   });
 
   return (
@@ -330,9 +353,9 @@ function CorpoImagem({ url, mov, caido, cor }) {
         <planeGeometry args={[largura, altura]} />
         <meshStandardMaterial map={tex} alphaTest={0.5} transparent side={THREE.DoubleSide} roughness={0.8} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} raycast={() => null}><circleGeometry args={[largura * 0.42, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.35} depthWrite={false} /></mesh>
+      {!caido && <><mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} raycast={() => null}><circleGeometry args={[largura * 0.42, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.35} depthWrite={false} /></mesh>
       {/* disco fino translúcido na cor do token */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]} raycast={() => null}><ringGeometry args={[largura * 0.3, largura * 0.4, 40]} /><meshBasicMaterial color={cor || '#c9a227'} transparent opacity={0.55} depthWrite={false} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]} raycast={() => null}><ringGeometry args={[largura * 0.3, largura * 0.4, 40]} /><meshBasicMaterial color={cor || '#c9a227'} transparent opacity={0.55} depthWrite={false} /></mesh></>}
     </group>
   );
 }
@@ -342,13 +365,13 @@ function CorpoModelo({ url, ...p }) { const u = useArquivo(url); return u ? <Mod
 function ModeloPronto({ url, mov, caido }) {
   const gltf = useGLTF(url);
   const grupo = useRef();
-  const { cena, escala, base } = useMemo(() => {
+  const { cena, escala, base, fundo } = useMemo(() => {
     const c = clonarComEsqueleto(gltf.scene);
     c.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material = o.material.clone(); } });
     const caixa = new THREE.Box3().setFromObject(c);
     const tam = caixa.getSize(new THREE.Vector3());
     const e = ALTURA_BASE / (tam.y || 1);
-    return { cena: c, escala: e, base: caixa.min.y };
+    return { cena: c, escala: e, base: caixa.min.y, fundo: Math.min(0.6, Math.max(0.02, -caixa.min.z * e)) + 0.02 };
   }, [gltf.scene]);
   const { actions, names } = useAnimations(gltf.animations, grupo);
   const parado = names.find((n) => /idle|parad|stand|breath/i.test(n)) || names[0];
@@ -365,8 +388,7 @@ function ModeloPronto({ url, mov, caido }) {
     }
     const g = grupo.current; if (!g) return;
     if (!andar) g.position.y = andando ? Math.abs(Math.sin(fase)) * 0.04 : 0; // sem animação de andar: só balança
-    const alvo = caido ? -Math.PI / 2 : 0;
-    g.rotation.x += (alvo - g.rotation.x) * Math.min(1, dt * 5);
+    mov.current.alt = ALTURA_BASE; mov.current.grossura = fundo;
   });
 
   return (

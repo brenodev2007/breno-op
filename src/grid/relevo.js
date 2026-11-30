@@ -11,6 +11,7 @@ export const ENTORNOS = {
   vale: { nome: 'Vale', desc: 'Entre encostas' },
   precipicio: { nome: 'Precipício', desc: 'No alto de um platô' },
   ilha: { nome: 'Ilha', desc: 'Cercada de água' },
+  pantano: { nome: 'Pântano', desc: 'Água parada e ilhotas até sumir na névoa' },
   abismo: { nome: 'Abismo', desc: 'Bordas que caem num vazio de névoa' }
 };
 const suave = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -30,6 +31,8 @@ function paisagem(tipo, amp, f, x, z) {
       const margem = suave(0.38, 0.62, fbm(x * 0.026 + 3, z * 0.026 + 8)) * suave(15, 30, f);
       return amp * (-suave(0.6, 4.5, f + (fbm(x * 0.22, z * 0.22) - 0.45) * 5) * 19 + margem * (18 + fbm(x * 0.07, z * 0.07) * 9) + suave(50, 130, f) * 10);
     }
+    // a água de fora continua a do mapa: fundo raso, com ilhotas de lama que crescem com a distância
+    case 'pantano': return -suave(3, 14, f) * 0.62 + suave(0.5, 0.66, fbm(x * 0.06 + 5, z * 0.06 + 2)) * suave(9, 24, f) * (0.85 + fbm(x * 0.2, z * 0.2, 3) * 0.9) * amp + suave(120, 260, f) * crista(x * 0.012, z * 0.012) * 20;
     case 'ilha': return -suave(1, 9, f + (fbm(x * 0.12, z * 0.12) - 0.45) * 7) * 3.2;
     default: return 0;
   }
@@ -60,7 +63,7 @@ export function criarAltura(tab) {
   const solo = (x, z) => { const f = fora(x, z), s = f > 0 ? 1 - suave(0, 9, f) : 1; return (s ? ler(R, x, z) * s : 0) + paisagem(tipo, amp, f, x, z); };
   const corte = (x, z) => { const f = fora(x, z), s = f > 0 ? 1 - suave(6, 16, f) : 1; return s && A ? ler(A, x, z) * s : 0; };
   let topo = 0, base = 0; if (R) R.forEach((v) => { topo = Math.max(topo, v); base = Math.min(base, v); });
-  return { em: (x, z) => solo(x, z) - corte(x, z), solo, leito: (x, z) => (L ? ler(L, x, z) * (1 - suave(6, 16, fora(x, z))) : 0), topo, base, fora, longe: tipo + amp + ':' + cols + 'x' + rows };
+  return { em: (x, z) => solo(x, z) - corte(x, z), solo, leito: (x, z) => (L ? ler(L, x, z) * (1 - suave(6, 16, fora(x, z))) : 0), topo, base, fora, alagado: tipo === 'pantano', longe: tipo + amp + ':' + cols + 'x' + rows };
 }
 // um boneco não sobe um paredão: só degraus de até 1
 export const sobe = (tab, ax, az, bx, bz) => { const r = tab.relevo; return !r || Math.abs((+r[ax + ',' + az] || 0) - (+r[bx + ',' + bz] || 0)) <= DEGRAU + 0.01; };
@@ -73,4 +76,14 @@ export function acertar(H, o, d, max = 900) {
     a = t; t += Math.max(0.12, Math.min(6, y * 0.45)); if (d.y >= 0 && o.y + d.y * t > 120) return null;
   }
   return null;
+}
+// corpo deitado no terreno: inclinação para a cabeça (a), para o lado (b) e a altura do meio do corpo
+// que deixa tudo acima do chão. "y" é para onde os pés apontam.
+export function poseDeitada(x, z, y, sup, alt) {
+  const s = Math.sin(y), c = Math.cos(y), L = alt / 2, W = 0.24;
+  const h = (u, v) => sup(x - s * u + c * v, z - c * u - s * v); // u: rumo à cabeça; v: para o lado
+  const lim = (k) => Math.max(-1, Math.min(1, k)), a = lim((h(L, 0) - h(-L, 0)) / (2 * L)), b = lim((h(0, W) - h(0, -W)) / (2 * W));
+  let base = -Infinity;
+  for (let i = -4; i <= 4; i++) for (let j = -1; j <= 1; j++) { const u = (L * i) / 4, v = W * j; base = Math.max(base, h(u, v) - a * u - b * v); }
+  return { a, b, base };
 }

@@ -22,14 +22,25 @@ const NIVEL = 0.1; // quanto a água fica abaixo da margem
 // direção em que o rio corre em cada casa: segue o eixo mais comprido de água
 function correnteza(tem, x, z) { let a = 0, b = 0, c = 0; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) if (tem(x + i, z + j)) { a += i * i; b += j * j; c += i * j; } const t = 0.5 * Math.atan2(2 * c, a - b); return [Math.cos(t), Math.sin(t)]; }
 
+// brejo em volta do mapa (entorno "Pântano"): mesma água, do limite do mapa até a névoa
+function geoBrejo(H, cols, rows) {
+  const eixo = (n) => { const d = []; for (let v = -n / 2; v <= n / 2 + 0.01; v += 1) d.push(v); const f = []; let p = 1, v = n / 2; while (v < 330) { v += p; f.push(v); p *= 1.07; } return [...f.map((k) => -k).reverse(), ...d, ...f]; };
+  const X = eixo(cols), Z = eixo(rows), V = [], P = [], F = [], I = [], nx = X.length;
+  Z.forEach((z) => X.forEach((x) => { V.push(x, -NIVEL, z); P.push(-NIVEL - H.em(x, z)); F.push(0.85, 0.52); }));
+  for (let j = 0; j < Z.length - 1; j++) for (let i = 0; i < nx - 1; i++) { if (X[i] >= -cols / 2 - 0.01 && X[i + 1] <= cols / 2 + 0.01 && Z[j] >= -rows / 2 - 0.01 && Z[j + 1] <= rows / 2 + 0.01) continue; const a = j * nx + i; I.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setAttribute('aProf', new THREE.Float32BufferAttribute(P, 1)); g.setAttribute('aFluxo', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((V.length / 3) * 2), 2)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
+const BREJO = [];
 function Superficie({ tipo, casas, H, cols, rows, escuro }) {
   const c = AGUAS[tipo];
   const geo = useMemo(() => {
+    if (casas === BREJO) return geoBrejo(H, cols, rows);
     const set = new Set(casas), tem = (x, z) => set.has(Math.max(0, Math.min(cols - 1, x)) + ',' + Math.max(0, Math.min(rows - 1, z)));
-    const viz = new Set(); casas.forEach((k) => { const [x, z] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) viz.add((x + i) + ',' + (z + j)); if (x === 0 || z === 0 || x === cols - 1 || z === rows - 1) for (let q = 2; q < 15; q++) for (let w = -1; w <= 1; w++) { if (x === 0) viz.add(-q + ',' + (z + w)); if (x === cols - 1) viz.add((x + q) + ',' + (z + w)); if (z === 0) viz.add((x + w) + ',' + -q); if (z === rows - 1) viz.add((x + w) + ',' + (z + q)); } });
+    const viz = new Set(); casas.forEach((k) => { const [x, z] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) viz.add((x + i) + ',' + (z + j)); if (!H.alagado && (x === 0 || z === 0 || x === cols - 1 || z === rows - 1)) for (let q = 2; q < 15; q++) for (let w = -1; w <= 1; w++) { if (x === 0) viz.add(-q + ',' + (z + w)); if (x === cols - 1) viz.add((x + q) + ',' + (z + w)); if (z === 0) viz.add((x + w) + ',' + -q); if (z === rows - 1) viz.add((x + w) + ',' + (z + q)); } });
+    if (H.alagado) viz.forEach((k) => { const [x, z] = k.split(',').map(Number); if (x < 0 || z < 0 || x >= cols || z >= rows) viz.delete(k); });
     const V = [], P = [], F = [], I = [], id = new Map(), fl = new Map(), N = casas.length > 4000 ? 1 : casas.length > 900 ? 2 : 3, cheio = casas.length >= cols * rows * 0.98;
     // no canto do mapa, a água continua na diagonal também
-    [[0, 0, -1, -1], [cols - 1, 0, 1, -1], [0, rows - 1, -1, 1], [cols - 1, rows - 1, 1, 1]].forEach(([x, z, a, b]) => { if (set.has(x + ',' + z)) for (let i = 1; i < 15; i++) for (let j = 1; j < 15; j++) viz.add((x + a * i) + ',' + (z + b * j)); });
+    if (!H.alagado) [[0, 0, -1, -1], [cols - 1, 0, 1, -1], [0, rows - 1, -1, 1], [cols - 1, rows - 1, 1, 1]].forEach(([x, z, a, b]) => { if (set.has(x + ',' + z)) for (let i = 1; i < 15; i++) for (let j = 1; j < 15; j++) viz.add((x + a * i) + ',' + (z + b * j)); });
     // direção sempre coerente entre casas vizinhas
     const fluxo = (x, z) => { const k = x + ',' + z; if (cheio) return [0.85, 0.52]; if (!fl.has(k)) { let [a, b] = correnteza(tem, x, z); if (Math.abs(a) > Math.abs(b) ? a < 0 : b < 0) { a = -a; b = -b; } fl.set(k, [a, b]); } return fl.get(k); };
     const ponto = (x, z) => { const k = x + '/' + z; if (id.has(k)) return id.get(k); const wx = x / N - cols / 2, wz = z / N - rows / 2, s = H.solo(wx, wz), prof = s - H.em(wx, wz), f = fluxo(Math.floor(x / N), Math.floor(z / N)); V.push(wx, s - NIVEL, wz); P.push(prof - NIVEL); F.push(...f); id.set(k, V.length / 3 - 1); return V.length / 3 - 1; };
@@ -67,7 +78,7 @@ function Superficie({ tipo, casas, H, cols, rows, escuro }) {
     return x;
   }, [tipo]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => m.dispose(), [m]);
-  useEffect(() => { m.envMapIntensity = escuro ? 1.1 : 1.7; }, [m, escuro]);
+  useEffect(() => { m.envMapIntensity = (escuro ? 1.1 : 1.7) * (tipo === 'pantano' ? 0.45 : 1); if (tipo === 'pantano') m.specularIntensity = 0.5; }, [m, escuro, tipo]);
   useFrame((st) => { m.userData.u.tT.value = st.clock.elapsedTime; });
   return <mesh geometry={geo} material={m} receiveShadow raycast={() => null} renderOrder={1} />;
 }
@@ -81,5 +92,5 @@ function Mar({ cols, rows, escuro }) {
 }
 export default function Agua({ agua, H, cols, rows, entorno, escuro }) {
   const tipos = useMemo(() => { const r = {}; Object.entries(agua || {}).forEach(([k, t]) => { if (AGUAS[t]) (r[t] = r[t] || []).push(k); }); return Object.entries(r); }, [agua]);
-  return <>{tipos.map(([t, casas]) => <Superficie key={t} tipo={t} casas={casas} H={H} cols={cols} rows={rows} escuro={escuro} />)}{entorno === 'ilha' && <Mar cols={cols} rows={rows} escuro={escuro} />}</>;
+  return <>{tipos.map(([t, casas]) => <Superficie key={t} tipo={t} casas={casas} H={H} cols={cols} rows={rows} escuro={escuro} />)}{entorno === 'pantano' && <Superficie tipo="pantano" casas={BREJO} H={H} cols={cols} rows={rows} escuro={escuro} />}{entorno === 'ilha' && <Mar cols={cols} rows={rows} escuro={escuro} />}</>;
 }

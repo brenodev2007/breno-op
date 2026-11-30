@@ -671,9 +671,7 @@ function Revisao({ c, ok }) {
           style={{ borderColor: "var(--tx)" }}
         >
           <b>Personagem salvo neste navegador.</b>
-          <a className="btn solid ml" href="#ficha">
-            Abrir ficha
-          </a>
+          {voltarPara() ? <a className="btn solid ml" href={voltarPara()} onClick={() => { try { sessionStorage.removeItem("rpg:voltar"); } catch { /* ok */ } }}>Continuar para a mesa</a> : <a className="btn solid ml" href="#ficha">Abrir ficha</a>}
         </div>
       )}
     </div>
@@ -738,7 +736,7 @@ function Inicio({ db, setDb, iniciar, lista, camp, exportar, modo }) {
   return (
     <div className="narrow stack">
       <section className="head" style={{ marginBottom: 0 }}>
-        <h1 className="disp">Personagens</h1>
+        <h1 className="disp">{mestre ? "Fichas de NPC" : "Personagens"}</h1>
         <span className="muted ml">{mestre ? camp.nome + " · seus NPCs" : "Todos os seus personagens"}</span>
       </section>
       {lista.length === 0 && (
@@ -825,6 +823,7 @@ function Inicio({ db, setDb, iniciar, lista, camp, exportar, modo }) {
   );
 }
 
+const voltarPara = () => { try { return sessionStorage.getItem("rpg:voltar"); } catch { return null; } };
 // Agrupa os personagens do jogador: sem campanha primeiro, depois por campanha
 function gruposDe(lista, campanhas) {
   const grupos = [];

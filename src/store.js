@@ -1,4 +1,5 @@
 import { PERICIAS_BASE, PRONTOS } from './data.js';
+import { apagarDado, gravarDado, lerDado } from './armazem.js';
 
 const KEY = 'grimorio:v1';
 const KEY_COPIA = 'rpgfichas:copia-auto';
@@ -44,7 +45,7 @@ export function novaMarca(m) {
 
 export function loadDB() {
   let db = { ativo: null, lista: [] };
-  try { const r = localStorage.getItem(KEY); if (r) db = JSON.parse(r); } catch (e) { /* sem storage */ }
+  try { const r = lerDado(KEY); if (r) db = JSON.parse(r); } catch (e) { /* sem storage */ }
   db = migrar(db);
   // Na primeira vez, já deixa a ficha do Irmão Cavan pronta no sistema
   if (!db.seeded) {
@@ -59,7 +60,7 @@ export function loadDB() {
   return db;
 }
 
-// Lê uma imagem do usuário e reduz (cabe no localStorage)
+// Lê uma imagem do usuário e reduz
 export function lerImagem(file, max = 500, qualidade = 0.82, tipo = 'image/jpeg') {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -75,9 +76,7 @@ export function lerImagem(file, max = 500, qualidade = 0.82, tipo = 'image/jpeg'
   });
 }
 export function saveDB(db) {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {
-    window.dispatchEvent(new CustomEvent('rpg-erro', { detail: 'Não foi possível salvar no navegador. O espaço pode estar cheio — tente remover algumas imagens da galeria ou retratos.' }));
-  }
+  gravarDado(KEY, JSON.stringify(db)); // quem avisa se não couber é o armazem.js
 }
 export const tamanhoDB = (db) => new Blob([JSON.stringify(db)]).size;
 
@@ -85,17 +84,17 @@ export const tamanhoDB = (db) => new Blob([JSON.stringify(db)]).size;
 export function copiaAutomatica(db) {
   try {
     const hoje = new Date().toISOString().slice(0, 10);
-    const ant = JSON.parse(localStorage.getItem(KEY_COPIA) || 'null');
+    const ant = JSON.parse(lerDado(KEY_COPIA) || 'null');
     if (ant && ant.dia === hoje) return;
-    localStorage.setItem(KEY_COPIA, JSON.stringify({ dia: hoje, quando: agora(), db }));
-  } catch (e) { try { localStorage.removeItem(KEY_COPIA); } catch (x) { /* nada */ } }
+    gravarDado(KEY_COPIA, JSON.stringify({ dia: hoje, quando: agora(), db }));
+  } catch (e) { apagarDado(KEY_COPIA); }
 }
 // Cópia forçada (ex.: antes de sair da conta), substitui a do dia
 export function copiaAgora(db) {
-  try { localStorage.setItem(KEY_COPIA, JSON.stringify({ dia: new Date().toISOString().slice(0, 10), quando: agora(), db })); } catch (e) { /* sem espaço */ }
+  gravarDado(KEY_COPIA, JSON.stringify({ dia: new Date().toISOString().slice(0, 10), quando: agora(), db }));
 }
 export function lerCopiaAutomatica() {
-  try { return JSON.parse(localStorage.getItem(KEY_COPIA) || 'null'); } catch (e) { return null; }
+  try { return JSON.parse(lerDado(KEY_COPIA) || 'null'); } catch (e) { return null; }
 }
 
 export function baixarBackup(db) {

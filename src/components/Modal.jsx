@@ -42,7 +42,7 @@ export function DialogProvider({ children }) {
     };
   }, []);
   useEffect(() => {
-    const f = (e) => api.avisar({ titulo: 'Algo deu errado', mensagem: e.detail });
+    let em = 0; const f = (e) => { if (Date.now() - em < 3000) return; em = Date.now(); api.avisar({ titulo: 'Algo deu errado', mensagem: e.detail }); };
     window.addEventListener('rpg-erro', f);
     return () => window.removeEventListener('rpg-erro', f);
   }, [api]);

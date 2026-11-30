@@ -3,9 +3,10 @@ import { CATALOGO } from './catalogo.js';
 import { AGUAS, MATERIAIS, encherDeAgua, inverterAgua, trocarAgua } from './construcao.js';
 import { prepararImagemToken, prepararModelo } from './uploads.js';
 import { useDialog } from '../components/Modal.jsx';
+import { ANIMAIS, pelagens } from './Animais.jsx';
 
 const TEMAS = [['', 'Todos'], ['medieval', 'Medieval'], ['contemporaneo', 'Contemporâneo'], ['terror', 'Terror'], ['pantano', 'Pântano'], ['natureza', 'Natureza'], ['meus', 'Meus']];
-const TIPOS = [['casas', 'Casas'], ['vegetacao', 'Vegetação'], ['rochas', 'Rochas'], ['iluminacao', 'Iluminação'], ['moveis', 'Móveis'], ['estruturas', 'Estruturas'], ['objetos', 'Objetos'], ['efeitos', 'Efeitos']];
+const TIPOS = [['casas', 'Casas'], ['vegetacao', 'Vegetação'], ['rochas', 'Rochas'], ['iluminacao', 'Iluminação'], ['moveis', 'Móveis'], ['estruturas', 'Estruturas'], ['objetos', 'Objetos'], ['efeitos', 'Efeitos'], ['animais', 'Animais']];
 const PARTES = [['elementos', 'Elementos', 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5'], ['terreno', 'Relevo', 'M2 19l6-11 4 6 3-5 7 10z'], ['agua', 'Água', 'M12 3c3 5 6 8 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z'], ['piso', 'Piso', 'M3 3h18v18H3zM3 12h18M12 3v18'], ['lista', 'No mapa', 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01']];
 const REC = 'rpgfichas:recentes';
 const COLECAO = 'https://sketchfab.com/Joao_F_F_W/collections/ordem-paranormal-785bd644645f4a458cf7f1e5973f0aec';
@@ -48,25 +49,21 @@ export default function Construir({ tab, editar, ferramenta, setFerramenta, obra
   const itens = cat === 'meus' ? (tab.meus || []) : Object.entries(CATALOGO).filter(([, c]) => !c.oculto && (!cat || c.temas.includes(cat)) && (!tipo || c.tipo === tipo) && (!busca || c.nome.toLowerCase().includes(busca))).map(([k, c]) => ({ k, nome: c.nome, tipo: c.tipo, ger: c.ger }));
   const cartao = (i) => { const on = ferramenta === 'peca' && obra.k === i.k && obra.url === i.url; return <button key={i.k + (i.url || '')} type="button" aria-pressed={on} className={on ? 'on' : ''} onClick={() => (on ? setFerramenta(null) : usar({ k: i.k, url: i.url, nome: i.nome }))}>{i.k === 'img' ? <img src={i.url} alt="" /> : i.k !== 'glb' ? <img src={import.meta.env.BASE_URL + 'pecas/mini/' + i.k + '.webp'} alt="" loading="lazy" /> : <span className={'cs-sem ' + (i.tipo || '')} aria-hidden="true">{i.nome.charAt(0)}</span>}<span>{i.nome}</span></button>; };
   if (tab.preset) return <section className="panel stack s"><p style={{ margin: 0 }}>Este cenário é fixo. Para construir, crie um mapa vazio ou use um dos modelos prontos em <b>Mapas</b>.</p></section>;
-  const modo = ferramenta === 'tirar' ? 'tirar' : ferramenta ? '' : 'mover';
   const noMapa = tab.pecas || [];
   const tipoAgua = obra.agua || 'rio', nAgua = Object.keys(tab.agua || {}).length;
   return (
     <>
       <div className="cs-fixo">
         <div className="cs-sub" role="tablist" aria-label="Construir">{PARTES.map(([k, l, d]) => <button key={k} type="button" role="tab" aria-selected={parte === k} className={parte === k ? 'on' : ''} onClick={() => { setFerramenta(null); setParte(k); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>{l}</button>)}</div>
-        <div className="seg g-seg2" role="radiogroup" aria-label="O que o clique faz">
-          <button type="button" role="radio" aria-checked={modo === 'mover'} className={modo === 'mover' ? 'on' : ''} onClick={() => setFerramenta(null)}>Selecionar e mover</button>
-          <button type="button" role="radio" aria-checked={modo === 'tirar'} className={modo === 'tirar' ? 'on' : ''} onClick={() => { setPecaSel(null); setFerramenta('tirar'); }}>Tirar clicando</button>
-        </div>
       </div>
       {p && (
         <section className="panel stack s">
           <b className="disp" style={{ fontSize: 20 }}>{(CATALOGO[p.k] || {}).nome || p.nome || 'Elemento'}</b>
-          <span className="muted small">Arraste no mapa para mover, ou clique numa casa. Setas movem uma casa. Botão direito solta.</span>
+          <span className="muted small">Arraste no mapa para mover. Segurando, a roda do mouse gira. Clique com o botão direito para tirar.</span>
           <div className="flex"><button type="button" className="btn sm" onClick={() => mudar((x) => { x.r = (x.r || 0) + Math.PI / 4; })}>Girar ↺</button><button type="button" className="btn sm" onClick={() => mudar((x) => { x.r = (x.r || 0) - Math.PI / 4; })}>Girar ↻</button><button type="button" className="btn sm" onClick={() => editar((n) => { n.pecas.push({ ...p, id: 'pc' + Date.now().toString(36), x: Math.min(n.cols - 1, p.x + 1) }); })}>Duplicar</button><button type="button" className="btn sm danger" onClick={() => tirarPeca(p.id)}>Tirar</button></div>
           <label className="lbl">Tamanho · {Math.round((p.s || 1) * 100)}%<input type="range" min="0.2" max="4" step="0.05" value={p.s || 1} onChange={(e) => { const v = +e.target.value; mudar((x) => { x.s = v; }); }} /></label>
           <label className="lbl">Altura · {((p.y || 0) * 1.35).toFixed(1)} m<input type="range" min="0" max="8" step="0.05" value={p.y || 0} onChange={(e) => { const v = +e.target.value; mudar((x) => { x.y = v; }); }} /></label>
+          {ANIMAIS[p.k] && <><div className="flex" style={{ gap: 8 }}><button type="button" className="btn sm" onClick={() => mudar((x) => { x.pelo = ((x.pelo ?? 0) + 1) % pelagens(x.k); })}>Trocar pelagem</button></div><label className="flex nowrap small" style={{ gap: 8 }}><input type="checkbox" className="chk" checked={!p.quieto} onChange={(e) => { const v = e.target.checked; mudar((x) => { x.quieto = !v; }); }} />Passeia pelo mapa</label><span className="muted small">Enquanto você constrói, os animais ficam parados no lugar.</span></>}
           {p.k === 'img' && <div className="seg g-seg2">{[['pe', 'Em pé'], ['chao', 'No chão']].map(([k, l]) => <button key={k} type="button" className={(p.modo || 'pe') === k ? 'on' : ''} onClick={() => mudar((x) => { x.modo = k; })}>{l}</button>)}</div>}
         </section>
       )}
@@ -86,7 +83,7 @@ export default function Construir({ tab, editar, ferramenta, setFerramenta, obra
           {cat === 'meus' ? itens.map(cartao) : TIPOS.map(([t, l]) => { const g = itens.filter((i) => i.tipo === t); return g.length ? <div key={t} className="cs-grupo"><span className="cap small muted">{l} · {g.length}</span><div>{g.map(cartao)}</div></div> : null; })}
           {!itens.length && cat !== 'meus' && <span className="muted small">Nada encontrado com esses filtros.</span>}
         </div>
-        <span className="muted small">{ferramenta === 'peca' ? 'Clique no mapa para colocar. Botão direito cancela.' : 'Escolha um elemento, ou clique num que já está no mapa para editar.'}</span>
+        <span className="muted small">{ferramenta === 'peca' ? 'Clique no mapa para colocar. Botão direito cancela.' : 'Escolha um elemento, ou clique num que já está no mapa: arraste para mover, botão direito para tirar.'}</span>
       </section>
       </>}
       {parte === 'terreno' && <>

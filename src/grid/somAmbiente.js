@@ -107,3 +107,17 @@ export function tocarAmbiente(tipo, volume = 0.5) {
 export function pararAmbiente() { if (ctx && saida) saida.gain.setTargetAtTime(0, ctx.currentTime, 0.2); parar(); }
 export const audioLiberado = () => !!ctx && ctx.state === 'running';
 export function liberarAudio() { contexto(); }
+
+// efeitos de horror (curtos, tocam por cima do ambiente; respeitam o silenciar da mesa)
+export function somHorror(tipo) {
+  try { if (localStorage.getItem('rpgfichas:somMesa') === 'off') return; } catch { /* ok */ }
+  const c = contexto(); if (!c) return;
+  const t = c.currentTime, g = c.createGain(); g.connect(c.destination);
+  const chiado = (seg, freq, q, tipoF = 'bandpass') => { const b = c.createBuffer(1, c.sampleRate * seg, c.sampleRate), d = b.getChannelData(0); let u = 0; for (let i = 0; i < d.length; i++) { u = (u + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = tipoF === 'lowpass' ? u * 3.5 : Math.random() * 2 - 1; } const s = c.createBufferSource(); s.buffer = b; const f = c.createBiquadFilter(); f.type = tipoF; f.frequency.value = freq; f.Q.value = q; s.connect(f); s.start(t); return f; };
+  const env = (pts) => { g.gain.setValueAtTime(0.0001, t); pts.forEach(([s, v]) => g.gain.linearRampToValueAtTime(Math.max(0.0001, v), t + s)); };
+  if (tipo === 'tremor') { chiado(2.2, 120, 0.7, 'lowpass').connect(g); env([[0.15, 0.95], [1.2, 0.6], [2.1, 0]]); }
+  else if (tipo === 'piscar') { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 58; o.connect(g); o.start(t); o.stop(t + 4); g.gain.setValueAtTime(0, t); for (let i = 0; i < 26; i++) g.gain.setValueAtTime(Math.random() > 0.45 ? 0.06 : 0, t + i * 0.15); g.gain.setValueAtTime(0, t + 3.95); }
+  else if (tipo === 'blackout') { const o = c.createOscillator(); o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(28, t + 0.9); o.connect(g); o.start(t); o.stop(t + 1.2); env([[0.02, 0.7], [1.1, 0]]); }
+  else if (tipo === 'vulto') { const f = chiado(1.6, 300, 1.5); f.frequency.linearRampToValueAtTime(2200, t + 0.6); f.frequency.linearRampToValueAtTime(200, t + 1.5); f.connect(g); env([[0.5, 0.5], [0.8, 0.35], [1.5, 0]]); }
+  else if (tipo === 'sussurro') { const f = chiado(6, 2600, 5); for (let i = 0; i < 24; i++) f.frequency.linearRampToValueAtTime(1200 + Math.random() * 2600, t + i * 0.25); f.connect(g); g.gain.setValueAtTime(0, t); for (let i = 0; i < 30; i++) g.gain.linearRampToValueAtTime(Math.random() > 0.35 ? 0.1 + Math.random() * 0.18 : 0.01, t + 0.2 + i * 0.18); g.gain.linearRampToValueAtTime(0, t + 5.9); }
+}

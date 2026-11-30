@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../nuvem.js';
+import { gravarDado, lerDado } from '../armazem.js';
 
 // Biblioteca do mestre (estilo tabletop): personagens/NPCs reutilizáveis em qualquer campanha,
 // organizados em pastas ("NPCs/Vilões"). Cada item pode ter várias imagens (variações).
@@ -33,7 +34,7 @@ export const modeloDe = (t, pasta) => {
 export const tokenDe = (m, id, x, z) => {
   const imgs = imagensDe(m);
   const t = { ...m, id, bib: m.id, pv: m.pvMax || 0, pvMax: m.pvMax || 0, x, z, olhar: 0 };
-  delete t.pasta;
+  delete t.pasta; delete t.classe;
   if (imgs.length) { t.imagens = imgs; t.imagem = m.imagem || imgs[0]; }
   return t;
 };
@@ -43,7 +44,7 @@ const ler = (d) => (Array.isArray(d) ? { itens: d, pastas: [] } : { itens: (d &&
 
 export function useBiblioteca(user) {
   const uid = user && user.id;
-  const [dados, setDados] = useState(() => { try { return ler(JSON.parse(localStorage.getItem(CHAVE))); } catch { return ler(null); } });
+  const [dados, setDados] = useState(() => { try { return ler(JSON.parse(lerDado(CHAVE))); } catch { return ler(null); } });
   const pronto = useRef(false);
 
   useEffect(() => {
@@ -56,7 +57,7 @@ export function useBiblioteca(user) {
   }, [uid]);
 
   useEffect(() => {
-    try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch { /* sem espaço */ }
+    gravarDado(CHAVE, JSON.stringify(dados));
     if (!uid || !supabase || !pronto.current) return undefined;
     const t = setTimeout(() => { supabase.from('biblioteca').upsert({ dono_id: uid, dados, atualizado_em: new Date().toISOString() }).then(() => {}); }, 600);
     return () => clearTimeout(t);

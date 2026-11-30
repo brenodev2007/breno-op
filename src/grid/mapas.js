@@ -80,8 +80,8 @@ const calcularBloqueios = (tab) => (tab.muros || tab.agua || (tab.pecas || []).l
 
 const npc = (nome, cor, x, z, extra = {}) => ({ nome, cor, x, z, pele: (nome.length * 3) % 5, ...extra });
 export const MAPAS = {
-  afogados: { nome: 'Pântano dos Afogados', desc: 'Uma ilha podre na névoa, com a pira acesa no centro', editavel: true, cols: 48, rows: 40, ambiente: 'pantano', brilho: 1, som: 'pantano', entrada: [24, 34], npcs: [] },
-  vila: { nome: 'Vila medieval', desc: 'Aldeia de palha entre montanhas, com riacho e brejo', editavel: true, cols: 48, rows: 38, ambiente: 'entardecer', brilho: 0.75, som: 'vento', entrada: [24, 33], npcs: [npc('Aldeão', '#7a5233', 22, 19, { porte: 1.15 }), npc('Vigia', '#4a4a52', 24, 12), npc('Ferreiro', '#3c3a38', 36, 20)] },
+  afogados: { nome: 'Pântano dos Afogados', desc: 'Uma ilha podre cercada de pântano, com a pira acesa no centro', editavel: true, cols: 76, rows: 62, ambiente: 'pantano', brilho: 1.25, som: 'pantano', entrada: [38, 53], npcs: [] },
+  vila: { nome: 'Vila medieval', desc: 'Aldeia de palha entre montanhas, com riacho e brejo', editavel: true, cols: 48, rows: 38, ambiente: 'entardecer', brilho: 0.85, som: 'vento', entrada: [24, 33], npcs: [npc('Aldeão', '#7a5233', 22, 19, { porte: 1.15 }), npc('Vigia', '#4a4a52', 24, 12), npc('Ferreiro', '#3c3a38', 36, 20)] },
   arquivo: { nome: 'Arquivo da investigação', desc: 'Escritório, sala, enfermaria e garagem', editavel: true, cols: 38, rows: 26, ambiente: 'noite', brilho: 1.6, som: 'zumbido', entrada: [18, 23], npcs: [npc('Arquivista', '#5a5a5a', 7, 8)] },
   taverna: { nome: 'Taverna', desc: 'Salão amplo com balcão, lareira e escada', cols: 32, rows: 24, ambiente: 'interior', som: 'taverna', entrada: [15, 22],
     npcs: [npc('Taverneiro', '#7a5233', 24, 2, { cabelo: '#8e8e8e', porte: 1.2 }), npc('Bardo', '#6b4f8a', 4, 16, { olhar: 2.3, cabelo: '#c9a15a' }), npc('Mercenário', '#5a5a5a', 24, 20, { olhar: -2.4, cabelo: '#141414', porte: 1.15 })] },
@@ -149,9 +149,9 @@ export function caminho(mapa, de, para) {
 // Monta um mapa pronto no tabuleiro (a cena nova já deve estar ativa)
 export function aplicarPreset(t, k) {
   const pr = MAPAS[k];
-  ['piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro'].forEach((c) => { delete t[c]; });
+  ['piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'lugares'].forEach((c) => { delete t[c]; });
   if (BASES[k]) Object.assign(t, BASES[k]());
-  Object.assign(t, { preset: BASES[k] ? null : k, cols: pr.cols, rows: pr.rows, ambiente: pr.ambiente, brilho: pr.brilho || 1, grade: true, mapa: null, mapa3d: null, som: pr.som, somVol: 0.5, nevoa: [], marcas: [], luzes: [], vMapa: VERSAO_MAPA });
+  Object.assign(t, { preset: BASES[k] ? null : k, cols: pr.cols, rows: pr.rows, ambiente: pr.ambiente, brilho: pr.brilho || 1, grade: true, mapa: null, mapa3d: null, som: pr.som, somVol: 0.5, entrada: pr.entrada, nevoa: [], marcas: [], luzes: [], vMapa: VERSAO_MAPA });
   const pjs = t.tokens.filter((x) => x.tipo === 'pj');
   t.tokens = []; // mapa novo: só os PJs, sem bonecos de exemplo
   pjs.forEach((p) => { const c = casaLivre(t, { x: pr.entrada[0], z: pr.entrada[1] }); t.tokens.push({ ...p, ...c }); });

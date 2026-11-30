@@ -4,12 +4,12 @@ import { Bloco, Cil, Copias, Esfera, Fogo, Torno, brilho, liso, mat, matPuro } f
 import { sorteio } from './mapas.js';
 
 // Aldeia: casas de palha, celeiro, poço, cercas e objetos rurais, com materiais fotografados
-const pau = () => mat('madeira', 0.6, 1.2, { color: '#8d7862' });
-const escura = () => mat('madeira', 1, 1, { color: '#6a5646' });
-const barro = () => mat('reboco', 0.8, 0.6, { color: '#8d7d68' });
-const pedra = () => mat('rocha', 0.7, 0.5, { color: '#9a978e' });
-const palha = () => mat('palha', 0.45, 0.45, { color: '#b3a488' });
-const ferro = () => liso('#1b1a1a', { metalness: 0.8, roughness: 0.45 });
+export const pau = () => mat('madeira', 0.6, 1.2, { color: '#8d7862' });
+export const escura = () => mat('madeira', 1, 1, { color: '#6a5646' });
+export const barro = () => mat('reboco', 0.8, 0.6, { color: '#8d7d68' });
+export const pedra = () => mat('rocha', 0.7, 0.5, { color: '#9a978e' });
+export const palha = () => mat('palha', 0.45, 0.45, { color: '#b3a488' });
+export const ferro = () => liso('#1b1a1a', { metalness: 0.8, roughness: 0.45 });
 
 // água de telhado: placa irregular com beiral desfiado
 const telhas = {};
@@ -25,7 +25,7 @@ function geoTelhado(w, l) {
   g.computeVertexNormals(); return (telhas[k] = g);
 }
 const fiapo = (() => { const g = new THREE.PlaneGeometry(0.026, 0.4, 1, 2).translate(0, -0.15, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 + p.getY(i) * 1.2)); return g; })();
-function Telhado({ w, d, h, y, beiral = 0.5, varas = true }) {
+export function Telhado({ w, d, h, y, beiral = 0.5, varas = true }) {
   const l = Math.hypot(d / 2 + beiral, h * (1 + beiral / (d / 2))), a = Math.atan2(h, d / 2), W = w + 0.7, n = Math.max(3, Math.round(W / 1.1));
   const fiapos = useMemo(() => { const r = sorteio(Math.round(w * 37)), o = []; for (let i = 0; i < W * 58; i++) { const x = (r() - 0.5) * W, up = r() < 0.7 ? 0 : r() * l * 0.95; o.push({ p: [x, -l / 2 + up + 0.04, 0.04 + (up ? 0.04 : 0)], r: [up ? -0.12 : 0.25 + r() * 0.35, 0, (r() - 0.5) * 0.5], s: [0.7 + r(), up ? 0.6 : 0.6 + r() * 0.6, 1], cor: ['#6d5f47', '#574a36', '#7d6d50', '#463c2d'][Math.floor(r() * 4)] }); } return o; }, [w, W, l]);
   const palhaF = liso('#ffffff', { roughness: 1, side: THREE.DoubleSide });
@@ -44,7 +44,7 @@ function Telhado({ w, d, h, y, beiral = 0.5, varas = true }) {
     </group>
   );
 }
-function Empena({ d, h, m }) { const g = useMemo(() => { const s = new THREE.Shape(); s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(0, h); const e = new THREE.ExtrudeGeometry(s, { depth: 0.14, bevelEnabled: false }); e.translate(0, 0, -0.07); e.rotateY(Math.PI / 2); return e; }, [d, h]); return <mesh geometry={g} material={m} castShadow receiveShadow />; }
+export function Empena({ d, h, m }) { const g = useMemo(() => { const s = new THREE.Shape(); s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(0, h); const e = new THREE.ExtrudeGeometry(s, { depth: 0.14, bevelEnabled: false }); e.translate(0, 0, -0.07); e.rotateY(Math.PI / 2); return e; }, [d, h]); return <mesh geometry={g} material={m} castShadow receiveShadow />; }
 const Janelinha = ({ p, r = 0, acesa = true }) => <group position={p} rotation={[0, r, 0]}><mesh material={acesa ? brilho('#ff8a3a', 1.1) : liso('#15120f')}><planeGeometry args={[0.5, 0.5]} /></mesh>{[-0.25, 0, 0.25].map((x) => <Bloco key={x} p={[x, 0, 0.02]} s={[0.05, 0.58, 0.05]} m={escura()} />)}{[-0.27, 0.27].map((y) => <Bloco key={y} p={[0, y, 0.02]} s={[0.62, 0.06, 0.06]} m={escura()} />)}<Bloco p={[-0.46, 0, 0.1]} rot={[0, -0.7, 0]} s={[0.3, 0.54, 0.04]} m={pau()} /></group>;
 const Porta = ({ p, r = 0, aberta }) => <group position={p} rotation={[0, r, 0]}><mesh position={[0, 0.72, 0]} material={aberta ? brilho('#ff7a2c', 0.8) : escura()}><planeGeometry args={[0.8, 1.44]} /></mesh><group position={[-0.4, 0.72, 0.03]} rotation={[0, aberta ? -1.1 : 0, 0]}>{[0, 1, 2, 3].map((i) => <Bloco key={i} p={[0.1 + i * 0.2, 0, 0]} s={[0.185, 1.42, 0.05]} m={pau()} />)}{[-0.45, 0.45].map((y) => <Bloco key={y} p={[0.4, y, 0.04]} s={[0.76, 0.09, 0.03]} m={escura()} />)}</group>{[-0.48, 0.48].map((x) => <Bloco key={x} p={[x, 0.76, 0.03]} s={[0.13, 1.6, 0.14]} m={escura()} />)}<Bloco p={[0, 1.54, 0.03]} s={[1.2, 0.14, 0.16]} m={escura()} /></group>;
 function Casa({ w, d, h = 1.65, th = 1.9, chamine, tabuas }) {

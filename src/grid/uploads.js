@@ -2,11 +2,11 @@ import { subirImagem, subirModelo } from '../nuvem.js';
 import { guardarLocal } from './arquivoLocal.js';
 import { lerImagem } from '../store.js';
 
-// Imagem do token: mantém PNG (transparência do recorte). Na nuvem vai para o Storage; no teste fica no aparelho.
+// Imagem do token: WebP mantém a transparência do recorte e pesa um décimo do PNG. Na nuvem vai para o Storage; no teste fica no aparelho.
 export async function prepararImagemToken(arquivo, naNuvem, userId) {
   if (!/^image\//.test(arquivo.type)) throw new Error('Envie uma imagem (PNG com fundo transparente fica melhor).');
   const png = /png|webp/i.test(arquivo.type);
-  const url = await lerImagem(arquivo, 768, 0.9, png ? 'image/png' : 'image/jpeg');
+  const url = await lerImagem(arquivo, 768, 0.9, png ? 'image/webp' : 'image/jpeg');
   return naNuvem ? subirImagem(userId, url) : url;
 }
 

@@ -66,8 +66,6 @@ export default function Campanha({ db, setDb, camp, nuvem, modo }) {
       <section className="head" style={{ marginBottom: 0 }}>
         <h1 className="disp">{camp.nome}</h1>
         <span className="mesa-papel mestre">Mestre</span>
-        <a className="btn ml" href="#escudo">Escudo do Mestre</a>
-        <a className="btn solid" href="#mesas">Mesas e sessões</a>
       </section>
 
       <nav className="camp-abas" aria-label="Seções da campanha">

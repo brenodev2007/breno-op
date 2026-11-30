@@ -127,10 +127,26 @@ export function Barril({ p }) {
     </group>
   );
 }
+// chama em HDR: miolo branco, corpo laranja, pontas vermelhas e base azulada; as línguas sobem e se soltam
 const CHAMA = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { t: { value: 0 } },
-  vertexShader: 'varying vec2 u;void main(){u=uv;vec4 m=modelViewMatrix*vec4(0.,0.,0.,1.);vec2 s=vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));m.xy+=position.xy*s;gl_Position=projectionMatrix*m;}',
-  fragmentShader: 'varying vec2 u;uniform float t;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){float w=n(vec2(u.x*4.,u.y*3.-t*2.4))*.6+n(vec2(u.x*9.,u.y*6.-t*4.))*.3;float x=abs(u.x-.5+(w-.4)*.28*u.y);float f=smoothstep(.36*(1.-u.y)+.02,0.,x)*smoothstep(1.,.25,u.y+w*.35)*smoothstep(0.,.08,u.y);gl_FragColor=vec4(mix(vec3(1.,.22,.03),vec3(1.,.85,.4),f*f)*1.5,f);}'
+  vertexShader: `varying vec2 u; varying float f; void main(){ u = uv; vec3 o = modelMatrix[3].xyz; f = fract(dot(o.xz, vec2(.37,.71)) + o.y*.53)*31.;
+    vec3 d = normalize(cameraPosition - o), cima = normalize(mix(vec3(0.,1.,0.), vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y), .55*abs(d.y)*abs(d.y))), lado = normalize(cross(cima, d));
+    vec2 s = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz))*vec2(1.25,1.3); vec2 p = position.xy + vec2(0., .07); gl_Position = projectionMatrix*viewMatrix*vec4(o + lado*p.x*s.x + cima*p.y*s.y, 1.); }`,
+  fragmentShader: `varying vec2 u; varying float f; uniform float t;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q); return mix(mix(h(i),h(i+vec2(1,0)),q.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),q.x), q.y); }
+    float fb(vec2 p){ return n(p)*.5 + n(p*2.03+7.1)*.28 + n(p*4.1+3.3)*.15 + n(p*8.3+1.7)*.07; }
+    void main(){ float y = u.y, T = t*1.15 + f; vec2 p = vec2(u.x-.5, y);
+      float w1 = fb(vec2(p.x*3.+f, y*2.2 - T*1.9)), w2 = fb(vec2(p.x*7.-f, y*4.5 - T*3.3) + w1*1.6);
+      p.x += (w1-.5)*.34*y + sin(T*2.3 + y*4.)*.03*y;                          // a chama ondula mais no alto
+      float larg = .26*pow(max(0.,1.-y*.96), .62)*smoothstep(-.06,.2,y);      // gota: base cheia, ponta fina
+      float c = 1. - abs(p.x)/max(larg,.001) ; float k = c*.95 + (w2-.5)*(1.1+y*1.9) - y*.32;
+      float a = smoothstep(.02,.42,k)*smoothstep(1.,.7,y)*smoothstep(0.,.05,y);
+      float q = clamp(k*1.15 - y*.5 + .12, 0., 1.);
+      vec3 cor = mix(vec3(1.5,.13,.012), vec3(3.4,.88,.1), smoothstep(.04,.4,q)); cor = mix(cor, vec3(4.,1.75,.34), smoothstep(.36,.75,q)); cor = mix(cor, vec3(5.,3.3,1.25), smoothstep(.78,1.05,q));
+      cor += vec3(.05,.16,.62)*smoothstep(.17,.02,y)*smoothstep(0.,.4,c);
+      gl_FragColor = vec4(cor*a*(.82+.18*n(vec2(T*5.,f))), a); }`
 });
 export function Relogio() { useFrame((s) => { CHAMA.uniforms.t.value = s.clock.elapsedTime; }); return null; }
 export const Fogo = ({ p, s = 1 }) => <mesh position={p} scale={[s, s, s]} material={CHAMA} raycast={() => null}><planeGeometry args={[0.8, 1.1]} /></mesh>;

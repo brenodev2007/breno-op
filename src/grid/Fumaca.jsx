@@ -6,6 +6,7 @@ import { acesa } from './lanterna.js';
 import { celulaParaMundo } from './Boneco.jsx';
 import { sorteio } from './mapas.js';
 import { CLIMAS } from './clima.js';
+import { ACESAS } from './Fogos.jsx';
 
 // Desenha a cena numa imagem com profundidade e depois compõe: sombra de contato + fumaça volumétrica.
 // A fumaça é percorrida em profundidade (raymarching), então contorna objetos e some aos poucos.
@@ -13,7 +14,7 @@ import { CLIMAS } from './clima.js';
 const FRAG = `
 #include <common>
 varying vec2 vUv;
-uniform sampler2D tCor, tProf, tMasc, tRuido;
+uniform sampler2D tCor, tProf, tMasc, tRuido, tBri; uniform vec4 fogo[7]; uniform vec3 fogoCor[7]; uniform vec3 solDir, solCor; uniform float bri;
 uniform mat4 invProj, mundo;
 uniform vec3 cam, corF, nebC, tomC, luzCor[6]; uniform vec2 nebP; uniform float abismo; uniform vec4 luzPos[6];
 uniform vec2 tam, px; uniform float t, opac, temF, alto, mestre; uniform int nLuz;
@@ -29,12 +30,15 @@ void main(){
   float ign = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
   // sombra de contato (AO)
   if (d < 1.) { float z = lin(d), oc = 0., r = clamp(.5/z, .004, .05);
-    for (int i=0;i<10;i++){ float a = float(i)*2.399+ign*6.283, q = sqrt((float(i)+.5)/10.)*r; float s = z - lin(textureLod(tProf, vUv+vec2(cos(a)*px.y/px.x, sin(a))*q, 0.).r); oc += smoothstep(.02+z*.002,.16,s)*smoothstep(.9,.25,s); }
-    cor.rgb *= 1. - min(.55, oc*.085); }
+    for (int i=0;i<14;i++){ float a = float(i)*2.399+ign*6.283, q = sqrt((float(i)+.5)/14.)*r*(i%2==0 ? 1. : .42); float s = z - lin(textureLod(tProf, vUv+vec2(cos(a)*px.y/px.x, sin(a))*q, 0.).r); oc += smoothstep(.02+z*.002,.16,s)*smoothstep(.9,.25,s); }
+    cor.rgb *= 1. - min(.62, oc*.07)*(1. - smoothstep(.8, 2.5, max(cor.r, cor.g))); }
   { // neblina do clima: some com a distância e acompanha o horizonte
     vec3 fim = noMundo(vUv, d), dir = normalize(fim - cam); float L = length(fim - cam);
     float f = d < 1. ? (1. - exp(-pow(L*nebP.x, 1.25))) * exp(-max(0., fim.y-3.)*.012) : clamp(nebP.x*34., 0., 1.) * exp(-max(0., dir.y)*mix(9., 2.2, clamp(nebP.x*34., 0., 1.)));
-    cor.rgb = mix(cor.rgb, nebC, clamp(f, 0., 1.));
+    float so = max(dot(dir, solDir), 0.);
+    cor.rgb = mix(cor.rgb, nebC + solCor*(pow(so, 6.)*.13 + pow(so, 40.)*.3), clamp(f, 0., 1.));
+    // o ar em volta do fogo acende: quanto mais névoa, maior o halo. Some atrás do que estiver na frente
+    for (int k=0;k<7;k++){ if (fogo[k].w <= 0.) continue; vec3 v = fogo[k].xyz - cam; float b = dot(v, dir), hh = sqrt(max(dot(v,v)-b*b, .0)+.05), rr = max(0., 1.-hh/(2.2+fogo[k].w*.11)); cor.rgb += fogoCor[k]*fogo[k].w*(atan((L-b)/hh)+atan(b/hh))/hh*rr*rr*(.0009 + nebP.x*.13)*smoothstep(90., 25., length(v)); }
     // abismo: abaixo da borda, tudo some num escuro com bruma
     if (abismo > 0. && d < 1.) { float q = smoothstep(-.8, -13., fim.y); float nb = rn(vec3(fim.x*.011+t*.004, .4, fim.z*.011-t*.003))*.65 + rn(vec3(fim.x*.037-t*.006, .4, fim.z*.037+t*.004))*.35; cor.rgb = mix(cor.rgb, mix(nebC*.13, nebC*.62, smoothstep(.2,.85,nb)*smoothstep(-22.,-2.,fim.y)), q*(1.-clamp(f,0.,1.)*.55)); } }
   if (temF > 0.) {
@@ -70,12 +74,19 @@ void main(){
     }
     float alfa = (1.-T)*opac; cor.rgb = mix(cor.rgb, ac/max(1.-T,.001), alfa);
   }
+  if (bri > 0.) cor.rgb += textureLod(tBri, vUv, 0.).rgb*bri;
   cor.rgb = mix(vec3(dot(cor.rgb, vec3(.2126,.7152,.0722))), cor.rgb, nebP.y) * tomC;
   cor.rgb *= 1. - .3*smoothstep(.35,.85,length(vUv-.5));
   gl_FragColor = vec4(cor.rgb, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  gl_FragColor.rgb += (ign-.5)/255.; // sem faixas no escuro
 }`;
+// brilho: só o que passa do branco (chama, brasa, lâmpada) transborda. Reduz a imagem em etapas e soma de volta
+const BRI_V = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const BRI_D = `varying vec2 vUv; uniform sampler2D t; uniform vec2 p; uniform float corte; vec3 f(vec2 o){ vec3 c = min(textureLod(t, vUv+o*p, 0.).rgb, vec3(24.)); if (corte > 0.) { float m = max(c.r,max(c.g,c.b)); c *= max(0., m-corte)/max(m,.001); c /= 1. + m*.06; } return c; }
+void main(){ vec3 c = f(vec2(0.))*.25 + (f(vec2(1.,1.))+f(vec2(-1.,1.))+f(vec2(1.,-1.))+f(vec2(-1.,-1.)))*.125 + (f(vec2(2.,0.))+f(vec2(-2.,0.))+f(vec2(0.,2.))+f(vec2(0.,-2.)))*.0625; gl_FragColor = vec4(c,1.); }`;
+const BRI_U = `varying vec2 vUv; uniform sampler2D t, b; uniform vec2 p; void main(){ vec3 c = textureLod(t, vUv, 0.).rgb*.25; for (int i=0;i<8;i++){ float a = float(i)*.7854; c += textureLod(t, vUv+vec2(cos(a),sin(a))*p*1.5, 0.).rgb*.09375; } gl_FragColor = vec4(textureLod(b, vUv, 0.).rgb + c*.82, 1.); }`;
 const ruido = () => { // ruído que repete sem emenda
   const n = 128, d = new Uint8Array(n * n * 4), r = sorteio(19), os = [4, 8, 16, 32].map((k) => [k, Array.from({ length: k * k }, r)]);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -87,7 +98,8 @@ const ruido = () => { // ruído que repete sem emenda
 };
 
 const NEBC = { dia: '#b3bcc1', interior: '#1a140f', entardecer: '#a08d80', noite: '#161e27', masmorra: '#060606', sobrenatural: '#271838', pantano: '#3d8f8d' };
-export default function Fumaca({ tab, H, mestre, escuro }) {
+const NIVEIS = 5;
+export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
   const { gl, scene, camera, size, viewport } = useThree();
   const { cols, rows } = tab;
   const alvo = useMemo(() => {
@@ -104,11 +116,25 @@ export default function Fumaca({ tab, H, mestre, escuro }) {
   }, [tab.nevoa, masc, cols, rows]);
   const { cena, cam, m } = useMemo(() => {
     const mt = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fragmentShader: FRAG, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      uniforms: { tCor: { value: null }, tProf: { value: null }, tMasc: { value: null }, tRuido: { value: ruido() }, invProj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, corF: { value: new THREE.Color() }, nebC: { value: new THREE.Color() }, tomC: { value: new THREE.Vector3(1, 1, 1) }, nebP: { value: new THREE.Vector2() }, abismo: { value: 0 }, tam: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, t: { value: 0 }, opac: { value: 1 }, temF: { value: 0 }, alto: { value: 3.6 }, mestre: { value: 0 }, nLuz: { value: 0 }, luzPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, luzCor: { value: Array.from({ length: 6 }, () => new THREE.Color()) } } });
+      uniforms: { tCor: { value: null }, tProf: { value: null }, tMasc: { value: null }, tRuido: { value: ruido() }, tBri: { value: null }, bri: { value: 0 }, fogo: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) }, fogoCor: { value: Array.from({ length: 7 }, () => new THREE.Color()) }, solDir: { value: new THREE.Vector3(0, 1, 0) }, solCor: { value: new THREE.Color() }, invProj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, corF: { value: new THREE.Color() }, nebC: { value: new THREE.Color() }, tomC: { value: new THREE.Vector3(1, 1, 1) }, nebP: { value: new THREE.Vector2() }, abismo: { value: 0 }, tam: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, t: { value: 0 }, opac: { value: 1 }, temF: { value: 0 }, alto: { value: 3.6 }, mestre: { value: 0 }, nLuz: { value: 0 }, luzPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, luzCor: { value: Array.from({ length: 6 }, () => new THREE.Color()) } } });
     const c = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mt); q.frustumCulled = false; c.add(q);
     return { cena: c, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), m: mt };
   }, []);
   useEffect(() => () => { m.uniforms.tRuido.value.dispose(); m.dispose(); }, [m]);
+  const B = useMemo(() => {
+    const alvoB = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }), mat = (f, u) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: BRI_V, fragmentShader: f, uniforms: u });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), c = new THREE.Scene(); q.frustumCulled = false; c.add(q);
+    return { d: Array.from({ length: NIVEIS }, alvoB), u: Array.from({ length: NIVEIS - 1 }, alvoB), c, q, desce: mat(BRI_D, { t: { value: null }, p: { value: new THREE.Vector2() }, corte: { value: 0 } }), sobe: mat(BRI_U, { t: { value: null }, b: { value: null }, p: { value: new THREE.Vector2() } }) };
+  }, []);
+  useEffect(() => () => { [...B.d, ...B.u].forEach((x) => x.dispose()); B.desce.dispose(); B.sobe.dispose(); B.q.geometry.dispose(); }, [B]);
+  useEffect(() => { let w = Math.floor(size.width * viewport.dpr / 2), h = Math.floor(size.height * viewport.dpr / 2); for (let i = 0; i < NIVEIS; i++) { B.d[i].setSize(Math.max(2, w >> i), Math.max(2, h >> i)); if (i < NIVEIS - 1) B.u[i].setSize(Math.max(2, w >> i), Math.max(2, h >> i)); } }, [B, size, viewport.dpr]);
+  const brilhar = () => {
+    const passa = (mt, dest) => { B.q.material = mt; gl.setRenderTarget(dest); gl.render(B.c, cam); };
+    let de = alvo.texture, w = alvo.width, h = alvo.height;
+    for (let i = 0; i < NIVEIS; i++) { B.desce.uniforms.t.value = de; B.desce.uniforms.p.value.set(1 / w, 1 / h); B.desce.uniforms.corte.value = i ? 0 : 1.05; passa(B.desce, B.d[i]); de = B.d[i].texture; w = B.d[i].width; h = B.d[i].height; }
+    for (let i = NIVEIS - 2; i >= 0; i--) { const f = i === NIVEIS - 2 ? B.d[i + 1] : B.u[i + 1]; B.sobe.uniforms.t.value = f.texture; B.sobe.uniforms.b.value = B.d[i].texture; B.sobe.uniforms.p.value.set(1 / f.width, 1 / f.height); passa(B.sobe, B.u[i]); }
+    gl.setRenderTarget(null);
+  };
   const ultimo = useRef(0), prep = useRef({ fase: 0, t0: 0, quieto: 0 });
   // espera os modelos e deixa a placa de vídeo compilar os shaders em paralelo, sem travar a página
   const preparado = () => {
@@ -137,6 +163,9 @@ export default function Fumaca({ tab, H, mestre, escuro }) {
     tab.tokens.forEach((t) => { const l = acesa(t); if (!l || n >= 6) return; const [x, z] = celulaParaMundo(t.x, t.z, cols, rows), f = l.cone ? 2.2 : 0; u.luzPos.value[n].set(x + Math.sin(t.olhar || 0) * f, H.em(x, z) + 1, z + Math.cos(t.olhar || 0) * f, l.alcance * 0.75); u.luzCor.value[n].set(l.cor); n++; });
     u.nLuz.value = n;
     gl.setRenderTarget(alvo); gl.render(scene, camera); gl.setRenderTarget(null);
+    if (!leve) { const auto = gl.autoClear; gl.autoClear = false; brilhar(); gl.autoClear = auto; u.tBri.value = B.u[0].texture; } u.bri.value = leve ? 0 : 0.11;
+    ACESAS.forEach((a, i) => { u.fogo.value[i].set(a.v.x, a.v.y, a.v.z, a.ar ? a.forca : 0); u.fogoCor.value[i].copy(a.cor); });
+    if (ceu) { u.solDir.value.set(...ceu.solPos).normalize(); u.solCor.value.set(ceu.sol).multiplyScalar(Math.min(1.2, ceu.forca * 0.4) * (CLIMAS[tab.clima] || CLIMAS.limpo).sol); }
     u.tCor.value = alvo.texture; u.tProf.value = alvo.depthTexture; u.tMasc.value = masc.t; u.invProj.value.copy(camera.projectionMatrixInverse); u.mundo.value.copy(camera.matrixWorld); u.cam.value.setFromMatrixPosition(camera.matrixWorld);
     u.corF.value.set(escuro ? '#5b636f' : '#b9bcc0'); u.tam.value.set(cols, rows); u.px.value.set(size.width, size.height); u.t.value = s.clock.elapsedTime; u.opac.value = mestre ? 0.62 : 1; u.mestre.value = mestre ? 1 : 0; u.temF.value = algum;
     const c = CLIMAS[tab.clima] || CLIMAS.limpo, amb = tab.ambiente || 'dia', dentro = amb === 'interior' || amb === 'masmorra';
