@@ -28,6 +28,12 @@
 - [ ] Aprimorar a experiência de direção de cena do Mestre.
 - [ ] Tornar a experiência visual mais imersiva e agradável para os jogadores.
 
+## 5. Correção na identificação dos elementos de construção
+- [ ] Corrigir o comportamento dos elementos de construção ao serem arrastados para o Tabletop.
+- [ ] Impedir que elementos de construção sejam identificados incorretamente como bonecos ou jogadores.
+- [ ] Garantir que cada elemento mantenha sua categoria e funcionalidade original após ser inserido na mesa.
+- [ ] Revisar a lógica de identificação e classificação dos objetos para evitar conflitos entre elementos de construção, personagens e jogadores.
+
 ---
 
 ## Objetivo geral
