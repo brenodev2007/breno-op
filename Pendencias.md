@@ -1,29 +1,34 @@
 # Pendências
 
-## Desempenho (evitar travamento)
+## 1. Identificação dos jogadores na mesa
+- [ ] Exibir o nome dos jogadores conectados à mesa no canto inferior direito.
+- [ ] Atualizar automaticamente a lista quando jogadores entrarem ou saírem da sessão.
 
-[x] - Otimizar edições do mapa: trocar o JSON.parse(JSON.stringify(tab)) do editar() e mover() (useTabuleiro.js) por cópia só do que mudou
-[x] - Não remontar o 3D ao trocar de cena: tirar o key do <Canvas> (Cena.jsx)
-[x] - Sombra mais leve: 3072 → 2048, e 1024 quando o PerformanceMonitor cair
+## 2. Ocultar HUD (Interface do jogador)
+- [ ] Implementar um botão para ocultar e reexibir a HUD.
+- [ ] Permitir que o jogador tenha uma visualização limpa da mesa, sem os elementos da interface.
+- [ ] Garantir que a HUD possa ser reativada facilmente.
 
-## Bonecos e movimento
+## 3. Configurações da mesa
+- [ ] Adicionar um ícone de engrenagem para acessar as configurações da mesa.
+- [ ] Disponibilizar as configurações tanto para o Mestre quanto para os Jogadores.
+- [ ] Implementar opções de personalização:
+  - [ ] Sensibilidade do mouse.
+  - [ ] Volume geral.
+  - [ ] Volume dos efeitos sonoros.
+  - [ ] Configurações de câmera.
+  - [ ] Outras opções de personalização.
+- [ ] Garantir que as configurações individuais de cada usuário não interfiram nas configurações dos demais.
 
-[x] - Remover totem preto nos pés dos bonecos (pezinho no Boneco.jsx, ~linha 305) e trocar por disco fino translúcido na cor do token
-[x] - Movimento mais suave: acelerar no início e desacelerar no fim do caminho
-[x] - Mostrar casas alcançáveis ao selecionar o boneco (usar caminho() do mapas.js), principalmente na fase Final do combate
-[x] - Melhorar gravidade dos objetos
+## 4. Modo Cinema – Câmera do Mestre
+- [ ] Aprimorar o sistema de câmera do Modo Cinema.
+- [ ] Implementar movimentações de câmera mais fluidas e naturais.
+- [ ] Adicionar transições suaves entre posições e enquadramentos.
+- [ ] Melhorar os detalhes visuais e os efeitos cinematográficos.
+- [ ] Aprimorar a experiência de direção de cena do Mestre.
+- [ ] Tornar a experiência visual mais imersiva e agradável para os jogadores.
 
-## Mapas
+---
 
-[x] - Ao criar mapa/cena nova, não colocar bonecos default (só manter os PJs)
-
-## Navegação e interface
-
-[x] - Mesa e escudo dentro de campanha (deixar a navegação menos confusa)
-[x] - Adicionar token do personagem na própria ficha (prévia + trocar imagem)
-[x] - Melhorar botões e interfaces
-
-## Clima de horror
-
-[x] - Efeitos de horror disparados pelo mestre: luz piscando, blackout, tremor de tela
-[x] - Efeito de pavor na tela do jogador (vinheta/distorção conforme o dado de pavor)
+## Objetivo geral
+Melhorar a experiência de utilização da mesa virtual, proporcionando mais personalização, organização visual, controle e imersão durante as sessões de RPG.
