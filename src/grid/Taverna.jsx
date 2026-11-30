@@ -1,170 +1,97 @@
-import { useMemo } from 'react';
 import * as THREE from 'three';
-import { LuzViva } from './Boneco.jsx';
+import { LuzViva, celulaParaMundo } from './Boneco.jsx';
+import { TAV } from './mapas.js';
+import { Bloco, Cil, Copias, Torno, Piso, Sala, Janela, Quadro, Barril, Fogo, Vela, Particulas, mat, liso, MADEIRA, MADEIRA_ESC } from './Kit.jsx';
 
-// Cenário pronto: taverna (16×12 casas). Tudo é geometria simples + texturas desenhadas em canvas.
-// A parede da frente (sul) é baixa, estilo maquete, para a câmera enxergar o interior.
+const metal = () => liso('#8d9296', { metalness: 0.85, roughness: 0.3 });
+const ferro = () => liso('#1d1b1a', { metalness: 0.7, roughness: 0.45 });
+const garrafa = new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.075, 0.18], [0.03, 0.26], [0.028, 0.36], [0.035, 0.38], [0, 0.38]].map((v) => new THREE.Vector2(...v)), 12);
 
-function texturaTabuas() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-  const g = c.getContext('2d');
-  const cores = ['#6b4a2e', '#5e3f26', '#734f31', '#654428', '#5a3c24'];
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = cores[i % cores.length]; g.fillRect(0, i * 64, 512, 64);
-    for (let k = 0; k < 40; k++) { // veios da madeira
-      g.strokeStyle = `rgba(30,18,8,${0.08 + Math.random() * 0.12})`; g.lineWidth = 1 + Math.random() * 1.5;
-      const y = i * 64 + Math.random() * 64; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(170, y + 4 - Math.random() * 8, 340, y + 4 - Math.random() * 8, 512, y); g.stroke();
-    }
-    g.fillStyle = 'rgba(15,8,3,.85)'; g.fillRect(0, i * 64, 512, 3); // junta entre tábuas
-    const corte = (i * 173) % 512; g.fillRect(corte, i * 64, 3, 64);
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
-
-function texturaPedra() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#2a2622'; g.fillRect(0, 0, 512, 256);
-  for (let y = 0; y < 256; y += 42) {
-    for (let x = (y / 42) % 2 ? -40 : 0; x < 512; x += 80) {
-      const v = 70 + Math.floor(Math.random() * 30);
-      g.fillStyle = `rgb(${v},${v - 6},${v - 12})`;
-      g.fillRect(x + 3, y + 3, 74, 36);
-    }
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-const Caixa = ({ p, s, cor, r = 0.85, sombra = true, ...m }) => (
-  <mesh position={p} castShadow={sombra} receiveShadow><boxGeometry args={s} /><meshStandardMaterial color={cor} roughness={r} {...m} /></mesh>
-);
-const Cilindro = ({ p, a, cor, r = 0.8, rot, ...m }) => (
-  <mesh position={p} rotation={rot} castShadow receiveShadow><cylinderGeometry args={a} /><meshStandardMaterial color={cor} roughness={r} {...m} /></mesh>
-);
-
-function Mesa({ x, z }) {
+function Mesa({ x, z, giro }) {
   return (
-    <group position={[x, 0, z]}>
-      <Cilindro p={[0, 0.72, 0]} a={[0.55, 0.55, 0.07, 20]} cor="#7a5233" />
-      <Cilindro p={[0, 0.36, 0]} a={[0.07, 0.12, 0.72, 10]} cor="#4a3020" />
-      <Cilindro p={[0.18, 0.82, 0.1]} a={[0.06, 0.05, 0.14, 10]} cor="#8a8f94" r={0.4} metalness={0.6} />
-      <Cilindro p={[-0.2, 0.82, -0.12]} a={[0.06, 0.05, 0.14, 10]} cor="#b08a3e" r={0.4} metalness={0.5} />
-      {[[0.85, 0, 0], [-0.85, 0, Math.PI], [0, 0.85, -Math.PI / 2], [0, -0.85, Math.PI / 2]].map(([dx, dz, ry], i) => (
-        <group key={i} position={[dx, 0, dz]} rotation={[0, ry, 0]}>
-          <Caixa p={[0, 0.45, 0]} s={[0.42, 0.06, 0.42]} cor="#5e3f26" />
-          <Caixa p={[0.19, 0.75, 0]} s={[0.05, 0.6, 0.42]} cor="#5e3f26" />
-          {[[-0.17, -0.17], [-0.17, 0.17], [0.17, -0.17], [0.17, 0.17]].map(([a, b], k) => <Caixa key={k} p={[a, 0.22, b]} s={[0.05, 0.44, 0.05]} cor="#3f2a1a" />)}
-        </group>
+    <group position={[x, 0, z]} rotation={[0, giro, 0]}>
+      <Torno p={[0, 0, 0]} perfil={[[0, 0], [0.34, 0], [0.34, 0.05], [0.12, 0.12], [0.09, 0.3], [0.14, 0.42], [0.08, 0.6], [0.18, 0.7], [0, 0.7]]} m={MADEIRA_ESC()} />
+      <Cil p={[0, 0.735, 0]} a={[0.68, 0.66, 0.07, 36]} m={MADEIRA()} />
+      {[[0.3, 0.1], [-0.25, -0.3], [0.05, 0.4]].map(([a, b], i) => <group key={i} position={[a, 0.77, b]}><Cil p={[0, 0.09, 0]} a={[0.065, 0.055, 0.18, 16]} m={i ? metal() : MADEIRA()} /><mesh position={[0.08, 0.09, 0]} material={metal()}><torusGeometry args={[0.045, 0.012, 8, 14]} /></mesh></group>)}
+      <Cil p={[-0.28, 0.785, 0.2]} a={[0.15, 0.1, 0.025, 20]} m={liso('#a58a64')} />
+      <Vela p={[0, 0.77, 0]} />
+      {[0, 1, 2, 3].map((i) => (
+        <group key={i} rotation={[0, i * Math.PI / 2 + 0.2, 0]}><group position={[0.98, 0, 0]}>
+          <Bloco p={[0, 0.45, 0]} s={[0.42, 0.06, 0.42]} m={MADEIRA()} />
+          {[-0.14, 0, 0.14].map((k) => <Bloco key={k} p={[0.21, 0.76, k]} rot={[0, 0, -0.09]} s={[0.04, 0.56, 0.07]} m={MADEIRA_ESC()} />)}
+          <Bloco p={[0.235, 1.03, 0]} s={[0.06, 0.12, 0.44]} m={MADEIRA()} />
+          {[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => <Cil key={a + '' + b} p={[a * 0.16, 0.22, b * 0.16]} rot={[b * 0.06, 0, -a * 0.06]} a={[0.025, 0.02, 0.44, 8]} m={MADEIRA_ESC()} />)}
+        </group></group>
       ))}
     </group>
   );
 }
 
-function Barril({ p, deitado }) {
-  return (
-    <group position={p} rotation={deitado ? [0, 0, Math.PI / 2] : [0, 0, 0]}>
-      <Cilindro p={[0, 0, 0]} a={[0.32, 0.32, 0.8, 16]} cor="#6b4528" />
-      <Cilindro p={[0, 0.25, 0]} a={[0.335, 0.335, 0.05, 16]} cor="#2b2b2b" r={0.5} metalness={0.5} />
-      <Cilindro p={[0, -0.25, 0]} a={[0.335, 0.335, 0.05, 16]} cor="#2b2b2b" r={0.5} metalness={0.5} />
-    </group>
-  );
-}
-
-function Lampiao({ x, z, altura = 2.3 }) {
-  return (
-    <group position={[x, 0, z]}>
-      <Cilindro p={[0, altura + 0.35, 0]} a={[0.01, 0.01, 0.7, 4]} cor="#222" />
-      <Caixa p={[0, altura + 0.13, 0]} s={[0.2, 0.03, 0.2]} cor="#1f1a16" />
-      <Caixa p={[0, altura - 0.13, 0]} s={[0.2, 0.03, 0.2]} cor="#1f1a16" />
-      {[[-0.09, -0.09], [-0.09, 0.09], [0.09, -0.09], [0.09, 0.09]].map(([a, b], i) => <Caixa key={i} p={[a, altura, b]} s={[0.02, 0.26, 0.02]} cor="#1f1a16" sombra={false} />)}
-      <mesh position={[0, altura, 0]}><sphereGeometry args={[0.06, 10, 10]} /><meshBasicMaterial color="#ffd894" toneMapped={false} /></mesh>
-      <LuzViva raio={6} cor="#ffb35c" altura={altura} forca={0.9} />
-    </group>
-  );
-}
-
-export default function Taverna({ cols = 16, rows = 12 }) {
-  const tabuas = useMemo(() => { const t = texturaTabuas(); t.repeat.set(cols / 4, rows / 4); return t; }, [cols, rows]);
-  const pedra = useMemo(() => texturaPedra(), []);
-  const W = cols / 2, D = rows / 2, H = 2.6;
-  const garrafas = useMemo(() => Array.from({ length: 18 }, (_, i) => ({ x: -1.5 + (i % 9) * 0.38, y: i < 9 ? 1.48 : 1.98, cor: ['#2f5d3a', '#6b2a1e', '#a8752f', '#3b4f6b'][i % 4] })), []);
-
+export default function Taverna({ cols = 32, rows = 24 }) {
+  const pos = (x, z) => celulaParaMundo(x, z, cols, rows);
+  const D = rows / 2;
+  const [bx, bz] = pos(24, 4), [lx, lz] = pos(0, 12), [ex, ez] = pos(29, 10);
   return (
     <group>
-      {/* piso de tábuas (por cima do chão do tabuleiro) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]} receiveShadow>
-        <planeGeometry args={[cols, rows]} />
-        <meshStandardMaterial map={tabuas} roughness={0.9} />
-      </mesh>
+      <Piso w={cols} d={rows} m={mat('tabuas', cols / 4, rows / 4, { roughness: 0.62 })} />
+      <Sala cols={cols} rows={rows} m={(a, b) => mat('pedra', a, b)} lambri={MADEIRA_ESC()} topo={MADEIRA_ESC()} porta={{ lado: 's', x: -0.5 }}
+        enfeite={{ n: <>{[-12, -8, -4, 0].map((x) => <Janela key={x} x={x + 1.9} />)}</>, l: <>{[-6, 2, 6].map((x) => <Quadro key={x} x={x + 1.5} cor={x > 2 ? '#3a2f46' : '#2f4038'} />)}</>, o: <>{[-8, 7].map((x) => <Janela key={x} x={x + 1.8} />)}</> }} />
 
-      {/* paredes: norte, oeste e leste altas; sul baixa (maquete) com porta */}
-      <mesh position={[0, H / 2, -D - 0.1]} castShadow receiveShadow><boxGeometry args={[cols + 0.4, H, 0.2]} /><meshStandardMaterial map={pedra} roughness={0.95} /></mesh>
-      <mesh position={[-W - 0.1, H / 2, 0]} castShadow receiveShadow><boxGeometry args={[0.2, H, rows]} /><meshStandardMaterial map={pedra} roughness={0.95} /></mesh>
-      <mesh position={[W + 0.1, H / 2, 0]} castShadow receiveShadow><boxGeometry args={[0.2, H, rows]} /><meshStandardMaterial map={pedra} roughness={0.95} /></mesh>
-      <Caixa p={[-W / 2 - 1, 0.3, D + 0.1]} s={[W - 2, 0.6, 0.2]} cor="#4a3a2c" />
-      <Caixa p={[W / 2 + 1, 0.3, D + 0.1]} s={[W - 2, 0.6, 0.2]} cor="#4a3a2c" />
-      {/* vigas de madeira no topo das paredes */}
-      <Caixa p={[0, H + 0.05, -D - 0.1]} s={[cols + 0.6, 0.14, 0.3]} cor="#3a2616" />
-      <Caixa p={[-W - 0.1, H + 0.05, 0]} s={[0.3, 0.14, rows]} cor="#3a2616" />
-      <Caixa p={[W + 0.1, H + 0.05, 0]} s={[0.3, 0.14, rows]} cor="#3a2616" />
+      {TAV.mesas.map(([x, z], i) => { const [a, b] = pos(x, z); return <Mesa key={i} x={a} z={b} giro={i * 0.7} />; })}
 
-      {/* balcão (nordeste) com banquetas */}
-      <Caixa p={[W - 4, 0.55, -D + 2.2]} s={[5.6, 1.1, 0.7]} cor="#5a3a22" />
-      <Caixa p={[W - 4, 1.13, -D + 2.2]} s={[5.8, 0.07, 0.85]} cor="#7d5434" />
-      <Caixa p={[W - 1.15, 0.55, -D + 1.1]} s={[0.7, 1.1, 2.2]} cor="#5a3a22" />
-      {[-6.2, -5.2, -4.2, -3.2, -2.2].map((dx, i) => (
-        <group key={i} position={[W + dx + 1.4, 0, -D + 2.95]}>
-          <Cilindro p={[0, 0.72, 0]} a={[0.2, 0.2, 0.06, 14]} cor="#6b4528" />
-          <Cilindro p={[0, 0.36, 0]} a={[0.04, 0.06, 0.72, 8]} cor="#3f2a1a" />
+      {/* tapete */}
+      <Piso w={9} d={5.6} p={[-1, 0.006, 1]} m={liso('#5c211d', { roughness: 1 })} /><Piso w={8.4} d={5} p={[-1, 0.009, 1]} m={liso('#97763a', { roughness: 1 })} /><Piso w={8.1} d={4.7} p={[-1, 0.012, 1]} m={liso('#4b1917', { roughness: 1 })} />
+
+      {/* pilares com vigas e mãos-francesas */}
+      {TAV.pilares.map(([x, z], i) => { const [a, b] = pos(x, z); return (
+        <group key={i} position={[a, 0, b]}>
+          <Bloco p={[0, 0.18, 0]} s={[0.62, 0.36, 0.62]} m={mat('pedra', 0.3, 0.2)} /><Bloco p={[0, 1.95, 0]} s={[0.36, 3.4, 0.36]} m={MADEIRA_ESC()} />
+          {[0, 1, 2, 3].map((k) => <group key={k} rotation={[0, k * Math.PI / 2, 0]}><Bloco p={[0.4, 3.15, 0]} rot={[0, 0, -0.75]} s={[0.14, 1, 0.14]} m={MADEIRA_ESC()} /></group>)}
+        </group>); })}
+      {[10, 17].map((z) => <Bloco key={z} p={[0, 3.7, pos(0, z)[1]]} s={[cols, 0.26, 0.28]} m={MADEIRA_ESC()} />)}
+
+      {/* balcão com painéis, banquetas e prateleiras */}
+      <group position={[bx, 0, bz]}>
+        <Bloco p={[0, 0.53, 0]} s={[11, 1.06, 0.7]} m={MADEIRA_ESC()} /><Bloco p={[0, 1.1, 0.04]} s={[11.2, 0.09, 0.95]} m={MADEIRA()} /><Bloco p={[-5.1, 0.53, -1.4]} s={[0.7, 1.06, 2.2]} m={MADEIRA_ESC()} /><Bloco p={[-5.1, 1.1, -1.4]} s={[0.9, 0.09, 2.2]} m={MADEIRA()} />
+        {Array.from({ length: 9 }, (_, i) => <Bloco key={i} p={[-4.8 + i * 1.2, 0.56, 0.36]} s={[0.95, 0.7, 0.05]} m={MADEIRA()} />)}
+        {[-4, -2, 0, 2, 4].map((x) => <group key={x} position={[x, 0, 0.98]}><Torno p={[0, 0, 0]} perfil={[[0, 0], [0.2, 0], [0.18, 0.04], [0.05, 0.1], [0.04, 0.66], [0.2, 0.7], [0.21, 0.77], [0, 0.78]]} m={MADEIRA()} /></group>)}
+        {[-3, 0.6, 3.4].map((x) => <Cil key={x} p={[x, 1.23, 0.1]} a={[0.065, 0.055, 0.18, 16]} m={metal()} />)}
+      </group>
+      <group position={[bx, 0, -D + 0.3]}>
+        {[1.5, 2.05, 2.6].map((y) => <Bloco key={y} p={[0, y, 0]} s={[7.4, 0.06, 0.36]} m={MADEIRA()} />)}
+        {[-3.6, 0, 3.6].map((x) => <Bloco key={x} p={[x, 1.5, 0]} s={[0.1, 3, 0.36]} m={MADEIRA_ESC()} />)}
+        <Copias geo={garrafa} m={liso('#ffffff', { roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.88 })} itens={Array.from({ length: 54 }, (_, i) => ({ p: [-3.35 + (i % 18) * 0.39 + (i % 18 > 8 ? 0.1 : 0), 1.53 + Math.floor(i / 18) * 0.55, (i * 7 % 5) * 0.02], s: 0.85 + (i * 13 % 7) * 0.04, cor: ['#274f33', '#5e2218', '#9b6a28', '#31445e', '#49311c'][(i * 3) % 5] }))} />
+      </group>
+
+      {/* lareira */}
+      <group position={[lx - 0.5, 0, lz]}>
+        {[-1.5, 1.5].map((z) => <Bloco key={z} p={[0.5, 0.75, z]} s={[1, 1.5, 0.7]} m={mat('pedra', 0.5, 0.4)} />)}
+        <Bloco p={[0.5, 2.45, 0]} s={[1, 1.9, 3.7]} m={mat('pedra', 1, 0.5)} /><Bloco p={[0.62, 1.52, 0]} s={[1.3, 0.16, 4]} m={MADEIRA_ESC()} />
+        <Bloco p={[0.06, 0.75, 0]} s={[0.1, 1.5, 2.3]} m={liso('#0b0908')} /><Bloco p={[0.9, 0.05, 0]} s={[1.9, 0.1, 3.8]} m={mat('pedra', 0.6, 1)} />
+        {[[0.5, 0.2, 0.2], [0.65, 0.2, -0.15], [0.55, 0.36, 0]].map((p, i) => <Cil key={i} p={p} rot={[Math.PI / 2, 0, 0.3 * (i - 1)]} a={[0.1, 0.12, 1.4, 10]} m={mat('casca', 1, 1)} />)}
+        <Fogo p={[0.6, 0.75, 0]} s={1.2} /><Fogo p={[0.6, 0.62, 0.4]} s={0.8} /><Fogo p={[0.6, 0.62, -0.4]} s={0.8} />
+        <group position={[1.2, 0, 0]}><LuzViva raio={12} cor="#ff8b35" altura={0.9} forca={3} /></group>
+        {[-1.2, 0.2, 1.1].map((z) => <Vela key={z} p={[0.9, 1.6, z]} />)}
+      </group>
+
+      {/* escada com corrimão */}
+      <group position={[ex + 0.5, 0, ez]}>
+        {Array.from({ length: 12 }, (_, i) => <Bloco key={i} p={[0, 0.14 + i * 0.28, 2.2 - i * 0.4]} s={[2.4, 0.28, 0.44]} m={MADEIRA()} />)}
+        {Array.from({ length: 12 }, (_, i) => <Cil key={i} p={[-1.15, 0.7 + i * 0.28, 2.2 - i * 0.4]} a={[0.035, 0.035, 0.9, 8]} m={MADEIRA_ESC()} />)}
+        <Bloco p={[-1.15, 2.72, 0]} rot={[0.611, 0, 0]} s={[0.09, 0.09, 5.5]} m={MADEIRA_ESC()} />
+      </group>
+      {TAV.barris.map(([x, z], i) => { const [a, b] = pos(x, z); return <Barril key={i} p={[a, 0, b]} />; })}
+
+      {/* lustres de roda */}
+      {[[-8, -3], [5, -2], [-2, 5], [10, 5]].map(([x, z], i) => (
+        <group key={i} position={[x, 2.95, z]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]} material={MADEIRA_ESC()} castShadow><torusGeometry args={[0.7, 0.05, 8, 32]} /></mesh>
+          <Cil p={[0, 0.4, 0]} a={[0.015, 0.015, 0.8, 6]} m={ferro()} /><Bloco p={[0, 0, 0]} s={[1.4, 0.05, 0.07]} m={MADEIRA_ESC()} /><Bloco p={[0, 0, 0]} s={[0.07, 0.05, 1.4]} m={MADEIRA_ESC()} />
+          {[0, 1, 2, 3, 4, 5].map((k) => <Vela key={k} p={[Math.cos(k * 1.047) * 0.7, 0.04, Math.sin(k * 1.047) * 0.7]} />)}
+          <LuzViva raio={11} cor="#ffb766" altura={0.1} forca={2.1} />
         </group>
       ))}
-      {/* prateleira de garrafas atrás do balcão */}
-      <group position={[W - 4, 0, -D + 0.3]}>
-        <Caixa p={[0, 1.4, 0]} s={[3.8, 0.05, 0.3]} cor="#4a3020" />
-        <Caixa p={[0, 1.9, 0]} s={[3.8, 0.05, 0.3]} cor="#4a3020" />
-        {garrafas.map((g, i) => (
-          <Cilindro key={i} p={[g.x, g.y, 0]} a={[0.05, 0.06, 0.2, 8]} cor={g.cor} r={0.2} transparent opacity={0.85} />
-        ))}
-      </group>
-
-      {/* lareira (parede oeste) */}
-      <group position={[-W + 0.45, 0, -0.5]}>
-        <mesh position={[0, 1.1, 0]} castShadow receiveShadow><boxGeometry args={[0.7, 2.2, 2.2]} /><meshStandardMaterial map={pedra} roughness={0.95} /></mesh>
-        <Caixa p={[0.36, 0.45, 0]} s={[0.05, 0.9, 1.1]} cor="#0d0b09" sombra={false} />
-        <Caixa p={[0.4, 1.05, 0]} s={[0.2, 0.12, 2.3]} cor="#3a2616" />
-        {[[-0.25, 0], [0.25, 0.1], [0, -0.2]].map(([dz, dy], i) => (
-          <mesh key={i} position={[0.5, 0.25 + dy * 0.5, dz]}><coneGeometry args={[0.13, 0.42 + dy, 8]} /><meshBasicMaterial color={i === 1 ? '#ffd27a' : '#ff8a2a'} toneMapped={false} /></mesh>
-        ))}
-        <group position={[0.7, 0, 0]}><LuzViva raio={8} cor="#ff9a3c" altura={0.6} forca={1.6} /></group>
-      </group>
-
-      {/* tapete e mesas */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1, 0.006, 1.2]} receiveShadow><planeGeometry args={[5, 3.4]} /><meshStandardMaterial color="#6b2a24" roughness={1} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1, 0.007, 1.2]}><ringGeometry args={[1.35, 1.45, 4, 1]} /><meshStandardMaterial color="#b08a3e" roughness={1} /></mesh>
-      <Mesa x={-3.5} z={2.5} />
-      <Mesa x={0.5} z={0.5} />
-      <Mesa x={-2.5} z={-2.5} />
-      <Mesa x={3.5} z={3} />
-
-      {/* barris no canto */}
-      <Barril p={[W - 0.6, 0.4, D - 0.8]} />
-      <Barril p={[W - 1.3, 0.4, D - 0.8]} />
-      <Barril p={[W - 0.95, 0.4, D - 1.5]} />
-      <Barril p={[W - 0.95, 1.12, D - 1.15]} deitado />
-
-      {/* lampiões pendurados */}
-      <Lampiao x={-1.5} z={1} />
-      <Lampiao x={3} z={1.5} />
+      <Particulas cols={cols} rows={rows} n={240} />
     </group>
   );
 }
-
-// NPCs que já vêm com a taverna (posições em casas)
-export const NPCS_TAVERNA = [
-  { nome: 'Taverneiro', cor: '#7a5233', pele: 2, cabelo: '#8e8e8e', porte: 1.25, x: 12, z: 0, olhar: 0 },
-  { nome: 'Bardo', cor: '#6b4f8a', pele: 0, cabelo: '#c9a15a', x: 2, z: 8, olhar: 2.3 },
-  { nome: 'Mercenário', cor: '#5a5a5a', pele: 3, cabelo: '#141414', altura: 1.08, porte: 1.2, x: 13, z: 9, olhar: -2.4 },
-  { nome: 'Cliente bêbado', cor: '#a8752f', pele: 1, cabelo: '#6b4423', x: 6, z: 7, olhar: 0.8 }
-];

@@ -1,19 +1,19 @@
 import { useState } from 'react';
-import { supabase, subirImagem, subirModelo } from '../nuvem.js';
+import { supabase, subirImagem } from '../nuvem.js';
 import { uid, lerImagem, estadoDe, nomeCompleto } from '../store.js';
 import { useDialog } from '../components/Modal.jsx';
-import { AMBIENTES } from './Cena.jsx';
 import { GRAVIDADE_PADRAO } from './Boneco.jsx';
 
 const GRAVIDADES = [[0, 'Sem'], [1.6, 'Lua'], [GRAVIDADE_PADRAO, 'Terra'], [25, 'Pesada']];
-import { SONS } from './somAmbiente.js';
+import { LANTERNAS } from './lanterna.js';
+import { MAX_CASAS, TAMANHOS, casaLivre } from './mapas.js';
 import { prepararImagemToken, prepararModelo } from './uploads.js';
 
 const CORES = ['#8a3b2e', '#2f5d7c', '#3f6b51', '#6b4f8a', '#a8752f', '#5a5a5a', '#9c2f4f', '#2e6f6b'];
 const CABELOS = ['#2b2118', '#6b4423', '#c9a15a', '#8e8e8e', '#141414', '#7a2e1c'];
 
 // Controles do tabuleiro (painel lateral da Mesa): boneco selecionado, lista, adicionar, mapas
-export default function Controles({ tab, editar, visual, limparOrfao = () => {}, naNuvem, euMestre, camp, db, eu, sel, setSel, souDono, podeMover, ferramenta, setFerramenta, area = {}, setArea = () => {}, bib }) {
+export default function Controles({ tab, editar, visual, limparOrfao = () => {}, naNuvem, euMestre, camp, db, eu, sel, setSel, souDono, podeMover, ferramenta, setFerramenta, area = {}, setArea = () => {}, bib, lanterna, secao = 'bonecos', aoVoltar }) {
   const dialog = useDialog();
   const [novo, setNovo] = useState({ nome: '', tipo: 'npc', cor: CORES[0], altura: 1 });
   const [buscando, setBuscando] = useState(false);
@@ -21,22 +21,14 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
 
   const atual = tab.tokens.find((t) => t.id === sel);
 
-  const livre = () => {
-    const cx = Math.floor(tab.cols / 2), cz = Math.floor(tab.rows / 2);
-    for (let r = 0; r < Math.max(tab.cols, tab.rows); r++) {
-      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-        const x = cx + dx, z = cz + dz;
-        if (x >= 0 && z >= 0 && x < tab.cols && z < tab.rows && !tab.tokens.some((t) => t.x === x && t.z === z)) return { x, z };
-      }
-    }
-    return { x: 0, z: 0 };
-  };
+  const livre = () => casaLivre(tab) || { x: 0, z: 0 };
   const adicionar = (e) => {
     e.preventDefault();
     const nome = novo.nome.trim(); if (!nome) return;
     const p = livre();
     editar((n) => { n.tokens.push({ id: uid('tk'), nome, tipo: novo.tipo, cor: novo.cor, altura: +novo.altura, pele: Math.floor(Math.random() * 5), cabelo: CABELOS[Math.floor(Math.random() * CABELOS.length)], pv: 0, pvMax: 0, x: p.x, z: p.z, olhar: 0 }); });
     setNovo({ ...novo, nome: '' });
+    if (aoVoltar) aoVoltar();
   };
   const trazerJogadores = async () => {
     setBuscando(true);
@@ -53,7 +45,7 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
         const e = estadoDe(c);
         const ja = n.tokens.find((t) => t.ref === ref);
         if (ja) { ja.pv = e.pv; ja.pvMax = +c.pv || 0; ja.nome = c.nome || ja.nome; return; }
-        const x = Math.min(n.cols - 1, 1 + (i % 4)), z = Math.min(n.rows - 1, n.rows - 2 - Math.floor(i / 4)); i++;
+        const { x, z } = casaLivre(n, { x: Math.floor(n.cols / 2) + (i % 4), z: n.rows - 3 }) || { x: 0, z: 0 }; i++;
         n.tokens.push({ id: uid('tk'), ref, dono, nome: c.nome || nomeCompleto(c) || 'PJ', tipo: 'pj', cor: CORES[(n.tokens.length + 1) % CORES.length], altura: 1, pele: Math.floor(Math.random() * 5), cabelo: CABELOS[n.tokens.length % CABELOS.length], pv: e.pv, pvMax: +c.pv || 0, x, z, olhar: Math.PI });
       });
     });
@@ -77,17 +69,17 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
     if (f.size > 50 * 1024 * 1024) { dialog.avisar({ titulo: 'Arquivo grande demais', mensagem: 'O limite é 50 MB. Reduza texturas ou polígonos antes de exportar.' }); return; }
     try {
       setEnviando3d(true);
-      const url = naNuvem ? await subirModelo(eu, f) : URL.createObjectURL(f);
+      const url = await prepararModelo(f, naNuvem, eu);
       const antigo3d = tab.mapa3d;
       editar((n) => { n.mapa3d = url; n.m3Escala = 1; n.m3Giro = 0; n.m3Altura = 0; });
       limparOrfao(antigo3d);
-      if (!naNuvem) dialog.avisar({ titulo: 'Mapa 3D carregado', mensagem: 'No tabuleiro de teste o modelo fica só até recarregar a página. Numa campanha na nuvem ele fica salvo para todos.' });
     } catch (e) { dialog.avisar({ titulo: 'Não foi possível enviar', mensagem: (e.message || '') + (/mime|type/i.test(e.message || '') ? ' — rode o supabase/005_tabuleiro.sql atualizado para liberar arquivos .glb.' : '') }); }
     setEnviando3d(false);
   };
 
   return (
     <>
+          {secao === 'bonecos' && (<>
           {atual ? (
             <section className="panel stack s">
               <div className="flex" style={{ justifyContent: 'space-between' }}>
@@ -114,6 +106,7 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
                   <label className="lbl">Porte · {Math.round((atual.porte || 1) * 100)}%
                     <input type="range" min="0.7" max="1.6" step="0.05" value={atual.porte || 1} onChange={(e) => { const v = +e.target.value; mudarToken((t) => { t.porte = v; }); }} />
                   </label>
+                  <Lanterna token={atual} onMudar={lanterna} />
                   <Aparencia token={atual} visual={visual} naNuvem={naNuvem} eu={eu} limparOrfao={(u) => limparOrfao(u, bib ? JSON.stringify(bib.itens) : '')} />
                   <label className="lbl">Carrega luz · {atual.luz ? atual.luz + ' casas' : 'não'}
                     <input type="range" min="0" max="10" step="1" value={atual.luz || 0} onChange={(e) => { const v = +e.target.value; mudarToken((t) => { t.luz = v; }); }} />
@@ -154,9 +147,11 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
             </section>
           )}
 
+          </>)}
+
           {euMestre && (
             <>
-              <section className="panel stack s">
+              {secao === 'adicionar' && <section className="panel stack s">
                 <span className="plate">Adicionar boneco</span>
                 <form className="stack s" onSubmit={adicionar}>
                   <input className="field" value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} placeholder="Nome (ex.: Cultista)" aria-label="Nome do boneco" />
@@ -170,30 +165,24 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
                   <button type="submit" className="btn solid" disabled={!novo.nome.trim()}>Adicionar</button>
                 </form>
                 <button type="button" className="btn" onClick={trazerJogadores} disabled={buscando}>{buscando ? 'Buscando…' : naNuvem ? 'Trazer personagens dos jogadores' : 'Trazer meus personagens'}</button>
-              </section>
+              </section>}
 
-              {bib && (
-                <section className="panel stack s">
-                  <span className="plate">Biblioteca · {bib.itens.length}</span>
-                  <span className="muted small">Seus personagens e NPCs reutilizáveis agora ficam na aba <b>Arquivos</b>, em pastas, com variações. De lá, é só arrastar para o tabuleiro. “Salvar na biblioteca” guarda o boneco selecionado na pasta NPCs.</span>
-                </section>
-              )}
-
-              <section className="panel stack s">
-                <span className="plate">Névoa de guerra</span>
+              {secao === 'nevoa' && <section className="panel stack s">
+                <span className="plate">Fumaça</span>
                 <div className="seg g-seg2" role="radiogroup" aria-label="Pincel de névoa">
                   <button type="button" role="radio" aria-checked={ferramenta === 'nevoa+'} className={ferramenta === 'nevoa+' ? 'on' : ''} onClick={() => setFerramenta(ferramenta === 'nevoa+' ? null : 'nevoa+')}>Esconder</button>
                   <button type="button" role="radio" aria-checked={ferramenta === 'nevoa-'} className={ferramenta === 'nevoa-' ? 'on' : ''} onClick={() => setFerramenta(ferramenta === 'nevoa-' ? null : 'nevoa-')}>Revelar</button>
                 </div>
-                <span className="muted small">Escolha o pincel e arraste sobre as casas. Os jogadores não veem nada embaixo da névoa (nem NPCs). Botão direito ainda move a câmera.</span>
+                <span className="muted small">Escolha o pincel e arraste sobre as casas. Os jogadores não veem nada embaixo da fumaça. Botão direito ainda move a câmera.</span>
+                <label className="flex nowrap" style={{ gap: 8 }}><input type="checkbox" className="chk" checked={!!tab.fogLanterna} onChange={(e) => { const v = e.target.checked; editar((n) => { n.fogLanterna = v; }); }} />Permitir que as lanternas dissipem a fumaça</label>
                 <div className="flex">
                   <button type="button" className="btn sm" onClick={() => editar((n) => { n.nevoa = []; for (let x = 0; x < n.cols; x++) for (let z = 0; z < n.rows; z++) n.nevoa.push(x + ',' + z); })}>Cobrir tudo</button>
                   <button type="button" className="btn sm" onClick={() => editar((n) => { n.nevoa = []; })}>Revelar tudo</button>
                   {(tab.nevoa || []).length > 0 && <span className="muted small ml">{tab.nevoa.length} casas</span>}
                 </div>
-              </section>
+              </section>}
 
-              <section className="panel stack s">
+              {secao === 'nevoa' && <section className="panel stack s">
                 <span className="plate">Marcações</span>
                 <div className="seg g-seg3" role="radiogroup" aria-label="Forma">
                   {[['circulo', 'Círculo'], ['cone', 'Cone'], ['seta', 'Seta']].map(([k, l]) => (
@@ -218,20 +207,9 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
                   </div>
                 )}
                 <span className="muted small">Duplo clique no chão faz um ping que todos veem.</span>
-              </section>
+              </section>}
 
-              <section className="panel stack s">
-                <span className="plate">Som ambiente</span>
-                <select className="field" value={tab.som || 'nenhum'} onChange={(e) => { const v = e.target.value; editar((n) => { n.som = v; }); }} aria-label="Som ambiente">
-                  {Object.entries(SONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                </select>
-                <label className="lbl">Volume para todos · {Math.round((tab.somVol ?? 0.5) * 100)}%
-                  <input type="range" min="0" max="1" step="0.05" value={tab.somVol ?? 0.5} onChange={(e) => { const v = +e.target.value; editar((n) => { n.somVol = v; }); }} />
-                </label>
-                <span className="muted small">Gerado no navegador (não ocupa armazenamento). Cada jogador pode silenciar no topo da mesa.</span>
-              </section>
-
-              <section className="panel stack s">
+              {secao === 'mapa' && <section className="panel stack s">
                 <span className="plate">Gravidade</span>
                 <div className="seg" role="radiogroup" aria-label="Gravidade">
                   {GRAVIDADES.map(([v, nome]) => (
@@ -242,49 +220,28 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
                   <input type="range" min="0" max="40" step="0.5" value={tab.gravidade ?? GRAVIDADE_PADRAO} onChange={(e) => { const v = +e.target.value; editar((n) => { n.gravidade = v; }); }} />
                 </label>
                 <span className="muted small">Bonecos que entram no tabuleiro ou são soltos depois de arrastar caem e quicam. Em 0 eles só pousam, sem queda.</span>
-              </section>
+              </section>}
 
-              <section className="panel stack s">
-                <span className="plate">Iluminação</span>
-                <div className="g-ambientes" role="radiogroup" aria-label="Ambiente">
-                  {Object.entries(AMBIENTES).map(([k, a]) => (
-                    <button key={k} type="button" role="radio" aria-checked={(tab.ambiente || 'dia') === k} className={(tab.ambiente || 'dia') === k ? 'on' : ''} onClick={() => editar((n) => { n.ambiente = k; })}>
-                      <span className="g-amb-cor" style={{ background: a.fundo, boxShadow: 'inset 0 0 0 6px ' + a.sol + '55' }} />{a.nome}
-                    </button>
-                  ))}
-                </div>
-                <label className="lbl">Intensidade · {Math.round((tab.brilho ?? 1) * 100)}%
-                  <input type="range" min="0.2" max="1.8" step="0.05" value={tab.brilho ?? 1} onChange={(e) => { const v = +e.target.value; editar((n) => { n.brilho = v; }); }} />
-                </label>
-                <button type="button" className={'btn' + (ferramenta === 'luz' ? ' solid' : '')} onClick={() => setFerramenta(ferramenta === 'luz' ? null : 'luz')}>
-                  {ferramenta === 'luz' ? 'Pronto (parar de pôr tochas)' : 'Pôr tochas no mapa'}
-                </button>
-                {ferramenta === 'luz' && <span className="muted small">Clique numa casa para pôr uma tocha; clique numa tocha para tirar.</span>}
-                {(tab.luzes || []).length > 0 && (
-                  <div className="flex">
-                    <span className="muted small">{tab.luzes.length} tocha(s){tab.luzes.length > 10 ? ' (só 10 acendem)' : ''}</span>
-                    <button type="button" className="btn sm ml" onClick={() => editar((n) => { n.luzes = []; })}>Apagar todas</button>
-                  </div>
-                )}
-                <span className="muted small">Em Noite e Masmorra, só tochas e quem carrega luz iluminam.</span>
-              </section>
-
-              <section className="panel stack s">
+              {secao === 'mapa' && <section className="panel stack s">
                 <span className="plate">Mapa e grid</span>
                 <div className="flex">
                   <label className="btn">{tab.mapa ? 'Trocar mapa' : 'Enviar mapa'}<input type="file" accept="image/*" className="sr" onChange={enviarMapa} /></label>
                   {tab.mapa && <button type="button" className="btn" onClick={() => { const a = tab.mapa; editar((n) => { n.mapa = null; }); limparOrfao(a); }}>Tirar mapa</button>}
                 </div>
-                <div className="grid2 keep">
-                  <label className="lbl">Colunas<input className="field" type="number" min="4" max="60" value={tab.cols} onChange={(e) => { const v = Math.max(4, Math.min(60, parseInt(e.target.value, 10) || 4)); editar((n) => { n.cols = v; n.tokens.forEach((t) => { t.x = Math.min(t.x, v - 1); }); }); }} /></label>
-                  <label className="lbl">Linhas<input className="field" type="number" min="4" max="60" value={tab.rows} onChange={(e) => { const v = Math.max(4, Math.min(60, parseInt(e.target.value, 10) || 4)); editar((n) => { n.rows = v; n.tokens.forEach((t) => { t.z = Math.min(t.z, v - 1); }); }); }} /></label>
+                {tab.preset ? <span className="muted small">Este mapa pronto tem {tab.cols}×{tab.rows} casas. Para outro tamanho, crie um mapa vazio.</span> : <>
+                <div className="seg g-seg3" role="radiogroup" aria-label="Tamanho do mapa">
+                  {TAMANHOS.map(([nome, c, r]) => <button key={nome} type="button" role="radio" aria-checked={tab.cols === c && tab.rows === r} className={tab.cols === c && tab.rows === r ? 'on' : ''} onClick={() => editar((n) => { n.cols = c; n.rows = r; n.tokens.forEach((t) => { t.x = Math.min(t.x, c - 1); t.z = Math.min(t.z, r - 1); }); })}>{nome}</button>)}
                 </div>
-                <span className="muted small">Cada casa = 1,5 m. Ajuste colunas e linhas para o mapa encaixar.</span>
+                <div className="grid2 keep">
+                  <label className="lbl">Colunas<input className="field" type="number" min="4" max={MAX_CASAS} value={tab.cols} onChange={(e) => { const v = Math.max(4, Math.min(MAX_CASAS, parseInt(e.target.value, 10) || 4)); editar((n) => { n.cols = v; n.tokens.forEach((t) => { t.x = Math.min(t.x, v - 1); }); }); }} /></label>
+                  <label className="lbl">Linhas<input className="field" type="number" min="4" max={MAX_CASAS} value={tab.rows} onChange={(e) => { const v = Math.max(4, Math.min(MAX_CASAS, parseInt(e.target.value, 10) || 4)); editar((n) => { n.rows = v; n.tokens.forEach((t) => { t.z = Math.min(t.z, v - 1); }); }); }} /></label>
+                </div>
+                <span className="muted small">Cada casa = 1,5 m. Ajuste colunas e linhas para o mapa encaixar.</span></>}
                 <label className="flex nowrap" style={{ gap: 8 }}><input type="checkbox" className="chk" checked={tab.grade !== false} onChange={(e) => { const v = e.target.checked; editar((n) => { n.grade = v; }); }} />Mostrar linhas do grid</label>
                 {tab.tokens.length > 0 && <button type="button" className="btn sm danger" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await dialog.confirmar({ titulo: 'Limpar tabuleiro', mensagem: 'Todos os bonecos saem do tabuleiro. O mapa continua.', ok: 'Limpar', perigo: true })) { editar((n) => { n.tokens = []; }); setSel(null); } }}>Limpar bonecos</button>}
-              </section>
+              </section>}
 
-              <section className="panel stack s">
+              {secao === 'mapa' && <section className="panel stack s">
                 <span className="plate">Cenário 3D</span>
                 <span className="muted small">Envie um modelo .glb (casa, floresta, masmorra…). Ele é encaixado no tamanho do grid. Fontes gratuitas: Sketchfab, Poly Pizza, Kenney; ou exporte do Blender.</span>
                 <div className="flex">
@@ -296,7 +253,7 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
                   <label className="lbl">Girar · {Math.round(((tab.m3Giro || 0) * 180) / Math.PI)}°<input type="range" min="0" max={Math.PI * 2} step={Math.PI / 12} value={tab.m3Giro || 0} onChange={(e) => { const v = +e.target.value; editar((n) => { n.m3Giro = v; }); }} /></label>
                   <label className="lbl">Altura do chão · {(tab.m3Altura || 0).toFixed(2)}<input type="range" min="-2" max="2" step="0.02" value={tab.m3Altura || 0} onChange={(e) => { const v = +e.target.value; editar((n) => { n.m3Altura = v; }); }} /></label>
                 </>}
-              </section>
+              </section>}
             </>
           )}
     </>
@@ -306,6 +263,19 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
 const LUZES = [['#ffb35c', 'Tocha (fogo)'], ['#fff4d6', 'Lanterna'], ['#8fd3ff', 'Luz fria'], ['#9b7bff', 'Sobrenatural'], ['#7dff9b', 'Esverdeada']];
 
 // Aparência do boneco: imagem recortada (PNG), modelo 3D (.glb) ou o boneco padrão
+export function Lanterna({ token, onMudar }) {
+  const l = token.lanterna;
+  return (
+    <div className="g-aparencia">
+      <span className="cap small">Lanterna</span>
+      <div className="cs-pinceis">
+        <button type="button" className={'btn sm' + (!l ? ' solid' : '')} onClick={() => onMudar(token.id, null, false)}>Nenhuma</button>
+        {Object.entries(LANTERNAS).map(([k, x]) => <button key={k} type="button" aria-pressed={!!l && l.tipo === k} className={'btn sm' + (l && l.tipo === k ? ' solid' : '')} onClick={() => onMudar(token.id, k, true)}>{x.nome}<span className="small" style={{ opacity: 0.7 }}> {x.epoca}</span></button>)}
+      </div>
+      {l && <button type="button" className="btn" onClick={() => onMudar(token.id, l.tipo, !l.ligada)}>{l.ligada ? 'Apagar' : 'Acender'} (tecla L)</button>}
+    </div>
+  );
+}
 export function Aparencia({ token, visual, naNuvem, eu, limparOrfao = () => {} }) {
   const dialog = useDialog();
   const [enviando, setEnviando] = useState(false);

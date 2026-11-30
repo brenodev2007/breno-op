@@ -63,7 +63,7 @@ export default function Personagens({
     setW((s) => {
       const c = clone(s.c);
       fn(c);
-      return { ...s, c, ok: false };
+      return { ...s, c, ok: false, mudou: true };
     });
   const campo = (k, num) => (e) => {
     const v = e.target.value;
@@ -71,10 +71,18 @@ export default function Personagens({
       c[k] = num ? (v === "" ? "" : Math.max(0, parseInt(v, 10) || 0)) : v;
     });
   };
+  // sai da criação; avisa se há algo não salvo e volta para onde a pessoa estava (ex.: a mesa)
+  const sair = async () => {
+    if (!w.ok && w.mudou && !(await dialog.confirmar({ titulo: "Sair sem salvar?", mensagem: "O que você preencheu neste personagem será perdido.", ok: "Sair sem salvar", cancelar: "Continuar editando", perigo: true }))) return;
+    let destino = null;
+    try { destino = sessionStorage.getItem("rpg:voltar"); sessionStorage.removeItem("rpg:voltar"); } catch { /* ok */ }
+    setW(INICIO);
+    if (destino) location.hash = destino;
+    else if (editId) location.hash = "#personagens";
+  };
   const ir = (n) => {
     if (n <= 0) {
-      if (editId) location.hash = "#personagens";
-      setW(INICIO);
+      sair();
       return;
     }
     if (n >= 2 && !w.c.nome.trim()) {
@@ -113,6 +121,7 @@ export default function Personagens({
 
   return (
     <div className="narrow">
+      <button type="button" className="btn voltar" onClick={sair}>← Voltar</button>
       <section className="head" style={{ marginBottom: 8 }}>
         <h1 className="disp">
           {c.id ? "Editar personagem" : "Criar personagem"}
@@ -581,7 +590,7 @@ export default function Personagens({
 
       <div className="flex footer-bar">
         <button type="button" className="btn lg" onClick={() => ir(w.step - 1)}>
-          Voltar
+          {w.step === 1 ? "Voltar" : "Etapa anterior"}
         </button>
         {w.step < 5 ? (
           <button

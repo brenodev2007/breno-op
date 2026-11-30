@@ -2,7 +2,7 @@
 // Cada cena guarda o cenário (mapa 2D/3D, grid, luz, tochas) e os NPCs daquele lugar.
 // Os personagens dos jogadores (tipo 'pj') acompanham o grupo de um mapa para outro.
 
-export const CAMPOS_CENA = ['preset', 'cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade', 'nevoa', 'marcas', 'som', 'somVol'];
+export const CAMPOS_CENA = ['preset', 'cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade', 'nevoa', 'marcas', 'som', 'somVol', 'vMapa', 'piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'muros', 'pecas', 'muroAlt', 'fogLanterna'];
 const novoId = () => 'cena' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const copia = (x) => JSON.parse(JSON.stringify(x));
 
@@ -63,7 +63,7 @@ export function trocarCena(tab, id) {
 export function novaCena(tab, nome, duplicar = false) {
   salvarAtual(tab);
   const id = novoId();
-  const base = duplicar ? fotografar(tab) : { cols: tab.cols || 20, rows: tab.rows || 14, ambiente: tab.ambiente || 'dia', brilho: tab.brilho ?? 1, grade: true, luzes: [], npcs: [] };
+  const base = duplicar ? fotografar(tab) : { cols: 40, rows: 28, vMapa: 2, ambiente: tab.ambiente || 'dia', brilho: tab.brilho ?? 1, grade: true, luzes: [], npcs: [] };
   tab.cenas.push({ id, nome: nome || 'Mapa ' + (tab.cenas.length + 1), ...base });
   return trocarCena(tab, id);
 }

@@ -3,6 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import { Html, useGLTF, useTexture, useAnimations } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone as clonarComEsqueleto } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { caminho } from './mapas.js';
+import { acesa } from './lanterna.js';
+import { useArquivo } from './arquivoLocal.js';
 
 // Converte célula do grid → posição no mundo (centro da célula)
 export const celulaParaMundo = (x, z, cols, rows) => [x - cols / 2 + 0.5, z - rows / 2 + 0.5];
@@ -24,13 +27,24 @@ class Reserva extends Component {
 
 // Miniatura no tabuleiro: anda, vira, pode ser arrastada, cai a 0 PV e pode carregar luz.
 // Aparência: boneco humano (padrão), imagem recortada em pé (token) ou modelo 3D (.glb).
-export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar, onMenu, gravidade = GRAVIDADE_PADRAO, cairAoEntrar = false }) {
+export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar, gravidade = GRAVIDADE_PADRAO, cairAoEntrar = false, mapa, posRef, chao = () => 0 }) {
   const raiz = useRef();
   const mov = useRef({ andando: false, fase: 0 }); // lido pelas aparências para animar
   const [alvoX, alvoZ] = celulaParaMundo(token.x, token.z, cols, rows);
   const inicial = useRef(null);
-  if (!inicial.current) inicial.current = [alvoX, alvoZ, cairAoEntrar && gravidade > 0 ? ALTURA_QUEDA : 0];
+  if (!inicial.current) inicial.current = [alvoX, alvoZ, chao(alvoX, alvoZ) + (cairAoEntrar && gravidade > 0 ? ALTURA_QUEDA : 0)];
+  const pisoAntes = useRef(null);
   const olhar0 = useRef(token.olhar || 0); // só a rotação inicial; depois o useFrame cuida do giro
+  // contorna paredes e móveis em vez de atravessar
+  const rota = useRef([]);
+  const casa = useRef({ x: token.x, z: token.z });
+  useEffect(() => {
+    const c = casa.current; if (c.x === token.x && c.z === token.z) return;
+    rota.current = arrastou.current ? [] : (caminho(mapa, c, token) || []).slice(0, -1);
+    arrastou.current = false;
+    casa.current = { x: token.x, z: token.z };
+  }, [token.x, token.z]); // eslint-disable-line react-hooks/exhaustive-deps
+  const arrastou = useRef(false);
   const vy = useRef(0); // velocidade vertical (queda)
   const escala = token.altura || 1;
   const caido = token.pvMax > 0 && token.pv <= 0;
@@ -38,29 +52,39 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
   useFrame((_, dt) => {
     const r = raiz.current; if (!r) return;
     dt = Math.min(dt, 0.05); // aba em segundo plano não faz o boneco atravessar o chão
+    const piso = chao(r.position.x, r.position.z);
+    // andando, o pé acompanha a subida e a descida do terreno
+    if (pisoAntes.current !== null && vy.current === 0 && !arrasto && Math.abs(r.position.y - pisoAntes.current) < 0.05) r.position.y = piso;
+    pisoAntes.current = piso;
     if (arrasto) { // segue o cursor erguido; ao soltar, cai com a gravidade da mesa
-      r.position.x = arrasto.x; r.position.z = arrasto.z;
-      r.position.y += ((gravidade > 0 ? 0.7 : 0.18) - r.position.y) * Math.min(1, dt * 14);
+      r.position.x = arrasto.x; r.position.z = arrasto.z; arrastou.current = true; rota.current = [];
+      r.position.y += (chao(arrasto.x, arrasto.z) + (gravidade > 0 ? 0.7 : 0.18) - r.position.y) * Math.min(1, dt * 14);
       vy.current = 0;
       mov.current.andando = false;
       return;
     }
     if (gravidade > 0) {
       // queda livre + quique amortecido
-      if (r.position.y > 0 || vy.current !== 0) {
+      if (r.position.y > piso + 0.001 || vy.current !== 0) {
         vy.current -= gravidade * dt;
         r.position.y += vy.current * dt;
-        if (r.position.y <= 0) {
-          r.position.y = 0;
+        if (r.position.y <= piso) {
+          r.position.y = piso;
           vy.current = vy.current < -0.9 ? -vy.current * QUIQUE : 0;
         }
-      }
-    } else r.position.y += (0 - r.position.y) * Math.min(1, dt * 14);
-    const dx = alvoX - r.position.x, dz = alvoZ - r.position.z;
+      } else if (r.position.y < piso) r.position.y = piso;
+    } else r.position.y += (piso - r.position.y) * Math.min(1, dt * 14);
+    if (posRef) posRef.current = r.position;
+    let ax = alvoX, az = alvoZ;
+    if (rota.current.length) {
+      [ax, az] = celulaParaMundo(rota.current[0].x, rota.current[0].z, cols, rows);
+      if (Math.hypot(ax - r.position.x, az - r.position.z) < 0.08) { rota.current.shift(); if (rota.current.length) [ax, az] = celulaParaMundo(rota.current[0].x, rota.current[0].z, cols, rows); else { ax = alvoX; az = alvoZ; } }
+    }
+    const dx = ax - r.position.x, dz = az - r.position.z;
     const dist = Math.hypot(dx, dz);
     const andando = dist > 0.02 && !caido;
     if (andando) {
-      const passo = Math.min(dist, dt * 2.6);
+      const passo = Math.min(dist, dt * 3.6);
       r.position.x += (dx / dist) * passo;
       r.position.z += (dz / dist) * passo;
       let diff = Math.atan2(dx, dz) - r.rotation.y;
@@ -78,36 +102,34 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
   });
 
   const baixar = (e) => {
+    if (e.button !== 0) return; // o botão direito serve para soltar o boneco
     e.stopPropagation();
     onSelecionar(token.id);
-    if (e.button === 0 && podeMover && onArrastar) onArrastar(token.id, e); // botão direito só seleciona
+    if (podeMover && onArrastar) onArrastar(token.id, e);
   };
-  const padrao = <CorpoHumano token={token} mov={mov} selecionado={selecionado} caido={caido} />;
+  const padrao = <CorpoHumano token={token} mov={mov} caido={caido} />;
 
   return (
     <group ref={raiz} position={[inicial.current[0], inicial.current[2], inicial.current[1]]} rotation={[0, olhar0.current, 0]}
       onPointerDown={baixar}
-      onContextMenu={(e) => { e.stopPropagation(); if (e.nativeEvent) e.nativeEvent.preventDefault(); if (onMenu && !(e.delta > 6)) onMenu(token.id); }}
       onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = podeMover ? 'grab' : 'help'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>
       <group scale={escala}>
         {token.modelo ? (
-          <Reserva chave={token.modelo} reserva={padrao}><Suspense fallback={padrao}><CorpoModelo url={token.modelo} mov={mov} caido={caido} selecionado={selecionado} /></Suspense></Reserva>
+          <Reserva chave={token.modelo} reserva={padrao}><Suspense fallback={padrao}><CorpoModelo url={token.modelo} mov={mov} caido={caido} /></Suspense></Reserva>
         ) : token.imagem ? (
-          <Reserva chave={token.imagem} reserva={padrao}><Suspense fallback={padrao}><CorpoImagem url={token.imagem} mov={mov} caido={caido} selecionado={selecionado} /></Suspense></Reserva>
+          <Reserva chave={token.imagem} reserva={padrao}><Suspense fallback={padrao}><CorpoImagem url={token.imagem} mov={mov} caido={caido} /></Suspense></Reserva>
         ) : padrao}
       </group>
 
+      {/* o círculo é a única marca de que o boneco está em uso */}
+      {selecionado && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]} raycast={() => null}><ringGeometry args={[0.38, 0.43, 48]} /><meshBasicMaterial color="#ffd27a" transparent opacity={0.95} depthWrite={false} toneMapped={false} /></mesh>}
+
+      {token.lanterna && !caido && <Suspense fallback={null}><LanternaNaMao token={token} escala={escala} /></Suspense>}
+
       {/* luz carregada (tocha, lanterna) */}
       {token.luz > 0 && <LuzViva raio={token.luz} cor={token.luzCor || '#ffb35c'} altura={1.1 * escala} tremula={(token.luzCor || '#ffb35c') === '#ffb35c'} />}
-
-      {selecionado && (
-        <mesh position={[0, (ALTURA_BASE + 0.28) * escala, 0]} rotation={[Math.PI, 0, 0]}>
-          <coneGeometry args={[0.08, 0.16, 4]} />
-          <meshBasicMaterial color="#d9b46a" />
-        </mesh>
-      )}
 
       <Html position={[0, caido ? 0.5 : (ALTURA_BASE + 0.15) * escala, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <div className={'g-rotulo' + (meu ? ' meu' : '') + (token.tipo === 'npc' ? ' npc' : '') + (caido ? ' caido' : '') + (agiu ? ' agiu' : '')}>
@@ -117,6 +139,33 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       </Html>
     </group>
   );
+}
+
+// Tocha, lampião ou lanterna na mão do boneco
+const PECA = { lampiao: ['vintage_oil_lamp', 0.5], lanterna: ['vintage_flashlight', 0.74] };
+function LanternaNaMao({ token, escala }) {
+  const l = acesa(token), tipo = token.lanterna.tipo;
+  const alvo = useMemo(() => new THREE.Object3D(), []);
+  const facho = useRef();
+  useEffect(() => { if (facho.current) facho.current.target = alvo; }, [alvo, l]);
+  return (
+    <group scale={escala}>
+      {tipo === 'tocha' ? (
+        <group position={[0.3, 0.62, 0.14]} rotation={[0.25, 0, -0.12]}>
+          <mesh castShadow position={[0, 0.12, 0]}><cylinderGeometry args={[0.028, 0.02, 0.5, 10]} /><meshStandardMaterial color="#4a3220" roughness={0.95} /></mesh>
+          <mesh position={[0, 0.38, 0]}><cylinderGeometry args={[0.045, 0.035, 0.1, 12]} /><meshStandardMaterial color="#1d1611" roughness={1} /></mesh>
+          {l && <><mesh position={[0, 0.47, 0]}><sphereGeometry args={[0.05, 12, 10]} /><meshBasicMaterial color="#ffd27a" /></mesh><mesh position={[0, 0.55, 0]}><coneGeometry args={[0.045, 0.2, 10]} /><meshBasicMaterial color="#ff8a2a" transparent opacity={0.85} /></mesh></>}
+        </group>
+      ) : <NaMao k={PECA[tipo][0]} s={PECA[tipo][1]} tipo={tipo} />}
+      {l && !l.cone && <group position={[0.3, 0, 0.15]}><LuzViva raio={l.alcance * 1.5} cor={l.cor} altura={l.altura + 0.15} forca={l.forca} tremula={tipo === 'tocha'} /></group>}
+      {l && l.cone && <><primitive object={alvo} position={[0, 0.1, 6]} /><spotLight ref={facho} position={[0.28, 0.72, 0.3]} color={l.cor} intensity={l.forca} angle={l.cone * 1.05} penumbra={0.45} distance={l.alcance * 1.6} decay={1.4} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0005} /><mesh position={[0.28, 0.6, 0.3]}><sphereGeometry args={[0.03, 10, 8]} /><meshBasicMaterial color="#ffffff" /></mesh></>}
+    </group>
+  );
+}
+function NaMao({ k, s, tipo }) {
+  const { scene } = useGLTF(import.meta.env.BASE_URL + 'pecas/' + k + '.glb');
+  const o = useMemo(() => { const c = scene.clone(true); c.traverse((m) => { if (m.isMesh) m.castShadow = true; }); return c; }, [scene]);
+  return <primitive object={o} scale={s} position={tipo === 'lampiao' ? [0.3, 0.16, 0.12] : [0.28, 0.55, 0.16]} />;
 }
 
 // Luz pontual que pode tremular como fogo
@@ -132,7 +181,7 @@ export function LuzViva({ raio = 4, cor = '#ffb35c', altura = 1, tremula = true,
 }
 
 // ---------- Aparência 1: boneco humano procedural ----------
-function CorpoHumano({ token, mov, selecionado, caido }) {
+function CorpoHumano({ token, mov, caido }) {
   const corpo = useRef();
   const pernaE = useRef(), pernaD = useRef(), bracoE = useRef(), bracoD = useRef();
   const largura = token.porte || 1;
@@ -157,38 +206,65 @@ function CorpoHumano({ token, mov, selecionado, caido }) {
     }
   });
 
-  const mat = (cor) => <meshStandardMaterial color={cor} roughness={0.75} emissive={selecionado ? '#d9b46a' : '#000'} emissiveIntensity={selecionado ? 0.18 : 0} />;
+  const mat = (cor, r = 0.8) => <meshStandardMaterial color={cor} roughness={r} />;
+  const couro = '#2a1e15';
+  const perna = (ref, x) => (
+    <group ref={ref} position={[x, 0.63, 0]}>
+      <mesh castShadow position={[0, -0.14, 0]}><capsuleGeometry args={[0.072, 0.2, 6, 14]} />{mat(cores.calca)}</mesh>
+      <mesh castShadow position={[0, -0.36, 0]}><capsuleGeometry args={[0.057, 0.22, 6, 14]} />{mat(cores.calca)}</mesh>
+      <mesh castShadow position={[0, -0.46, 0]}><cylinderGeometry args={[0.076, 0.062, 0.22, 16]} />{mat(couro, 0.55)}</mesh>
+      <mesh castShadow position={[0, -0.585, 0.05]} scale={[1, 0.62, 1.75]}><sphereGeometry args={[0.07, 14, 10]} />{mat(couro, 0.55)}</mesh>
+    </group>
+  );
+  const braco = (ref, x) => (
+    <group ref={ref} position={[x, 0.985, 0]} rotation={[0, 0, x > 0 ? 0.16 : -0.16]}>
+      <mesh castShadow><sphereGeometry args={[0.06, 16, 12]} />{mat(cores.roupa)}</mesh>
+      <mesh castShadow position={[0, -0.14, 0]}><capsuleGeometry args={[0.052, 0.17, 6, 12]} />{mat(cores.roupa)}</mesh>
+      <mesh castShadow position={[0, -0.31, 0.025]} rotation={[-0.16, 0, 0]}><capsuleGeometry args={[0.043, 0.15, 6, 12]} />{mat(cores.roupa)}</mesh>
+      <mesh position={[0, -0.39, 0.04]}><cylinderGeometry args={[0.049, 0.046, 0.06, 14]} />{mat(couro, 0.5)}</mesh>
+      <mesh castShadow position={[0, -0.45, 0.05]} scale={[0.75, 1.15, 0.95]}><sphereGeometry args={[0.046, 12, 10]} />{mat(cores.pele, 0.6)}</mesh>
+      <mesh position={[x > 0 ? -0.03 : 0.03, -0.44, 0.075]} rotation={[0.4, 0, 0]}><capsuleGeometry args={[0.012, 0.035, 4, 8]} />{mat(cores.pele, 0.6)}</mesh>
+    </group>
+  );
   return (
     <group ref={corpo} scale={[largura, 1, largura]}>
-      <group ref={pernaE} position={[-0.075, 0.52, 0]}>
-        <mesh castShadow position={[0, -0.24, 0]}><capsuleGeometry args={[0.062, 0.36, 4, 10]} />{mat(cores.calca)}</mesh>
-        <mesh castShadow position={[0, -0.5, 0.04]}><boxGeometry args={[0.1, 0.06, 0.18]} />{mat('#1f1a16')}</mesh>
+      {perna(pernaE, -0.085)}{perna(pernaD, 0.085)}
+      {/* tronco, saia do casaco, lapelas e cinto */}
+      <mesh castShadow scale={[1, 1, 0.68]}><latheGeometry args={[PERFIL_TRONCO, 28]} />{mat(cores.roupa)}</mesh>
+      <mesh castShadow position={[0, 0.55, 0]} scale={[1, 1, 0.75]}><cylinderGeometry args={[0.165, 0.225, 0.28, 24, 1, true, 0.22, Math.PI * 2 - 0.44]} /><meshStandardMaterial color={cores.roupa} roughness={0.85} side={THREE.DoubleSide} /></mesh>
+      <mesh position={[0, 0.84, 0.108]} rotation={[-0.06, 0, 0]}><boxGeometry args={[0.05, 0.34, 0.03]} />{mat('#d2c5aa')}</mesh>
+      {[-1, 1].map((l) => <mesh key={l} castShadow position={[l * 0.06, 0.95, 0.118]} rotation={[-0.15, 0, l * 0.28]}><boxGeometry args={[0.055, 0.2, 0.02]} />{mat(cores.calca)}</mesh>)}
+      <mesh position={[0, 0.69, 0]} scale={[1, 1, 0.72]}><cylinderGeometry args={[0.172, 0.176, 0.055, 24]} />{mat(couro, 0.5)}</mesh>
+      <mesh position={[0, 0.69, 0.128]}><boxGeometry args={[0.055, 0.045, 0.015]} /><meshStandardMaterial color="#b08d45" metalness={0.8} roughness={0.3} /></mesh>
+      <mesh castShadow position={[0.15, 0.65, 0.05]}><boxGeometry args={[0.07, 0.09, 0.09]} />{mat(couro, 0.6)}</mesh>
+      <mesh position={[0, 1.075, 0]} scale={[1, 1, 0.9]}><cylinderGeometry args={[0.075, 0.12, 0.07, 18, 1, true]} /><meshStandardMaterial color={cores.calca} roughness={0.8} side={THREE.DoubleSide} /></mesh>
+      {braco(bracoE, -0.188)}{braco(bracoD, 0.188)}
+      <mesh position={[0, 1.1, 0]}><cylinderGeometry args={[0.046, 0.054, 0.11, 14]} />{mat(cores.pele, 0.6)}</mesh>
+      {/* cabeça: crânio, queixo, rosto e cabelo */}
+      <group position={[0, 1.23, 0]}>
+        <mesh castShadow scale={[0.88, 1.08, 0.97]}><sphereGeometry args={[0.112, 26, 22]} />{mat(cores.pele, 0.6)}</mesh>
+        <mesh position={[0, -0.067, 0.022]} scale={[0.84, 0.7, 0.9]}><sphereGeometry args={[0.083, 18, 14]} />{mat(cores.pele, 0.6)}</mesh>
+        <mesh position={[0, -0.012, 0.112]} rotation={[-0.3, 0, 0]}><coneGeometry args={[0.016, 0.05, 8]} />{mat(cores.pele, 0.6)}</mesh>
+        {[-1, 1].map((l) => (
+          <group key={l}>
+            <mesh position={[l * 0.038, 0.012, 0.092]} scale={[1.2, 0.8, 0.7]}><sphereGeometry args={[0.018, 12, 10]} /><meshStandardMaterial color="#efe9df" roughness={0.25} /></mesh>
+            <mesh position={[l * 0.037, 0.011, 0.104]}><sphereGeometry args={[0.009, 10, 8]} /><meshStandardMaterial color="#1f140d" roughness={0.1} /></mesh>
+            <mesh position={[l * 0.038, 0.037, 0.1]} rotation={[0, l * 0.3, l * -0.12]}><boxGeometry args={[0.044, 0.009, 0.014]} />{mat(cores.cabelo)}</mesh>
+            <mesh position={[l * 0.099, 0, 0]} scale={[0.4, 1, 0.75]}><sphereGeometry args={[0.028, 10, 8]} />{mat(cores.pele, 0.6)}</mesh>
+          </group>
+        ))}
+        <mesh position={[0, -0.058, 0.096]}><boxGeometry args={[0.04, 0.007, 0.01]} />{mat('#7a4038')}</mesh>
+        <mesh castShadow position={[0, 0.02, -0.017]} rotation={[-0.42, 0, 0]} scale={[0.95, 1.12, 1.03]}><sphereGeometry args={[0.118, 24, 16, 0, Math.PI * 2, 0, Math.PI / 1.95]} /><meshStandardMaterial color={cores.cabelo} roughness={0.9} side={THREE.DoubleSide} /></mesh>
+        <mesh castShadow position={[0, -0.02, -0.052]} scale={[0.98, 1.05, 0.7]}><sphereGeometry args={[0.104, 18, 14]} />{mat(cores.cabelo, 0.9)}</mesh>
+        {[-1, 1].map((l) => <mesh key={l} position={[l * 0.04, 0.085, 0.068]} rotation={[0.75, 0, l * 0.75]} scale={[1, 1, 0.45]}><capsuleGeometry args={[0.03, 0.075, 8, 14]} />{mat(cores.cabelo, 0.9)}</mesh>)}
       </group>
-      <group ref={pernaD} position={[0.075, 0.52, 0]}>
-        <mesh castShadow position={[0, -0.24, 0]}><capsuleGeometry args={[0.062, 0.36, 4, 10]} />{mat(cores.calca)}</mesh>
-        <mesh castShadow position={[0, -0.5, 0.04]}><boxGeometry args={[0.1, 0.06, 0.18]} />{mat('#1f1a16')}</mesh>
-      </group>
-      <mesh castShadow position={[0, 0.77, 0]} scale={[1, 1, 0.72]}><capsuleGeometry args={[0.145, 0.3, 4, 14]} />{mat(cores.roupa)}</mesh>
-      <mesh position={[0, 0.58, 0]} scale={[1, 1, 0.75]}><cylinderGeometry args={[0.15, 0.15, 0.05, 14]} />{mat('#2a211a')}</mesh>
-      <group ref={bracoE} position={[-0.205, 0.94, 0]} rotation={[0, 0, 0.08]}>
-        <mesh castShadow position={[0, -0.2, 0]}><capsuleGeometry args={[0.048, 0.32, 4, 10]} />{mat(cores.roupa)}</mesh>
-        <mesh castShadow position={[0, -0.41, 0]}><sphereGeometry args={[0.05, 10, 10]} />{mat(cores.pele)}</mesh>
-      </group>
-      <group ref={bracoD} position={[0.205, 0.94, 0]} rotation={[0, 0, -0.08]}>
-        <mesh castShadow position={[0, -0.2, 0]}><capsuleGeometry args={[0.048, 0.32, 4, 10]} />{mat(cores.roupa)}</mesh>
-        <mesh castShadow position={[0, -0.41, 0]}><sphereGeometry args={[0.05, 10, 10]} />{mat(cores.pele)}</mesh>
-      </group>
-      <mesh position={[0, 1.04, 0]}><cylinderGeometry args={[0.045, 0.05, 0.08, 10]} />{mat(cores.pele)}</mesh>
-      <mesh castShadow position={[0, 1.16, 0]}><sphereGeometry args={[0.12, 18, 16]} />{mat(cores.pele)}</mesh>
-      <mesh position={[0, 1.2, -0.015]} scale={[1.04, 0.85, 1.06]}><sphereGeometry args={[0.12, 16, 12, 0, Math.PI * 2, 0, Math.PI / 1.9]} />{mat(cores.cabelo)}</mesh>
-      <mesh position={[-0.042, 1.17, 0.108]}><sphereGeometry args={[0.016, 8, 8]} /><meshBasicMaterial color="#111" /></mesh>
-      <mesh position={[0.042, 1.17, 0.108]}><sphereGeometry args={[0.016, 8, 8]} /><meshBasicMaterial color="#111" /></mesh>
     </group>
   );
 }
+const PERFIL_TRONCO = [[0, 0.5], [0.165, 0.56], [0.172, 0.66], [0.155, 0.76], [0.178, 0.88], [0.195, 0.98], [0.165, 1.04], [0.08, 1.08], [0, 1.09]].map(([x, y]) => new THREE.Vector2(x, y));
 
 // ---------- Aparência 2: imagem do token em pé (miniatura de papel), sempre virada para a câmera ----------
-function CorpoImagem({ url, mov, caido, selecionado }) {
+function CorpoImagem({ url, mov, caido }) {
   const tex = useTexture(url);
   const placa = useRef();
   const grupo = useRef();
@@ -223,9 +299,9 @@ function CorpoImagem({ url, mov, caido, selecionado }) {
     <group ref={grupo}>
       <mesh ref={placa} castShadow customDepthMaterial={profundidade} position={[0, altura / 2, 0]}>
         <planeGeometry args={[largura, altura]} />
-        <meshStandardMaterial map={tex} alphaTest={0.5} transparent side={THREE.DoubleSide} roughness={0.8}
-          emissive={selecionado ? '#d9b46a' : '#000'} emissiveIntensity={selecionado ? 0.15 : 0} />
+        <meshStandardMaterial map={tex} alphaTest={0.5} transparent side={THREE.DoubleSide} roughness={0.8} />
       </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} raycast={() => null}><circleGeometry args={[largura * 0.42, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.35} depthWrite={false} /></mesh>
       {/* pezinho discreto para a figura ficar em pé (não é base redonda) */}
       <mesh position={[0, 0.015, 0]} castShadow><boxGeometry args={[largura * 0.5, 0.03, 0.12]} /><meshStandardMaterial color="#1d1a16" roughness={0.9} /></mesh>
     </group>
@@ -233,7 +309,8 @@ function CorpoImagem({ url, mov, caido, selecionado }) {
 }
 
 // ---------- Aparência 3: modelo 3D (.glb) do personagem ----------
-function CorpoModelo({ url, mov, caido, selecionado }) {
+function CorpoModelo({ url, ...p }) { const u = useArquivo(url); return u ? <ModeloPronto url={u} {...p} /> : null; }
+function ModeloPronto({ url, mov, caido }) {
   const gltf = useGLTF(url);
   const grupo = useRef();
   const { cena, escala, base } = useMemo(() => {
@@ -248,10 +325,6 @@ function CorpoModelo({ url, mov, caido, selecionado }) {
   const parado = names.find((n) => /idle|parad|stand|breath/i.test(n)) || names[0];
   const andar = names.find((n) => /walk|andar|run|corr/i.test(n));
   const atual = useRef(null);
-
-  useEffect(() => {
-    cena.traverse((o) => { if (o.isMesh && o.material && 'emissive' in o.material) { o.material.emissive = new THREE.Color(selecionado ? '#d9b46a' : '#000'); o.material.emissiveIntensity = selecionado ? 0.15 : 0; } });
-  }, [selecionado, cena]);
 
   useFrame((_, dt) => {
     const { andando, fase } = mov.current;

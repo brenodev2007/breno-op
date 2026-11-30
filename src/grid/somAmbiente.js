@@ -5,7 +5,8 @@ export const SONS = {
   chuva: 'Chuva',
   floresta: 'Floresta (vento e pássaros)',
   vento: 'Vento sinistro',
-  zumbido: 'Zumbido elétrico'
+  zumbido: 'Zumbido elétrico',
+  pantano: 'Pântano (sapos, gotas e sussurros)'
 };
 
 let ctx = null, saida = null, atual = null, timers = [], fontes = [];
@@ -72,6 +73,13 @@ const CENAS = {
     const w = ruido('branco'), bp = filtro('bandpass', 500, 4), g = ganho(0.5); w.connect(bp); bp.connect(g); g.connect(saida);
     lfo(bp.frequency, 0.07, 260, 500); lfo(g.gain, 0.11, 0.3, 0.35);
     repetir(() => bip(70 + Math.random() * 30, 3, 0.05, 'sine', 50), 8000, 16000); // rangido grave
+  },
+  pantano() {
+    const m = ruido('marrom'), lp = filtro('lowpass', 260), g = ganho(0.5); m.connect(lp); lp.connect(g); g.connect(saida); lfo(g.gain, 0.06, 0.18, 0.42);
+    const w = ruido('branco'), bp = filtro('bandpass', 4600, 9), g2 = ganho(0.018); w.connect(bp); bp.connect(g2); g2.connect(saida); lfo(g2.gain, 7, 0.014, 0.016); // insetos
+    repetir(() => { const f = 150 + Math.random() * 120; for (let i = 0; i < 3; i++) timers.push(setTimeout(() => bip(f, 0.13, 0.06, 'sawtooth', f * 0.7), i * 190)); }, 2200, 7500); // sapos
+    repetir(() => bip(900 + Math.random() * 700, 0.09, 0.07, 'sine', 420), 900, 4200); // gotas e bolhas
+    repetir(() => bip(52 + Math.random() * 18, 5, 0.1, 'triangle', 40), 9000, 18000); // gemido grave
   },
   zumbido() {
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 60; o.start(); fontes.push(o);

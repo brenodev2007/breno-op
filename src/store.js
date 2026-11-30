@@ -9,14 +9,8 @@ export const nomeCompleto = (c) => c.nome + (c.sobrenome ? ' ' + c.sobrenome : '
 export const agora = () => new Date().toLocaleString('pt-BR');
 export const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-// Sistemas de RPG: só Ordem Paranormal II está pronto; os outros aparecem como "em breve".
-export const SISTEMAS = [
-  { id: 'op2', nome: 'Ordem Paranormal II', pronto: true },
-  { id: 'dnd5e', nome: 'D&D 5e', pronto: false },
-  { id: 't20', nome: 'Tormenta20', pronto: false },
-  { id: 'coc', nome: 'Call of Cthulhu', pronto: false },
-  { id: 'vamp', nome: 'Vampiro', pronto: false }
-];
+// Sistema de regras do app
+export const SISTEMA = { id: 'op2', nome: 'Ordem Paranormal II' };
 
 export const CONFIG_PADRAO = { tema: 'escuro', fonte: 100, som: true, volume: 60, ultimoBackup: null, lembrarEm: null, lembreteDias: 7 };
 

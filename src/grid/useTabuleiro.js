@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, apagarArquivo } from '../nuvem.js';
+import { ajustarMapa, VERSAO_MAPA } from './mapas.js';
+import { criarHistorico, compartilhar } from './historico.js';
+import { diferenca, aplicar, reaplicar } from './sincronia.js';
 
-export const TAB0 = { cols: 20, rows: 14, mapa: null, tokens: [] };
+export const TAB0 = { cols: 40, rows: 28, mapa: null, tokens: [], vMapa: VERSAO_MAPA };
 const chaveLocal = (id) => 'rpgfichas:tabuleiro:' + (id || 'teste');
-const lerLocal = (id) => { try { return { ...TAB0, ...(JSON.parse(localStorage.getItem(chaveLocal(id))) || {}) }; } catch { return { ...TAB0 }; } };
+// tabuleiro salvo → pronto para usar (mapas antigos crescem para o tamanho novo)
+const abrir = (d) => ajustarMapa({ mapa: null, tokens: [], ...d, cols: d.cols || 20, rows: d.rows || 14 });
+const lerLocal = (id) => { try { const d = JSON.parse(localStorage.getItem(chaveLocal(id))); if (!d) return { ...TAB0 }; const n = abrir(d); if (n.vMapa !== d.vMapa) gravarLocal(id, n); return n; } catch { return { ...TAB0 }; } };
 const gravarLocal = (id, t) => { try { localStorage.setItem(chaveLocal(id), JSON.stringify(t)); } catch { /* sem espaço */ } };
 
 // Estado do tabuleiro. Na nuvem: ao vivo para todos da campanha. Sem nuvem: tabuleiro de teste local.
@@ -11,47 +16,122 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   const naNuvem = !!(camp.nuvemId && nuvem.user && supabase);
   const [tab, setTab] = useState(() => (naNuvem ? null : lerLocal(camp.id)));
   const [erro, setErro] = useState('');
-  const pendente = useRef(null);
-  const tabRef = useRef(null); tabRef.current = tab;
+  const tabRef = useRef(tab);
+  // ---- sincronia: cada edição do mestre vira uma diferença, transmitida na hora e gravada em seguida ----
+  const enviado = useRef(tab);  // até onde já foi transmitido
+  const fila = useRef([]);      // diferenças que o estado vindo do banco pode ainda não ter
+  const seqBanco = useRef(0);
+  const canal = useRef(null);
+  const relogio = useRef(null);
+  const gravando = useRef(false);
+  const por = useCallback((x) => { const n = compartilhar(tabRef.current, x); tabRef.current = n; setTab(n); }, []);
+  const hist = useRef(null); if (!hist.current) hist.current = criarHistorico();
+  const [passos, setPassos] = useState({ volta: 0, ida: 0 });
+  useEffect(() => { hist.current.limpar(); setPassos({ volta: 0, ida: 0 }); }, [camp.id]);
+  // mudança que não é edição do mestre (ex.: movimento do jogador): não entra na transmissão
+  const mudar = useCallback((fn) => {
+    const a = tabRef.current; if (!a) return;
+    const n = fn(a); if (n === a) return;
+    const d = enviado.current && diferenca(a, n);
+    if (d) enviado.current = aplicar(enviado.current, d);
+    por(n);
+  }, [por]);
+  // chegou o estado do banco: repõe por cima o que ele ainda não tem
+  const receber = useCallback((dados) => {
+    const seq = +dados.seq || 0; if (seq < seqBanco.current) return;
+    seqBanco.current = seq;
+    const agora = Date.now();
+    fila.current = fila.current.filter((f) => f.seq > seq && (!f.salvo || agora - f.em < 15000));
+    const falta = tabRef.current && enviado.current ? diferenca(enviado.current, tabRef.current) : null;
+    const n = abrir(reaplicar(dados, fila.current));
+    enviado.current = n;
+    por(falta ? aplicar(n, falta) : n);
+  }, [por]);
+  const gravar = useCallback(async () => {
+    const lote = fila.current.filter((f) => !f.salvo);
+    if (gravando.current || !lote.length) return;
+    gravando.current = true;
+    const seq = lote[lote.length - 1].seq;
+    let { error } = await supabase.rpc('aplicar_mudancas', { c: camp.nuvemId, ps: lote.map((f) => f.p), sq: seq });
+    // banco sem o 010: grava o tabuleiro inteiro, como antes
+    if (error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message))) ({ error } = await supabase.from('tabuleiros').upsert({ campanha_id: camp.nuvemId, dados: { ...enviado.current, seq }, atualizado_em: new Date().toISOString() }));
+    gravando.current = false;
+    if (error) { setErro('Não foi possível salvar o mapa (' + error.message + '). Tentando de novo…'); setTimeout(gravar, 2500); return; }
+    lote.forEach((f) => { f.salvo = true; });
+    setTimeout(gravar, 120);
+  }, [camp.nuvemId]);
+  const despachar = useCallback(() => {
+    relogio.current = null;
+    const p = enviado.current && tabRef.current && diferenca(enviado.current, tabRef.current); if (!p) return;
+    enviado.current = tabRef.current;
+    const f = { seq: Math.max(Date.now(), seqBanco.current + 1, (fila.current[fila.current.length - 1] || {}).seq + 1 || 0), p, em: Date.now(), salvo: false };
+    fila.current.push(f);
+    // o canal tem limite por mensagem; mudanças enormes chegam pela gravação
+    if (canal.current && JSON.stringify(p).length < 200000) canal.current.send({ type: 'broadcast', event: 'mud', payload: { seq: f.seq, p } }).catch(() => {});
+    gravar();
+  }, [gravar]);
 
   // carregar + tempo real
   useEffect(() => {
-    if (!naNuvem) { setTab(lerLocal(camp.id)); return undefined; }
-    let vivo = true;
+    if (!naNuvem) {
+      por(lerLocal(camp.id));
+      // outra aba deste navegador mudou o mapa: atualiza na hora
+      const f = (e) => { if (e.key === chaveLocal(camp.id) && e.newValue) por(lerLocal(camp.id)); };
+      window.addEventListener('storage', f);
+      return () => window.removeEventListener('storage', f);
+    }
+    let vivo = true, caiu = false;
+    tabRef.current = null; enviado.current = null; fila.current = []; seqBanco.current = 0;
+    const buscar = async () => { const { data } = await supabase.from('tabuleiros').select('dados').eq('campanha_id', camp.nuvemId).maybeSingle(); if (vivo && data && tabRef.current) receber(data.dados); };
     (async () => {
       const { data, error } = await supabase.from('tabuleiros').select('dados').eq('campanha_id', camp.nuvemId).maybeSingle();
       if (!vivo) return;
-      if (error) { setErro(error.code === 'PGRST205' ? 'O tabuleiro ainda não foi criado no banco (rode o supabase/005_tabuleiro.sql).' : error.message); setTab({ ...TAB0 }); return; }
-      if (data) setTab({ ...TAB0, ...data.dados });
+      if (error) { setErro(error.code === 'PGRST205' ? 'O tabuleiro ainda não foi criado no banco (rode o supabase/005_tabuleiro.sql).' : error.message); por({ ...TAB0 }); return; }
+      if (data) {
+        receber(data.dados); const n = tabRef.current;
+        if (mestre && n.vMapa !== data.dados.vMapa) await supabase.from('tabuleiros').update({ dados: n }).eq('campanha_id', camp.nuvemId); // guarda o mapa já ampliado
+      }
       else if (mestre) {
         await supabase.from('tabuleiros').insert({ campanha_id: camp.nuvemId, dados: TAB0 });
-        setTab({ ...TAB0 });
-      } else setTab({ ...TAB0 });
+        enviado.current = { ...TAB0 }; por({ ...TAB0 });
+      } else { enviado.current = { ...TAB0 }; por({ ...TAB0 }); }
     })();
     const ch = supabase.channel('tab-' + camp.nuvemId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tabuleiros', filter: 'campanha_id=eq.' + camp.nuvemId }, (p) => {
-        if (p.new && p.new.dados && !pendente.current) setTab({ ...TAB0, ...p.new.dados });
+        if (p.new && p.new.dados) receber(p.new.dados);
       })
-      .subscribe();
-    return () => { vivo = false; supabase.removeChannel(ch); };
-  }, [naNuvem, camp.id, camp.nuvemId, mestre]);
+      .subscribe((s) => { if (s === 'SUBSCRIBED') { if (caiu) buscar(); caiu = false; } else caiu = true; }); // voltou a conexão: pega o que perdeu
+    // canal privado: o jogador recebe a mudança antes mesmo de ela ser gravada
+    const cv = supabase.channel('mesa:' + camp.nuvemId, { config: { private: true, broadcast: { self: false } } });
+    cv.on('broadcast', { event: 'mud' }, ({ payload }) => {
+      if (!payload || !payload.p || payload.seq <= seqBanco.current) return;
+      fila.current.push({ ...payload, em: Date.now(), salvo: true });
+      if (!tabRef.current) return;
+      enviado.current = aplicar(enviado.current, payload.p); por(aplicar(tabRef.current, payload.p));
+    });
+    Promise.resolve(supabase.realtime.setAuth()).catch(() => {}).then(() => { if (vivo) cv.subscribe((s) => { canal.current = s === 'SUBSCRIBED' ? cv : null; }); });
+    const voltou = () => { if (document.visibilityState === 'visible') buscar(); };
+    document.addEventListener('visibilitychange', voltou);
+    return () => { if (mestre) { clearTimeout(relogio.current); despachar(); } vivo = false; canal.current = null; document.removeEventListener('visibilitychange', voltou); supabase.removeChannel(ch); supabase.removeChannel(cv); };
+  }, [naNuvem, camp.id, camp.nuvemId, mestre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // alterações estruturais (só mestre): adicionar/remover boneco, mapa, tamanho
   const editar = useCallback((fn) => {
-    setTab((t) => {
-      const n = JSON.parse(JSON.stringify(t || TAB0)); fn(n);
-      if (!naNuvem) gravarLocal(camp.id, n);
-      else {
-        clearTimeout(pendente.current);
-        pendente.current = setTimeout(async () => {
-          const { error } = await supabase.from('tabuleiros').upsert({ campanha_id: camp.nuvemId, dados: n, atualizado_em: new Date().toISOString() });
-          pendente.current = null;
-          if (error) setErro(error.message);
-        }, 350);
-      }
-      return n;
-    });
-  }, [naNuvem, camp.id, camp.nuvemId]);
+    const antes = tabRef.current || TAB0, n = JSON.parse(JSON.stringify(antes)); fn(n);
+    por(n);
+    hist.current.anotar(antes, tabRef.current); const e = hist.current.estado(); setPassos((p) => (p.volta === e.volta && p.ida === e.ida ? p : e));
+    if (!naNuvem) gravarLocal(camp.id, n);
+    else if (!relogio.current) relogio.current = setTimeout(despachar, 40);
+  }, [naNuvem, camp.id, por, despachar]);
+
+  // desfazer/refazer o mapa (só mestre)
+  const andarHistorico = useCallback((qual) => {
+    const n = tabRef.current && hist.current[qual](tabRef.current); if (!n) return;
+    por(n); setPassos(hist.current.estado());
+    if (!naNuvem) gravarLocal(camp.id, n); else if (!relogio.current) relogio.current = setTimeout(despachar, 40);
+  }, [naNuvem, camp.id, por, despachar]);
+  const desfazer = useCallback(() => andarHistorico('desfazer'), [andarHistorico]);
+  const refazer = useCallback(() => andarHistorico('refazer'), [andarHistorico]);
 
   // mover e/ou virar um boneco (jogador só mexe no seu — o banco confere).
   // Sem "olhar", o boneco fica virado para a direção em que andou.
@@ -60,7 +140,8 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     const antes = { x: atual.x, z: atual.z, olhar: atual.olhar || 0 };
     const novoOlhar = olhar !== undefined ? olhar
       : (x !== atual.x || z !== atual.z) ? Math.atan2(x - atual.x, z - atual.z) : antes.olhar;
-    setTab((t) => {
+    if (naNuvem && mestre) { editar((n) => { const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, { x, z, olhar: novoOlhar }); }); return; }
+    mudar((t) => {
       const n = JSON.parse(JSON.stringify(t));
       const tok = n.tokens.find((k) => k.id === id); if (!tok) return t;
       tok.x = x; tok.z = z; tok.olhar = novoOlhar;
@@ -75,9 +156,9 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     else if (semFuncao) error = { message: 'Para girar o boneco, rode o supabase/006_girar_boneco.sql no Supabase.' };
     if (error) {
       setErro(/não é seu/i.test(error.message) ? 'Você só pode mexer no seu personagem.' : error.message);
-      setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, antes); return n; });
+      mudar((t) => { const n = JSON.parse(JSON.stringify(t)); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, antes); return n; });
     }
-  }, [naNuvem, camp.id, camp.nuvemId]);
+  }, [naNuvem, mestre, editar, mudar, camp.id, camp.nuvemId]);
 
   // girar no lugar (passo em radianos; positivo = sentido anti-horário visto de cima)
   const girar = useCallback((id, passo) => {
@@ -100,7 +181,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   // aparência do boneco (imagem/modelo). Mestre edita direto; jogador só o próprio, via banco.
   const visual = useCallback(async (id, imagem, modelo) => {
     if (!naNuvem || mestre) { editar((n) => { const t = n.tokens.find((k) => k.id === id); if (t) { t.imagem = imagem || null; t.modelo = modelo || null; } }); return; }
-    setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) { k.imagem = imagem || null; k.modelo = modelo || null; } return n; });
+    mudar((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) { k.imagem = imagem || null; k.modelo = modelo || null; } return n; });
     const { error } = await supabase.rpc('visual_token', { c: camp.nuvemId, t: id, img: imagem || null, mdl: modelo || null });
     if (error) setErro(error.message);
   }, [naNuvem, mestre, editar, camp.nuvemId]);
@@ -109,19 +190,40 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   const imagens = useCallback(async (id, lista, atual) => {
     const aplicar = (k) => { k.imagens = lista; k.imagem = atual || lista[0] || null; if (k.imagem) k.modelo = null; };
     if (!naNuvem || mestre) { editar((n) => { const t = n.tokens.find((k) => k.id === id); if (t) aplicar(t); }); return; }
-    setTab((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) aplicar(k); return n; });
+    mudar((t) => { const n = JSON.parse(JSON.stringify(t)); const k = n.tokens.find((x) => x.id === id); if (k) aplicar(k); return n; });
     const { error } = await supabase.rpc('imagens_token', { c: camp.nuvemId, t: id, imgs: lista, img: atual || lista[0] || null });
     if (error) setErro(error.code === 'PGRST202' || /could not find the function/i.test(error.message) ? 'Para guardar as formas do boneco, rode o supabase/007_formas_boneco.sql no Supabase.' : error.message);
   }, [naNuvem, mestre, editar, camp.nuvemId]);
 
+  // lanterna do boneco. Mestre edita direto; jogador só a própria, via banco.
+  const falta9 = (e) => (e.code === 'PGRST202' || /could not find the function/i.test(e.message) ? 'As lanternas precisam do supabase/009_lanternas_codigo_unico.sql. Rode esse arquivo no Supabase.' : e.message);
+  const lanterna = useCallback(async (id, tipo, ligada) => {
+    const aplicar = (n) => { const t = n.tokens.find((k) => k.id === id); if (t) t.lanterna = tipo ? { tipo, ligada } : null; };
+    if (!naNuvem || mestre) { editar(aplicar); return; }
+    mudar((t) => { const n = JSON.parse(JSON.stringify(t)); aplicar(n); return n; });
+    const { error } = await supabase.rpc('lanterna_token', { c: camp.nuvemId, t: id, tipo: tipo || null, ligada: !!ligada });
+    if (error) setErro(falta9(error));
+  }, [naNuvem, mestre, editar, camp.nuvemId]);
+
+  // a luz dissipa a fumaça. Vai por uma função do banco (e não gravando o tabuleiro inteiro)
+  // para não atropelar o movimento de outro jogador.
+  const revelar = useCallback(async (id, casas) => {
+    const tirar = (n) => { const s = new Set(casas); n.nevoa = (n.nevoa || []).filter((k) => !s.has(k)); };
+    if (!naNuvem) { editar(tirar); return true; }
+    const { error } = await supabase.rpc('revelar_nevoa', { c: camp.nuvemId, t: id, casas });
+    if (error) { setErro(falta9(error)); return false; }
+    mudar((t) => { const n = { ...t }; tirar(n); return n; });
+    return true;
+  }, [naNuvem, editar, camp.nuvemId]);
+
   // Depois de trocar mapa/token: se o arquivo antigo não é mais usado em lugar nenhum, apaga do Storage
   const limparOrfao = useCallback((url, outrosUsos = '') => {
-    if (!naNuvem || !url || typeof url !== 'string' || url.startsWith('data:') || url.startsWith('blob:')) return;
+    if (!naNuvem || !url || typeof url !== 'string' || url.startsWith('idb:') || url.startsWith('data:') || url.startsWith('blob:')) return;
     setTimeout(() => {
       const atual = JSON.stringify(tabRef.current || {}) + outrosUsos;
       if (!atual.includes(url)) apagarArquivo(nuvem.user && nuvem.user.id, url);
     }, 2500);
   }, [naNuvem, nuvem.user]);
 
-  return { tab, editar, mover, girar, remover, visual, imagens, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
+  return { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
 }

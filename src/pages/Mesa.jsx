@@ -5,37 +5,99 @@ import { ATRS } from '../data.js';
 import { condicao } from '../regras.js';
 import { Avatar } from '../ui.jsx';
 import { useDialog } from '../components/Modal.jsx';
+import { useProgress } from '@react-three/drei';
 import Cena from '../grid/Cena.jsx';
-import Controles from '../grid/Controles.jsx';
+import Controles, { Aparencia, Lanterna } from '../grid/Controles.jsx';
+import Ambiente from '../grid/Ambiente.jsx';
+import { ALT_MAX, ALT_MIN } from '../grid/relevo.js';
+import Construir from '../grid/Construir.jsx';
+import Bandeja from '../components/Bandeja.jsx';
+import { acesa, revelaveis } from '../grid/lanterna.js';
 import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
-import { PRESETS, bloqueiosDe } from '../grid/Presets.jsx';
+import { MAPAS, aplicarPreset, casaLivre } from '../grid/mapas.js';
+import { minhaSessao, lerSessoes, usePedidos, codigoMesa, TIPOS_PEDIDO } from '../grid/sessaoMesa.js';
+import { EntrarMesa } from './Mesas.jsx';
+import { CATALOGO } from '../grid/catalogo.js';
 import { useAoVivo } from '../grid/aoVivo.js';
 import { tocarAmbiente, pararAmbiente, liberarAudio } from '../grid/somAmbiente.js';
 import { useBiblioteca, tokenDe, imagensDe } from '../grid/biblioteca.js';
 import Arquivos, { TIPO_ARRASTO, TIPO_NPC, TIPO_MEU, Formas, itensDeArquivos, subirImagens } from '../grid/Arquivos.jsx';
 import { FASES } from '../regras.js';
 import Ficha from './Ficha.jsx';
-import { Combate, Rolador, RegrasRapidas, Apresentacao, adminDe, useAdmin } from './Escudo.jsx';
+import { Combate, RegrasRapidas, Apresentacao, adminDe, useAdmin } from './Escudo.jsx';
 import Inventario from './Inventario.jsx';
 import Anotacoes from './Anotacoes.jsx';
 
 const VIDA = { teste_lesao: ['0 PV · Teste de Lesão', 'danger'], moribundo: ['Moribundo', 'danger'], inconsciente: ['Inconsciente', 'warn'], morte_lenta: ['Morte lenta', 'danger'], morto: ['Morto', 'dead'] };
 const MENTE = { teste_trauma: ['0 PD · Teste de Trauma', 'danger'], resistiu: ['Resistiu', 'warn'], colapso: ['Colapso', 'dead'] };
 
-// Mesa: a tela da sessão. Tabuleiro no centro; ao lado, a ficha (jogador) ou o grupo e os controles (mestre).
+// Porta da mesa: o mestre entra direto; o jogador precisa estar na sessão aberta (dois códigos)
 export default function Mesa(props) {
-  const { camp, nuvem, modo, db, ativo } = props;
-  const dialog = useDialog();
+  const { camp, nuvem, modo, db, sessaoId } = props;
   const local = !(camp.nuvemId && nuvem.user);
-  const euMestre = modo === 'mestre' ? (local || camp.papel === 'mestre') : local && camp.virtual;
+  const euMestre = modo === 'mestre' && (local || camp.papel === 'mestre');
+  const [sessao, setSessao] = useState(null);
+  const [erro, setErro] = useState('');
+  const ver = useCallback(async () => {
+    try {
+      if (euMestre) { const a = Object.entries(await lerSessoes(camp, nuvem.user)).find(([, s]) => s.aberta); setSessao(a ? { dentro: true, id: a[0] } : { dentro: true }); } else setSessao(await minhaSessao(camp, nuvem.user));
+      setErro('');
+    } catch (e) { if (euMestre) setSessao((s) => s || { dentro: true }); else setErro(e.message); }
+  }, [euMestre, camp.id, camp.nuvemId, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    ver(); const t = setInterval(ver, sessao && sessao.dentro ? 15000 : 5000); window.addEventListener('storage', ver);
+    return () => { clearInterval(t); window.removeEventListener('storage', ver); };
+  }, [ver, !!(sessao && sessao.dentro)]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (erro && !sessao) return <Aviso txt={'Não foi possível abrir a mesa: ' + erro} link="#mesas" botao="← Voltar para Mesas" />;
+  if (!sessao) return <p className="muted">Abrindo a mesa…</p>;
+  if (!sessao.dentro) return (
+    <div className="stack">
+      <a className="btn voltar" href="#mesas">← Voltar para Mesas</a>
+      <section className="head" style={{ marginBottom: 0 }}><h1 className="disp">{camp.nome}</h1></section>
+      <p className="muted" style={{ margin: 0 }}>{sessao.id ? `Sessão ${sessao.numero}${sessao.titulo ? ' — ' + sessao.titulo : ''} está aberta.` : 'O mestre ainda não abriu a sessão. Esta tela entra sozinha quando ele abrir.'}</p>
+      {local && !sessao.entrou && <EntrarMesa db={db} nuvem={nuvem} aoEntrar={ver} />}
+    </div>
+  );
+  return <Tabuleiro {...props} sessao={sessao} sessaoId={euMestre ? sessaoId : null} euMestre={euMestre} local={local} />;
+}
+
+// Mesa: o cenário ocupa a tela; no topo, poucos botões que abrem um painel por vez.
+function Tabuleiro(props) {
+  const { camp, nuvem, db, ativo, sessao, sessaoId, euMestre, local } = props;
+  const dialog = useDialog();
   const eu = nuvem.user && nuvem.user.id;
-  const { tab, editar, mover, girar, remover, visual, imagens, limparOrfao, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, limparOrfao, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
   const [tirado, setTirado] = useState(null); // último monstro tirado do tabuleiro (para desfazer)
   useEffect(() => { if (!tirado) return undefined; const t = setTimeout(() => setTirado(null), 6000); return () => clearTimeout(t); }, [tirado]);
   const nomeUser = (nuvem.user && nuvem.user.user_metadata && nuvem.user.user_metadata.nome) || (nuvem.user && nuvem.user.email && nuvem.user.email.split('@')[0]) || (euMestre ? 'Mestre' : (ativo && ativo.nome) || 'Jogador');
   const aoVivo = useAoVivo({ cid: local ? null : camp.nuvemId, user: nuvem.user || { id: 'local' }, nome: nomeUser, papel: euMestre ? 'mestre' : 'jogador' });
+  const perm = usePedidos({ camp, user: nuvem.user, mestre: euMestre, sessao, nome: (ativo && ativo.nome) || nomeUser });
+  const pendentes = euMestre ? perm.pedidos.filter((p) => p.estado === 'pendente').length : 0;
+  // banco sem o 008: não há pedidos, vale a regra antiga
+  const pode = (tipo, tok) => euMestre || !!sessao.legado || perm.pode(tipo, tok);
+  const pedir = async (tipo, tok) => { try { await perm.pedir(tipo, tok); } catch (e) { dialog.avisar({ titulo: 'Não foi possível pedir', mensagem: e.message }); } };
+  const [seguindo, setSeguindo] = useState(false);
+  const [obra, setObra] = useState({ k: 'Barrel_01', mat: 'pedra' });
+  const [pecaSel, setPecaSel] = useState(null);
+  const [dadosAbertos, setDadosAbertos] = useState(false);
+  const [ultima, setUltima] = useState(null); // último elemento colocado (para tirar na hora)
+  // botão direito (sem arrastar) ou Esc: solta o boneco, o elemento e a ferramenta
+  const soltarTudo = () => { setSel(null); setPecaSel(null); setFerramenta(null); setPendente(null); setUltima(null); setSeguindo(false); };
+  const soltarRef = useRef(soltarTudo); soltarRef.current = soltarTudo;
+  // Ctrl+Z / Ctrl+Y no mapa (antes do desfazer geral do app)
+  useEffect(() => {
+    if (!euMestre) return undefined;
+    const f = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox' || document.querySelector('.overlay,.sessao-gaveta')) return;
+      const k = e.key.toLowerCase(), r = k === 'y' || (k === 'z' && e.shiftKey); if (k !== 'z' && !r) return;
+      e.preventDefault(); e.stopImmediatePropagation(); if (r) refazer(); else desfazer();
+    };
+    window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true);
+  }, [euMestre, desfazer, refazer]);
+  const direito = useRef(null);
+  useEffect(() => { const f = (e) => { if (e.key === 'Escape' && !document.querySelector('.overlay,.sessao-gaveta')) soltarRef.current(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   const bib = useBiblioteca(euMestre ? nuvem.user : null);
   const nuvemOk = !!(nuvem.user && supabase);
   const telaRef = useRef(null); // converte ponto da tela → casa do tabuleiro (para soltar arquivos)
@@ -78,7 +140,6 @@ export default function Mesa(props) {
   const alternarSom = () => { const v = !somLigado; setSomLigado(v); try { localStorage.setItem('rpgfichas:somMesa', v ? 'on' : 'off'); } catch { /* ok */ } liberarAudio(); };
   const [ferramenta, setFerramenta] = useState(null); // 'luz' = pôr tochas
   const [cheia, setCheia] = useState(false);
-  const [lado, setLado] = useState(true);
   const raizRef = useRef(null);
   const salvarAdmin = useAdmin(camp, props.setDb);
   const [doc, setDoc] = useState(null); // documento sendo mostrado
@@ -94,33 +155,32 @@ export default function Mesa(props) {
     return () => clearTimeout(t);
   }, [cenaAtual]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // tela cheia: usa a API do navegador; no iPhone (sem API) ocupa a janela inteira
+  // tela cheia do navegador (a mesa já ocupa a janela inteira)
   useEffect(() => {
-    const f = () => { if (!document.fullscreenElement) setCheia(false); };
+    const f = () => setCheia(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', f);
-    return () => document.removeEventListener('fullscreenchange', f);
+    document.body.classList.add('na-mesa');
+    return () => { document.removeEventListener('fullscreenchange', f); document.body.classList.remove('na-mesa'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
   }, []);
+  const alternarCheia = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.resolve()).catch(() => {}); };
+  // sessão aberta pela aba Mesas: carrega (ou monta) o mapa dela, uma vez
+  const montada = useRef(null);
   useEffect(() => {
-    if (!cheia) return undefined;
-    const f = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) setCheia(false); };
-    window.addEventListener('keydown', f);
-    return () => window.removeEventListener('keydown', f);
-  }, [cheia]);
-  const alternarCheia = async () => {
-    if (cheia) { setCheia(false); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* ok */ } return; }
-    setCheia(true);
-    // tela cheia na página inteira (assim avisos e confirmações continuam visíveis); a Mesa cobre tudo por cima
-    try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch { /* sem API (iPhone): ocupa a janela inteira */ }
-  };
-  // F11 na Mesa usa a mesma tela cheia do botão (a do navegador o app não enxerga e se perde nela)
-  const alternarRef = useRef(alternarCheia); alternarRef.current = alternarCheia;
-  useEffect(() => {
-    const f = (e) => { if (e.key === 'F11' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); alternarRef.current(); } };
-    window.addEventListener('keydown', f);
-    return () => window.removeEventListener('keydown', f);
-  }, []);
+    if (!sessaoId || !tab || montada.current === sessaoId) return undefined;
+    const s = adminDe(camp).sessoes.find((x) => x.id === sessaoId); if (!s) return undefined;
+    // espera a carga do tabuleiro terminar, senão ela sobrescreve o mapa recém-montado
+    const espera = setTimeout(() => { montada.current = sessaoId; editar((t) => {
+      garantirCenas(t);
+      const c = t.cenas.find((x) => x.sessaoId === sessaoId);
+      if (c) { trocarCena(t, c.id); return; }
+      novaCena(t, s.titulo || 'Sessão ' + s.numero);
+      if (MAPAS[s.mapa]) aplicarPreset(t, s.mapa);
+      t.cenas.find((x) => x.id === t.cenaAtiva).sessaoId = sessaoId;
+    }); }, 60);
+    return () => clearTimeout(espera);
+  }, [sessaoId, !!tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sel, setSel] = useState(null);
-  const [aba, setAba] = useState(euMestre ? 'grupo' : 'ficha');
+  const [aba, setAba] = useState(null); // item do painel aberto (null = só o mapa)
   const [fichaAberta, setFichaAberta] = useState(null); // 'ficha' | 'inventario' | 'anotacoes'
   const [fichas, setFichas] = useState([]);
   const [entrando, setEntrando] = useState(false);
@@ -162,12 +222,23 @@ export default function Mesa(props) {
     return m;
   }, [fichas, local, db.lista, ativo, meuRef, fichasNpc, eu]);
 
+  // lanternas dissipam a fumaça aos poucos
+  const revelaRef = useRef(null);
+  const pausaRef = useRef(0);
+  useEffect(() => { const t = setInterval(() => { if (revelaRef.current && Date.now() > pausaRef.current) revelaRef.current(); }, 1100); return () => clearInterval(t); }, []);
+
   if (!local && !camp.nuvemId) return <Aviso txt="Esta campanha ainda está sendo enviada para a nuvem. Aguarde alguns segundos…" />;
   if (!euMestre && camp.virtual) return <Aviso txt="Seu personagem não está em nenhuma campanha. Coloque-o numa campanha para entrar na mesa." link="#personagens" botao="Ir para Personagens" />;
   if (!tab) return <p className="muted">Preparando a mesa…</p>;
 
   const souDono = (t) => !!(t.dono && t.dono === eu) || (local && !euMestre && t.ref === meuRef);
-  const podeMover = (t) => euMestre || souDono(t);
+  const podeMover = (t) => euMestre || souDono(t) || pode('boneco', t.id) && !sessao.legado;
+  const podeVestir = (t) => euMestre || souDono(t);
+  revelaRef.current = () => {
+    if (!tab.fogLanterna || !(tab.nevoa || []).length) return;
+    // cada um cuida da própria luz; o mestre cuida dos NPCs e de quem não está online
+    tab.tokens.filter((t) => acesa(t) && (souDono(t) || (euMestre && !onlineIds.has(t.dono)))).forEach((t) => { const c = revelaveis(tab, t).slice(0, 14); if (c.length) revelar(t.id, c).then((ok) => { if (!ok) pausaRef.current = Date.now() + 15000; }); });
+  };
   // só o mestre, e só monstros/NPCs (personagens dos jogadores ficam)
   const apagarToken = (id) => {
     const tok = remover(id); if (!tok) return;
@@ -221,7 +292,7 @@ export default function Mesa(props) {
   // troca a variação do boneco (qualquer um que possa mexer nele):
   // com "indice" vai direto para aquela imagem (teclas 1–9); senão anda "dir" (V / Shift+V)
   const variar = (id, dir, indice) => {
-    const t = tab.tokens.find((k) => k.id === id); if (!t) return;
+    const t = tab.tokens.find((k) => k.id === id); if (!t || !podeVestir(t)) return;
     const l = imagensDe(t); if (l.length < 2) return;
     const url = indice !== undefined ? l[indice] : l[(Math.max(0, l.indexOf(t.imagem)) + dir + l.length) % l.length];
     if (url && url !== t.imagem) visual(id, url, null);
@@ -244,6 +315,9 @@ export default function Mesa(props) {
 
   // cliques com ferramenta: tochas e marcações
   const clicarCasa = (c) => {
+    if (ferramenta === 'tirar') return;
+    if (ferramenta === 'peca') { const id = uid('pc'); setUltima(id); editar((n) => { n.pecas = [...(n.pecas || []), { id, k: obra.k, ...(obra.url ? { url: obra.url, nome: obra.nome } : {}), x: c.x, z: c.z, r: obra.variar ? Math.random() * 6.28 : 0, s: obra.variar ? Math.round((0.8 + Math.random() * 0.45) * 20) / 20 : 1, y: (CATALOGO[obra.k] || {}).alto || 0 }]; }); if (!obra.varios) { setFerramenta(null); setPecaSel(id); setSel(null); } return; }
+    if (!ferramenta && pecaSel) { editar((n) => { const p = (n.pecas || []).find((k) => k.id === pecaSel); if (p) { p.x = c.x; p.z = c.z; } }); return; }
     if (ferramenta === 'luz') { editar((n) => { n.luzes = n.luzes || []; if (!n.luzes.some((l) => l.x === c.x && l.z === c.z)) n.luzes.push({ id: uid('luz'), x: c.x, z: c.z, cor: '#ffb35c', raio: 5 }); }); return; }
     if (ferramenta === 'area') {
       if (area.forma === 'circulo') { editar((n) => { n.marcas = [...(n.marcas || []), { id: uid('mk'), tipo: 'circulo', x: c.x, z: c.z, raio: area.raio, cor: area.cor }]; }); return; }
@@ -253,6 +327,20 @@ export default function Mesa(props) {
     }
   };
   const pintar = (c) => editar((n) => {
+    if (ferramenta.startsWith('relevo')) {
+      n.relevo = n.relevo || {}; const R = obra.raio || 2, op = ferramenta[6];
+      const meio = +n.relevo[c.x + ',' + c.z] || 0;
+      for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+        const x = c.x + dx, z = c.z + dz, d = Math.hypot(dx, dz); if (d > R + 0.3 || x < 0 || z < 0 || x >= n.cols || z >= n.rows) continue;
+        const k = x + ',' + z, a = +n.relevo[k] || 0, f = (obra.forca || 0.5) * (1 - (d / (R + 1)) ** 2);
+        let v = op === '+' ? a + f : op === '-' ? a - f : a + (meio - a) * 0.6;
+        v = Math.round(Math.max(ALT_MIN, Math.min(ALT_MAX, v)) * 8) / 8; if (v) n.relevo[k] = v; else delete n.relevo[k];
+      }
+      return;
+    }
+    if (ferramenta.startsWith('agua')) { n.agua = n.agua || {}; if (ferramenta === 'agua+') n.agua[c.x + ',' + c.z] = obra.agua || 'rio'; else delete n.agua[c.x + ',' + c.z]; return; }
+    const obraEm = { muro: 'muros', piso: 'pisos' }[ferramenta.slice(0, 4)];
+    if (obraEm) { n[obraEm] = n[obraEm] || {}; if (ferramenta.endsWith('+')) { if (obraEm === 'pisos' || !n.tokens.some((t) => t.x === c.x && t.z === c.z)) n[obraEm][c.x + ',' + c.z] = obra.mat; } else delete n[obraEm][c.x + ',' + c.z]; return; }
     const st = new Set(n.nevoa || []); const k = c.x + ',' + c.z;
     if (ferramenta === 'nevoa+') st.add(k); else st.delete(k);
     n.nevoa = [...st];
@@ -302,82 +390,45 @@ export default function Mesa(props) {
 
   const admin = adminDe(camp);
   const comCampanha = !camp.virtual;
-  const ITENS = euMestre ? [
-    ['grupo', 'Grupo', ICONES.grupo],
-    ['rolagens', 'Rolagens', ICONES.rolagens],
-    ['tabuleiro', 'Tabuleiro', ICONES.tabuleiro],
-    ['mapas', 'Mapas', ICONES.mapas],
-    ['arquivos', 'Arquivos', ICONES.arquivos],
-    comCampanha && ['npcs', 'NPCs', ICONES.npcs],
-    comCampanha && ['docs', 'Docs', ICONES.docs],
-    ['regras', 'Regras', ICONES.regras],
-    comCampanha && ['notas', 'Notas', ICONES.notas]
-  ].filter(Boolean) : [
-    ['ficha', 'Ficha', ICONES.ficha],
-    ['rolagens', 'Rolagens', ICONES.rolagens],
-    ['dados', 'Dados', ICONES.dados],
-    ['regras', 'Regras', ICONES.regras],
-    ['mesa', 'Na mesa', ICONES.grupo],
-    ativo && ['inventario', 'Itens', ICONES.itens, () => setFichaAberta('inventario')],
-    ativo && ['anotacoes', 'Notas', ICONES.notas, () => setFichaAberta('anotacoes')]
-  ].filter(Boolean);
-  const clicarItem = ([k, , , acao]) => {
-    if (acao) { acao(); return; }
-    if (aba === k && lado) setLado(false); else { setAba(k); setLado(true); }
-  };
+  // topo: poucos grupos; cada um abre um painel com no máximo quatro abas
+  const GRUPOS = euMestre ? [
+    ['personagens', 'Personagens', ICONES.npcs, [['bonecos', 'No mapa'], ['adicionar', 'Adicionar'], comCampanha && ['npcs', 'NPCs'], ['arquivos', 'Arquivos']]],
+    ['cenario', 'Cenário', ICONES.mapas, [['mapas', 'Mapas'], ['construir', 'Construir'], ['nevoa', 'Fumaça'], ['ambiente', 'Ambiente'], ['mapa', 'Ajustes']]],
+    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
+    ['jogadores', 'Jogadores', ICONES.grupo, [['grupo', 'Grupo'], ['pedidos', 'Pedidos']]],
+    ['codigo', 'Código', 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', [['codigos', 'Código']]]
+  ] : [
+    ['personagem', 'Personagem', ICONES.ficha, [['ficha', 'Ficha'], ['boneco', 'Aparência'], ['lanterna', 'Lanterna']]],
+    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['regras', 'Regras']]],
+    ['pedidos', 'Pedidos', ICONES.grupo, [['pedir', 'Pedir permissão'], ['mesa', 'Na mesa']]]
+  ];
+  GRUPOS.forEach((g) => { g[3] = g[3].filter(Boolean); });
+  const grupo = GRUPOS.find((g) => g[3].some(([k]) => k === aba));
+  const construindo = euMestre && aba === 'construir';
+  const voltarPainel = () => { setPecaSel(null); setFerramenta(null); setPendente(null); if (grupo && grupo[3][0][0] !== aba) setAba(grupo[3][0][0]); else setAba(null); };
+  const tirarPeca = (id) => { editar((n) => { n.pecas = (n.pecas || []).filter((k) => k.id !== id); }); if (pecaSel === id) setPecaSel(null); if (ultima === id) setUltima(null); };
+  const pecaAtiva = construindo ? (tab.pecas || []).find((k) => k.id === (pecaSel || (ferramenta === 'peca' ? ultima : null))) : null;
+  const alvoSeguir = seguindo ? (selTok && podeMover(selTok) ? selTok : meuToken) : null;
+  const irCriar = () => { try { sessionStorage.setItem('rpg:voltar', '#mesa'); } catch { /* ok */ } location.hash = '#personagens'; };
 
   return (
-    <div className={'sessao' + (cheia ? ' cheia' : '')} ref={raizRef}>
-      <header className="sessao-topo">
-        <div className="sessao-titulo">
-          <h1 className="disp">{camp.virtual ? 'Mesa de teste' : camp.nome}</h1>
-          <span className={'mesa-papel ' + (euMestre ? 'mestre' : 'jogador')}>{euMestre ? 'Mestre' : 'Jogador'}</span>
-          {nomeCenaAtiva(tab) && <span className="sessao-mapa" title="Mapa atual">{nomeCenaAtiva(tab)}</span>}
-          {!local && <span className="sessao-vivo"><i />ao vivo</span>}
-          {aoVivo.online.length > 0 && !local && (
-            <span className="sessao-online" title={aoVivo.online.map((o) => o.nome + (o.papel === 'mestre' ? ' (mestre)' : '')).join(', ')}>
-              {aoVivo.online.slice(0, 6).map((o) => <span key={o.id} className={'sessao-av ' + (o.papel || '')}>{(o.nome || '?').charAt(0).toUpperCase()}</span>)}
-              <span className="muted small">{aoVivo.online.length} online</span>
-            </span>
-          )}
-        </div>
-        <div className="flex">
-          {euMestre && camp.codigo && <span className="muted small">Código <b className="sessao-cod">{camp.codigo}</b></span>}
-          {euMestre && !camp.virtual && <a className="btn sm" href="#escudo">Escudo</a>}
-          {euMestre && !combate && <button type="button" className="btn sm" onClick={() => editar((n) => { n.combate = { ativo: true, rodada: 1, fase: 0, agiram: [] }; })}>Iniciar combate</button>}
-          <button type="button" className="btn sm" onClick={alternarSom} title={somLigado ? 'Silenciar o som ambiente (só para você)' : 'Ligar o som ambiente'} aria-pressed={somLigado}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={somLigado ? 'M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14' : 'M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6'} /></svg>
-            {somLigado ? 'Som' : 'Mudo'}
-          </button>
-          {!euMestre && ativo && <button type="button" className="btn sm solid" onClick={() => setFichaAberta('ficha')}>Ficha completa</button>}
-          <button type="button" className={'btn sm' + (cheia ? ' sessao-minimizar' : '')} onClick={alternarCheia} title={cheia ? 'Minimizar (Esc)' : 'Ocupar a tela inteira'}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={cheia ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} /></svg>
-            {cheia ? 'Minimizar' : 'Tela cheia'}
-          </button>
-        </div>
-      </header>
-
-      {erro && <div className="backup-banner" role="alert"><span>{erro}</span><button type="button" className="btn sm" onClick={limparErro}>Ok</button></div>}
-
-      <div className={'sessao-corpo' + (lado ? '' : ' sem-lado')}>
-        <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '')}
+    <div className={'sessao tt' + (grupo ? ' com-painel' : '')}>
+      <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '')}
           onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSoltando(false); }}
-          onDrop={soltarNoTabuleiro}>
+          onDrop={soltarNoTabuleiro}
+          onContextMenu={(e) => e.preventDefault()}
+          onMouseDownCapture={(e) => { direito.current = e.button === 2 ? [e.clientX, e.clientY] : null; }}
+          onMouseUpCapture={(e) => { const d = direito.current; if (e.button !== 2 || !d) return; direito.current = null; if (Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6) soltarTudo(); }}>
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={(id, x, z) => mover(id, x, z)}
             onGirar={girar} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
-            ferramenta={euMestre ? ferramenta : null}
+            ferramenta={euMestre ? ferramenta : null} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { if (ferramenta === 'tirar') tirarPeca(id); else { setPecaSel(id); setSel(null); } } : null} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
             onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
             verNevoa={euMestre ? 'mestre' : 'jogador'}
-            onPing={(c) => aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
+            onPing={(c) => pode('ping') && aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
             onLuz={(id) => editar((n) => { n.luzes = (n.luzes || []).filter((l) => l.id !== id); })}
             onErroMapa={() => dialog.avisar({ titulo: 'Cenário 3D não carregou', mensagem: 'O arquivo pode estar corrompido ou o link expirou.' })} />
-          {!euMestre && ativo && !meuToken && (
-            <div className="sessao-entrar">
-              <span>{nomeCompleto(ativo)} ainda não está no tabuleiro.</span>
-              <button type="button" className="btn solid" onClick={() => entrarNoTabuleiro()} disabled={entrando || !meuRef}>{entrando ? 'Entrando…' : meuRef ? 'Entrar no tabuleiro' : 'Sincronizando ficha…'}</button>
-            </div>
-          )}
+
           {combate && (
             <div className="sessao-combate" role="status">
               <span className="cap">Combate · Rodada <b>{combate.rodada}</b></span>
@@ -401,14 +452,97 @@ export default function Mesa(props) {
             </div>
           )}
           {euMestre && (ferramenta === 'nevoa+' || ferramenta === 'nevoa-') && <div className="sessao-ferramenta">Pincel de névoa: {ferramenta === 'nevoa+' ? 'esconder' : 'revelar'} · arraste sobre as casas <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
+          {euMestre && ferramenta === 'tirar' && <div className="sessao-ferramenta">Clique nos elementos para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
           {euMestre && ferramenta === 'area' && <div className="sessao-ferramenta">{area.forma === 'circulo' ? 'Clique no centro da área' : pendente ? 'Agora clique no destino' : 'Clique na origem'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPendente(null); }}>Pronto</button></div>}
           {transicao && <div className="sessao-transicao" aria-live="polite"><span className="cap">Novo lugar</span><b className="disp">{transicao}</b></div>}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
-          {selTok && podeMover(selTok) && !ferramenta && (
+
+      </div>
+
+      <header className="tt-topo">
+        <div className="tt-esq">
+          <a className="tt-voltar" href="#mesas" title="Voltar para Mesas">← <span>Voltar</span></a>
+          <div className="tt-nome"><b className="disp ellipsis">{camp.virtual ? 'Mesa de teste' : camp.nome}</b><span className="small ellipsis">{euMestre ? 'Mestre' : 'Jogador'}{nomeCenaAtiva(tab) ? ' · ' + nomeCenaAtiva(tab) : ''}{!local && aoVivo.online.length ? ` · ${aoVivo.online.length} online` : ''}</span></div>
+        </div>
+        <nav className="tt-menu" aria-label="Painéis da mesa">
+          {GRUPOS.map((g) => (
+            <button key={g[0]} type="button" className={g === grupo ? 'on' : ''} aria-expanded={g === grupo} onClick={() => setAba(g === grupo ? null : g[0] === 'jogadores' && pendentes ? 'pedidos' : g[3][0][0])}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={g[2]} /></svg>
+              <span>{g[0] === 'codigo' && !camp.virtual && codigoMesa(camp) ? <b className="tt-cod">{codigoMesa(camp)}</b> : g[1]}</span>{g[0] === 'jogadores' && pendentes > 0 && <i className="tt-n">{pendentes}</i>}
+            </button>
+          ))}
+        </nav>
+        <div className="tt-dir">
+          {euMestre && (passos.volta > 0 || passos.ida > 0) && <><button type="button" disabled={!passos.volta} onClick={desfazer} title="Desfazer no mapa (Ctrl+Z)" aria-label="Desfazer no mapa"><Icone d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></button><button type="button" disabled={!passos.ida} onClick={refazer} title="Refazer no mapa (Ctrl+Y)" aria-label="Refazer no mapa"><Icone d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></button></>}
+          {euMestre && !combate && <button type="button" onClick={() => editar((n) => { n.combate = { ativo: true, rodada: 1, fase: 0, agiram: [] }; })} title="Iniciar combate" aria-label="Iniciar combate"><Icone d={ICONES.combate} /></button>}
+          <button type="button" onClick={() => window.dispatchEvent(new Event('rpg:centro'))} title="Centralizar a câmera" aria-label="Centralizar a câmera"><Icone d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v4M12 18v4M2 12h4M18 12h4" /></button>
+          {(meuToken || (selTok && podeMover(selTok))) && <button type="button" className={seguindo ? 'on' : ''} aria-pressed={seguindo} onClick={() => setSeguindo(!seguindo)} title={seguindo ? 'Câmera livre' : 'Seguir: câmera perto do boneco; WASD anda com ele'} aria-label={seguindo ? 'Câmera livre' : 'Seguir'}><Icone d="M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 22l2-8-3-3 2-5h4l2 4 3 1M14 14l3 8" /></button>}
+          <button type="button" onClick={alternarSom} aria-pressed={somLigado} title={somLigado ? 'Silenciar (só para você)' : 'Ligar o som'} aria-label={somLigado ? 'Silenciar' : 'Ligar o som'}><Icone d={somLigado ? 'M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14' : 'M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6'} /></button>
+          <button type="button" onClick={alternarCheia} title={cheia ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'}><Icone d={cheia ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} /></button>
+        </div>
+      </header>
+      {erro && <div className="backup-banner tt-erro" role="alert"><span>{erro}</span><button type="button" className="btn sm" onClick={limparErro}>Ok</button></div>}
+
+      <Carregando />
+      {grupo && (
+        <aside className="tt-painel" aria-label={grupo[1]}>
+          <div className="tt-painel-topo"><button type="button" className="btn sm" onClick={voltarPainel}>← Voltar</button><b className="disp">{grupo[1]}</b><button type="button" className="x" aria-label="Fechar painel" onClick={() => { setFerramenta(null); setPendente(null); setAba(null); }}>✕</button></div>
+          {grupo[3].length > 1 && <div className="tt-abas" role="tablist">{grupo[3].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={aba === k} className={aba === k ? 'on' : ''} onClick={() => setAba(k)}>{l}{k === 'pedidos' && pendentes > 0 ? ' · ' + pendentes : ''}</button>)}</div>}
+          <div className="sessao-conteudo" key={aba}>
+            {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
+            {aba === 'boneco' && (ativo ? <>
+              <MeuBoneco ativo={ativo} meuToken={meuToken} formas={minhasFormas} onMudar={mudarMinhasFormas} nuvemOk={nuvemOk} eu={eu} 
+                entrando={entrando} pronto={!!meuRef} onEntrar={() => entrarNoTabuleiro()} onSelecionar={() => meuToken && setSel(meuToken.id)} />
+              {meuToken && <Aparencia token={meuToken} visual={visual} naNuvem={naNuvem} eu={eu} />}
+            </> : <button type="button" className="btn solid" onClick={irCriar}>Criar personagem</button>)}
+            {aba === 'lanterna' && (meuToken ? <Lanterna token={meuToken} onMudar={lanterna} /> : <p className="muted small" style={{ margin: 0 }}>Entre no mapa para usar uma lanterna.</p>)}
+            {aba === 'construir' && <Construir tab={tab} editar={editar} ferramenta={ferramenta} setFerramenta={setFerramenta} obra={obra} setObra={setObra} pecaSel={pecaSel} setPecaSel={setPecaSel} pecaAtiva={pecaAtiva} tirarPeca={tirarPeca} naNuvem={naNuvem} eu={eu} />}
+            {aba === 'mesa' && <ListaMesa tab={tokensVivos} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
+            {aba === 'pedir' && <PedirPermissao perm={perm} pedir={pedir} tokens={visiveis.filter((t) => !souDono(t))} legado={sessao.legado} />}
+            {aba === 'pedidos' && <Pedidos perm={perm} sessao={sessao} />}
+            {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Abra uma em Mesas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Abra e encerre sessões na aba Mesas.</span><a className="btn" href="#mesas">Gerenciar sessões</a></section>}
+            {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
+            {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
+            {aba === 'ambiente' && <Ambiente tab={tab} editar={editar} naNuvem={naNuvem} eu={eu} limparOrfao={limparOrfao} />}
+            {['bonecos', 'adicionar', 'nevoa', 'mapa'].includes(aba) && (
+              <Controles lanterna={lanterna} secao={aba} aoVoltar={() => setAba('bonecos')} tab={tab} editar={editar} visual={visual} limparOrfao={limparOrfao} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover}
+                ferramenta={ferramenta} setFerramenta={(f) => { setFerramenta(f); setPendente(null); }} area={area} setArea={setArea} bib={bib} />
+            )}
+            {aba === 'mapas' && <MapasPainel tab={tab} editar={editar} />}
+            {aba === 'arquivos' && <Arquivos bib={bib} nuvemOk={nuvemOk} userId={eu} onPor={(it) => porItens([it])} limparOrfao={limparOrfao} />}
+            {aba === 'regras' && <section className="panel stack s"><span className="plate">Regras rápidas</span><RegrasRapidas /></section>}
+            {aba === 'npcs' && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} fichasNpc={fichasNpc} refDe={refNpc} nuvemOk={nuvemOk} eu={eu} setDb={props.setDb} porItens={porItens} />}
+            {aba === 'docs' && <DocsRapido a={admin} mostrar={mostrarDoc} paraTodos={!local} />}
+            {aba === 'notas' && (
+              <section className="panel stack s">
+                <div className="escudo-topo"><span className="plate">Notas da sessão</span><span className="muted small ml">só você vê</span></div>
+                <textarea className="field escudo-rascunho" rows="12" value={admin.rascunho} placeholder="Nomes improvisados, decisões dos jogadores, o que lembrar…"
+                  onChange={(e) => { const v = e.target.value; salvarAdmin((n) => { n.rascunho = v; }); }} />
+              </section>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {!euMestre && !meuToken && (
+        <div className="sessao-entrar">
+          <span>{ativo ? nomeCompleto(ativo) + ' ainda não está no mapa.' : 'Você ainda não tem personagem nesta mesa.'}</span>
+          {ativo ? <button type="button" className="btn solid" onClick={() => entrarNoTabuleiro()} disabled={entrando || !meuRef}>{entrando ? 'Entrando…' : meuRef ? 'Entrar no mapa' : 'Sincronizando ficha…'}</button> : <button type="button" className="btn solid" onClick={irCriar}>Criar personagem</button>}
+        </div>
+      )}
+      {pecaAtiva && (
+        <div className="g-giro" role="group" aria-label="Ações do elemento">
+          <span className="small">{(CATALOGO[pecaAtiva.k] || {}).nome || pecaAtiva.nome || 'Elemento'}</span>
+          <button type="button" className="btn sm" aria-label="Girar para a esquerda" onClick={() => editar((n) => { const k = n.pecas.find((x) => x.id === pecaAtiva.id); if (k) k.r = (k.r || 0) + Math.PI / 4; })}>↺</button>
+          <button type="button" className="btn sm" aria-label="Girar para a direita" title="R" onClick={() => editar((n) => { const k = n.pecas.find((x) => x.id === pecaAtiva.id); if (k) k.r = (k.r || 0) - Math.PI / 4; })}>↻</button>
+          <button type="button" className="btn sm danger" title="Delete" onClick={() => tirarPeca(pecaAtiva.id)}>Tirar</button>
+        </div>
+      )}
+          {selTok && podeMover(selTok) && !ferramenta && !pecaAtiva && (
             <div className="g-giro" role="group" aria-label={'Ações de ' + selTok.nome}>
-              {(imagensDe(selTok).length > 1 || euMestre) && (
+              {((imagensDe(selTok).length > 1 && podeVestir(selTok)) || euMestre) && (
                 <span className="g-var" role="radiogroup" aria-label="Variação (tecla V)">
-                  {imagensDe(selTok).length > 1 && imagensDe(selTok).map((u, i) => (
+                  {imagensDe(selTok).length > 1 && podeVestir(selTok) && imagensDe(selTok).map((u, i) => (
                     <button key={u} type="button" role="radio" aria-checked={selTok.imagem === u} className={selTok.imagem === u ? 'on' : ''} onClick={() => visual(selTok.id, u, null)} title={'Variação ' + (i + 1) + (i < 9 ? ' (tecla ' + (i + 1) + ')' : '')}><img src={u} alt="" />{i < 9 && <span className="g-var-n">{i + 1}</span>}</button>
                   ))}
                   {euMestre && (
@@ -421,7 +555,7 @@ export default function Mesa(props) {
               <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI / 4)} title="Girar para a esquerda (Shift+R)" aria-label="Girar para a esquerda">↺</button>
               <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI)} title="Virar para trás">⇅</button>
               <button type="button" className="btn sm" onClick={() => girar(selTok.id, -Math.PI / 4)} title="Girar para a direita (R)" aria-label="Girar para a direita">↻</button>
-              {euMestre && selTok.tipo !== 'pj' && <button type="button" className="btn sm danger" onClick={() => apagarToken(selTok.id)} title="Tirar do tabuleiro (Delete ou botão direito)">Tirar</button>}
+              {euMestre && selTok.tipo !== 'pj' && <button type="button" className="btn sm danger" onClick={() => apagarToken(selTok.id)} title="Tirar do tabuleiro (Delete)">Tirar</button>}
             </div>
           )}
           {tirado && (
@@ -431,54 +565,13 @@ export default function Mesa(props) {
               <button type="button" className="x" aria-label="Fechar" onClick={() => setTirado(null)}>✕</button>
             </div>
           )}
-          <p className="g-dica">Arraste o boneco até a casa (ou clique nele e depois na casa) · arraste o chão para girar · roda ou pinça para zoom · WASD move a câmera, Q/E gira, setas movem o boneco, R/Shift+R vira o boneco, 1–9 ou V trocam a imagem{euMestre ? ' · Delete ou botão direito tira um monstro' : ''}</p>
-        </div>
 
-        <aside className={'sessao-lado' + (lado ? '' : ' fechado')}>
-          <nav className="sessao-trilho" aria-label={euMestre ? 'Escudo e ferramentas do mestre' : 'Ferramentas do jogador'}>
-            {ITENS.map((it) => (
-              <button key={it[0]} type="button" className={!it[3] && aba === it[0] && lado ? 'on' : ''} onClick={() => clicarItem(it)} title={it[1]} aria-pressed={!it[3] && aba === it[0] && lado}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={it[2]} /></svg>
-                <span>{it[1]}</span>
-              </button>
-            ))}
-            <button type="button" className="sessao-trilho-fim" onClick={() => setLado(!lado)} title={lado ? 'Recolher painel' : 'Abrir painel'} aria-label={lado ? 'Recolher painel' : 'Abrir painel'}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={lado ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} /></svg>
-            </button>
-          </nav>
-          {lado && (
-            <div className="sessao-conteudo">
-              {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
-              {aba === 'ficha' && ativo && (
-                <MeuBoneco ativo={ativo} meuToken={meuToken} formas={minhasFormas} onMudar={mudarMinhasFormas} nuvemOk={nuvemOk} eu={eu}
-                  entrando={entrando} pronto={!!meuRef} onEntrar={() => entrarNoTabuleiro()} onSelecionar={() => meuToken && setSel(meuToken.id)} />
-              )}
-              {aba === 'mesa' && <ListaMesa tab={tab} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
-              {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
-              {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
-              {aba === 'tabuleiro' && (
-                <Controles tab={tab} editar={editar} visual={visual} limparOrfao={limparOrfao} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover}
-                  ferramenta={ferramenta} setFerramenta={(f) => { setFerramenta(f); setPendente(null); }} area={area} setArea={setArea} bib={bib} />
-              )}
-              {aba === 'mapas' && <MapasPainel tab={tab} editar={editar} />}
-              {aba === 'arquivos' && <Arquivos bib={bib} nuvemOk={nuvemOk} userId={eu} onPor={(it) => porItens([it])} limparOrfao={limparOrfao} />}
-              {aba === 'combate' && <Combate a={admin} camp={camp} nuvem={nuvem} salvarAdmin={salvarAdmin} />}
-              {aba === 'dados' && (euMestre ? <Rolador /> : <Rolador titulo="Dados" dica="Todos na mesa veem. Para testes com perícia, use Ficha → Rolar e agir."
-                onRolar={(r) => aoVivo.enviar('rolagem', { quem: (ativo && ativo.nome) || nomeUser, nome: r.txt, total: r.total, dados: r.vals.map((v) => ({ valor: v })) })} />)}
-              {aba === 'regras' && <section className="panel stack s"><span className="plate">Regras rápidas</span><RegrasRapidas /></section>}
-              {aba === 'npcs' && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} fichasNpc={fichasNpc} refDe={refNpc} nuvemOk={nuvemOk} eu={eu} setDb={props.setDb} porItens={porItens} />}
-              {aba === 'docs' && <DocsRapido a={admin} mostrar={mostrarDoc} paraTodos={!local} />}
-              {aba === 'notas' && (
-                <section className="panel stack s">
-                  <div className="escudo-topo"><span className="plate">Notas da sessão</span><span className="muted small ml">só você vê</span></div>
-                  <textarea className="field escudo-rascunho" rows="12" value={admin.rascunho} placeholder="Nomes improvisados, decisões dos jogadores, o que lembrar…"
-                    onChange={(e) => { const v = e.target.value; salvarAdmin((n) => { n.rascunho = v; }); }} />
-                </section>
-              )}
-            </div>
-          )}
-        </aside>
+      {!euMestre && !sessao.legado && selTok && !podeMover(selTok) && <div className="g-giro"><span className="small">{selTok.nome}</span><button type="button" className="btn sm" disabled={perm.pendente('boneco', selTok.id)} onClick={() => pedir('boneco', selTok)}>{perm.pendente('boneco', selTok.id) ? 'Aguardando o mestre…' : 'Pedir para mover'}</button></div>}
+      <div className={'tt-dados' + (dadosAbertos ? ' aberto' : '')}>
+        {dadosAbertos && <section className="tt-bandeja" aria-label="Rolar dados"><div className="tt-painel-topo"><b className="disp">Dados</b><button type="button" className="x" aria-label="Fechar dados" onClick={() => setDadosAbertos(false)}>✕</button></div><Bandeja secreta={euMestre} onRolar={(r) => aoVivo.enviar('rolagem', { quem: euMestre ? 'Mestre' : (ativo && ativo.nome) || nomeUser, ...r })} /></section>}
+        <button type="button" className="tt-dado-btn" aria-expanded={dadosAbertos} onClick={() => setDadosAbertos(!dadosAbertos)}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d={ICONES.dados} /></svg>Rolar dados</button>
       </div>
+      <details className="tt-ajuda"><summary aria-label="Ajuda">?</summary><p>Clique no boneco e depois na casa, ou arraste. Botão direito ou Esc solta o boneco. Arraste o chão para girar, arraste com o botão direito para deslizar, roda para aproximar. WASD move a câmera (ou anda, em Seguir), Q/E gira, R vira o boneco, L acende ou apaga a lanterna.{euMestre ? ' Delete tira um NPC.' : ''}</p></details>
 
       {doc && <Apresentacao doc={doc} fechar={() => setDoc(null)} />}
 
@@ -673,17 +766,30 @@ function MeuBoneco({ ativo, meuToken, formas, onMudar, nuvemOk, eu, entrando, pr
   );
 }
 
-// casa livre mais próxima de "c0" (ou do centro), sem bonecos nem cenário bloqueando
-function casaLivre(n, c0, ignorar) {
-  const bloq = bloqueiosDe(n.preset);
-  const livre = (x, z) => x >= 0 && z >= 0 && x < n.cols && z < n.rows && !bloq.has(x + ',' + z) && !n.tokens.some((t) => t.id !== ignorar && t.x === x && t.z === z);
-  const o = c0 || { x: Math.floor(n.cols / 2), z: Math.floor(n.rows / 2) };
-  for (let r = 0; r < Math.max(n.cols, n.rows); r++) {
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-      if (Math.max(Math.abs(dx), Math.abs(dz)) === r && livre(o.x + dx, o.z + dz)) return { x: o.x + dx, z: o.z + dz };
-    }
-  }
-  return null;
+// Mestre: pedidos dos jogadores
+function Pedidos({ perm, sessao }) {
+  const dialog = useDialog();
+  const responder = async (id, e) => { try { await perm.responder(id, e); } catch (x) { dialog.avisar({ titulo: 'Não foi possível', mensagem: x.message }); } };
+  if (!sessao.id) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Abra uma sessão na aba Mesas para receber pedidos.</p></section>;
+  const pend = perm.pedidos.filter((p) => p.estado === 'pendente'), ok = perm.pedidos.filter((p) => p.estado === 'aceito');
+  const texto = (p) => (p.tipo === 'boneco' ? 'Mover ' + (p.alvo || 'um boneco') : TIPOS_PEDIDO[p.tipo]);
+  return <>
+    <section className="panel stack s"><span className="plate">Esperando resposta</span>
+      {!pend.length && <span className="muted small">Nenhum pedido.</span>}
+      {pend.map((p) => <div key={p.id} className="tt-pedido"><span><b>{p.nome}</b><span className="muted small">{texto(p)}</span></span><button type="button" className="btn sm solid" onClick={() => responder(p.id, 'aceito')}>Permitir</button><button type="button" className="btn sm" onClick={() => responder(p.id, 'negado')}>Negar</button></div>)}
+    </section>
+    {ok.length > 0 && <section className="panel stack s"><span className="plate">Permitidos nesta sessão</span>{ok.map((p) => <div key={p.id} className="tt-pedido"><span><b>{p.nome}</b><span className="muted small">{texto(p)}</span></span><button type="button" className="btn sm" onClick={() => responder(p.id, 'negado')}>Retirar</button></div>)}</section>}
+  </>;
+}
+
+// Jogador: pede permissão para o que vai além do próprio personagem
+function PedirPermissao({ perm, pedir, tokens, legado }) {
+  if (legado) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>O mestre ainda não ativou os pedidos nesta mesa.</p></section>;
+  const linha = (tipo, tok) => {
+    const id = tok && tok.id, ok = perm.pode(tipo, id), pend = perm.pendente(tipo, id);
+    return <div key={tipo + (id || '')} className="tt-pedido"><span><b>{tok ? 'Mover ' + tok.nome : TIPOS_PEDIDO[tipo]}</b></span><button type="button" className="btn sm" disabled={ok || pend} onClick={() => pedir(tipo, tok)}>{ok ? 'Permitido' : pend ? 'Aguardando…' : 'Pedir'}</button></div>;
+  };
+  return <section className="panel stack s"><span className="muted small">Você pode andar pelo mapa e mudar a aparência e a lanterna do seu personagem. Para o resto, peça ao mestre. A permissão vale até ele retirar ou a sessão mudar.</span>{linha('ping')}{tokens.map((t) => linha('boneco', t))}</section>;
 }
 
 // NPCs da aba NPCs → item no formato da biblioteca (para pôr no tabuleiro com porItens)
@@ -800,6 +906,21 @@ function DocsRapido({ a, mostrar, paraTodos }) {
 }
 
 // Mestre: mapas (cenas) da campanha — trocar de lugar com um clique, sem perder nada
+const Icone = ({ d }) => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+// aviso enquanto modelos e texturas chegam
+function Carregando() {
+  const { active, progress } = useProgress();
+  const [pronta, setPronta] = useState(false);
+  useEffect(() => { const f = (e) => setPronta(e.detail); window.addEventListener('rpg:cena', f); return () => window.removeEventListener('rpg:cena', f); }, []);
+  const ocupado = active || !pronta;
+  return (
+    <>
+      <div className={'tt-cortina' + (pronta ? ' fim' : '')} aria-hidden="true" />
+      <div className={'tt-carga' + (ocupado ? '' : ' fim') + (pronta ? '' : ' meio')} role="status" aria-hidden={!ocupado}><span>{active ? 'Carregando cenário' : 'Preparando a luz'}</span><i className={active ? '' : 'indo'}><b style={{ width: (active ? Math.round(progress) : 100) + '%' }} /></i></div>
+    </>
+  );
+}
+
 function MapasPainel({ tab, editar }) {
   const dialog = useDialog();
   const [nome, setNome] = useState('');
@@ -846,22 +967,10 @@ function MapasPainel({ tab, editar }) {
       </ul>
       <div className="mapas-modelos">
         <span className="cap small">Modelos prontos</span>
-        {Object.entries(PRESETS).map(([k, pr]) => (
-          <button key={k} type="button" className="mapas-modelo" onClick={() => editar((t) => {
-            novaCena(t, nome.trim() || pr.nome);
-            t.preset = k; t.cols = pr.cols; t.rows = pr.rows; t.ambiente = pr.ambiente; t.brilho = pr.brilho || 1; t.grade = true; t.mapa = null; t.mapa3d = null;
-            t.som = pr.som; t.somVol = 0.5; t.nevoa = []; t.marcas = [];
-            t.luzes = (pr.luzes || []).map((l, i) => ({ id: 'luz' + i + Date.now().toString(36), cor: '#ffb35c', raio: 5, ...l }));
-            const bloq = bloqueiosDe(k);
-            const pjs = t.tokens.filter((x) => x.tipo === 'pj').map((x, i) => {
-              let px = pr.entrada[0] + (i % 3) - 1, pz = pr.entrada[1] - Math.floor(i / 3);
-              px = Math.max(0, Math.min(pr.cols - 1, px)); pz = Math.max(0, Math.min(pr.rows - 1, pz));
-              while (bloq.has(px + ',' + pz) && px < pr.cols - 1) px += 1;
-              return { ...x, x: px, z: pz };
-            });
-            t.tokens = [...pjs, ...pr.npcs.map((n, i) => ({ id: 'np' + Date.now().toString(36) + i, tipo: 'npc', pv: 8, pvMax: 8, altura: 1, ...n }))];
+        {Object.entries(MAPAS).filter(([, pr]) => pr.editavel).map(([k, pr]) => (
+          <button key={k} type="button" className="mapas-modelo" onClick={() => editar((t) => { novaCena(t, nome.trim() || pr.nome); aplicarPreset(t, k);
           })}>
-            <svg className="mapas-modelo-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONE_MAPA[k] || ICONE_MAPA.taverna} /></svg>
+            <span className={'ms-arte mini ' + k} aria-hidden="true" />
             <span><b>{pr.nome}</b><span className="muted small">{pr.desc} · {pr.cols}×{pr.rows}</span></span>
           </button>
         ))}
@@ -876,14 +985,6 @@ function MapasPainel({ tab, editar }) {
     </section>
   );
 }
-
-const ICONE_MAPA = {
-  taverna: 'M5 8h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M6 8c0-2 1.5-3 3-3 .8-1.2 2.6-1.5 3.8-.4C14.5 4.2 16 5.6 15 8',
-  floresta: 'M12 2l5 8h-3l4 6H6l4-6H7zM12 16v6',
-  rua: 'M4 22V8l8-5 8 5v14M9 22v-6h6v6M8 11h2M14 11h2',
-  mansao: 'M3 21V9l9-6 9 6v12M7 21v-8h4v8M15 13h3v3h-3zM12 3v3',
-  laboratorio: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9'
-};
 
 // Registro de rolagens da mesa (todos veem)
 function Rolagens({ lista }) {

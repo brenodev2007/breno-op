@@ -1,7 +1,8 @@
 // Service worker do RPG Fichas: deixa o app funcionar offline.
 // - Página (navegação): rede primeiro, cópia em cache se estiver offline.
 // - Arquivos do app (js/css/ícones) e fontes do Google: cache primeiro.
-const VERSAO = 'rpg-fichas-v1';
+const VERSAO = 'rpg-fichas-v2';
+const MIDIA = 'rpg-fichas-midia-v1'; // modelos, texturas e fotos: mude o número se trocar um arquivo mantendo o nome
 const BASE = new URL('./', self.location).href;
 const ESSENCIAIS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
@@ -11,7 +12,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO && k !== MIDIA).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 
@@ -39,6 +40,12 @@ self.addEventListener('fetch', (e) => {
   const fonte = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   const doApp = url.href.startsWith(BASE);
   if (!fonte && !doApp) return;
+
+  // Arquivos pesados: uma vez baixados, vêm sempre do cache
+  if (doApp && /\/(pecas|texturas|panoramas)\//.test(url.pathname)) {
+    e.respondWith(caches.open(MIDIA).then((c) => c.match(req).then((r) => r || fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }))));
+    return;
+  }
 
   // Arquivos com hash no nome nunca mudam: cache primeiro
   e.respondWith(

@@ -16,6 +16,8 @@ import Campanha from './pages/Campanha.jsx';
 import Escudo from './pages/Escudo.jsx';
 // o tabuleiro 3D é pesado: só carrega quando a aba é aberta
 const Mesa = lazy(() => import('./pages/Mesa.jsx'));
+import Bandeja from './components/Bandeja.jsx';
+import Mesas from './pages/Mesas.jsx';
 import EscolhaModo from './pages/EscolhaModo.jsx';
 import { Avatar } from './ui.jsx';
 import { usePWA, atualizar } from './pwa.js';
@@ -23,7 +25,7 @@ import { useNuvem } from './nuvem.js';
 
 const ABAS = [
   ['inicio', 'Início', 'M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6'],
-  ['mesa', 'Mesa', 'M3 7h18v4H3zM5 11v9M19 11v9M8 4h8v3H8z'],
+  ['mesas', 'Mesas', 'M3 7h18v4H3zM5 11v9M19 11v9M8 4h8v3H8z'],
   ['escudo', 'Escudo', 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z'],
   ['campanha', 'Campanha', 'M4 4h12l4 4v12H4zM8 10h8M8 14h8M8 18h5'],
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
@@ -103,12 +105,14 @@ export default function App() {
   // modo de jogo escolhido ao entrar (fica salvo neste aparelho)
   const [modo, setModoBruto] = useState(() => { try { return localStorage.getItem('rpgfichas:modo'); } catch { return null; } });
   const escolherModo = (m) => { try { if (m) localStorage.setItem('rpgfichas:modo', m); else localStorage.removeItem('rpgfichas:modo'); } catch { /* ok */ } setModoBruto(m); };
-  useEffect(() => { if (nuvem.carregado && !nuvem.user && modo) escolherModo(null); }, [nuvem.carregado, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ao sair da conta, volta a perguntar o modo (sem conta, o modo fica como está)
+  const tinhaConta = useRef(false);
+  useEffect(() => { if (nuvem.user) tinhaConta.current = true; else if (tinhaConta.current) { tinhaConta.current = false; escolherModo(null); } }, [nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Modo e campanha ativa ----
   // Jogador: vê todos os seus personagens; a campanha é a do personagem ativo (ou nenhuma).
   // Mestre: só as campanhas que mestra; a lista é a dos personagens (NPCs) daquela campanha.
-  const modoEf = nuvem.user ? modo || 'jogador' : 'jogador';
+  const modoEf = modo || 'jogador';
   const ehMestre = modoEf === 'mestre';
   let camp, doGrupo, ativo;
   if (ehMestre) {
@@ -123,7 +127,7 @@ export default function App() {
   }
 
   const [rotaBase, editId] = hash.split('/');
-  const rota = ABAS.some(([k]) => k === rotaBase) || rotaBase === 'ajustes' ? rotaBase : rotaBase === 'editar' ? 'personagens' : 'inicio';
+  const rota = ABAS.some(([k]) => k === rotaBase) || ['ajustes', 'mesa', 'dados'].includes(rotaBase) ? rotaBase : rotaBase === 'editar' ? 'personagens' : 'inicio';
 
   const salvar = (c) => setDb((d) => {
     // mestre cria NPCs na campanha aberta; jogador cria personagens sem campanha (atribui depois)
@@ -153,15 +157,15 @@ export default function App() {
   const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem, modo: modoEf };
   const mestre = ehMestre && !camp.virtual;
   // Mestre administra a campanha; Jogador cuida dos personagens
-  const ABAS_MESTRE = ['inicio', 'mesa', 'escudo', 'campanha', 'galeria'];
-  const abas = ehMestre ? ABAS.filter(([k]) => ABAS_MESTRE.includes(k)) : ABAS.filter(([k]) => !['campanha', 'escudo'].includes(k) && (k !== 'mesa' || !camp.virtual));
+  const ABAS_MESTRE = ['inicio', 'mesas', 'escudo', 'campanha', 'galeria'];
+  const abas = ehMestre ? ABAS.filter(([k]) => ABAS_MESTRE.includes(k)) : ABAS.filter(([k]) => !['campanha', 'escudo'].includes(k));
 
   // link de convite: #entrar/CODIGO
   useEffect(() => {
     if (rotaBase !== 'entrar' || !editId || !nuvem.carregado) return;
     if (!nuvem.user) { nuvem.guardarConvite(editId); if (cfg.semConta) config({ semConta: false }); return; }
     nuvem.entrarComCodigo(editId)
-      .then(() => { escolherModo('jogador'); location.hash = '#personagens'; })
+      .then(() => { escolherModo('jogador'); location.hash = '#mesas'; })
       .catch(() => { location.hash = '#inicio'; });
   }, [rotaBase, editId, nuvem.carregado, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -197,9 +201,9 @@ export default function App() {
             </div>
             </>)}
           </nav>
-          {nuvem.user && (
-            <button type="button" className={'modo-pill ' + (modo || 'jogador')} onClick={() => escolherModo(null)} title="Trocar entre mestre e jogador">
-              {modo === 'mestre' ? 'Mestre' : 'Jogador'}<span className="modo-trocar">trocar</span>
+          {(
+            <button type="button" className={'modo-pill ' + modoEf} onClick={() => { if (nuvem.user) escolherModo(null); else { escolherModo(ehMestre ? 'jogador' : 'mestre'); location.hash = '#mesas'; } }} title="Trocar entre mestre e jogador">
+              {ehMestre ? 'Mestre' : 'Jogador'}<span className="modo-trocar">trocar</span>
             </button>
           )}
           {nuvem.disponivel && (
@@ -258,7 +262,9 @@ export default function App() {
 
       <main key={rota + camp.id} className="wrap page page-in">
         {rota === 'inicio' && <Inicio {...props} />}
-        {rota === 'mesa' && <Suspense fallback={<p className="muted">Preparando a mesa…</p>}><Mesa {...props} /></Suspense>}
+        {rota === 'dados' && <div className="narrow stack"><a className="btn voltar" href="#inicio">← Voltar</a><section className="head" style={{ marginBottom: 0 }}><h1 className="disp">Rolador de dados</h1></section><section className="panel"><Bandeja /></section></div>}
+        {rota === 'mesas' && <Mesas {...props} />}
+        {rota === 'mesa' && <Suspense fallback={<p className="muted">Preparando a mesa…</p>}><Mesa {...props} sessaoId={editId} /></Suspense>}
         {rota === 'campanha' && <Campanha {...props} />}
         {rota === 'escudo' && <Escudo {...props} />}
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}

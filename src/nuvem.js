@@ -382,6 +382,7 @@ export function useNuvem(db, setDb) {
     if (error) throw new Error(/inválido/i.test(error.message) ? 'Código inválido.' : error.message);
     await baixar();
     setDb((d) => { const k = d.campanhas.find((x) => x.nuvemId === data); return k ? { ...d, campanhaAtiva: k.id, ativo: (d.lista.find((c) => c.campanhaId === k.id) || {}).id || null } : d; }, { semDesfazer: true });
+    return data;
   };
   const guardarConvite = (cod) => { try { sessionStorage.setItem(CONVITE, cod); } catch { /* ok */ } };
   // Apaga (mestre) ou sai (jogador) de uma campanha na nuvem

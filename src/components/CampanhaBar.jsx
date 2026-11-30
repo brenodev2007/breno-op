@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SISTEMAS, uid, migrar } from '../store.js';
+import { SISTEMA, uid, migrar } from '../store.js';
 import { Modal, useDialog } from './Modal.jsx';
 
 // Faixa abaixo do cabeçalho: abas de sistema de RPG + campanha ativa
@@ -15,14 +15,6 @@ export default function CampanhaBar({ db, setDb, camp, nuvem, modo }) {
     const manter = d.lista.some((c) => c.id === d.ativo && c.campanhaId === id);
     return { ...d, campanhaAtiva: id, ativo: manter ? d.ativo : primeiro ? primeiro.id : null };
   });
-  const sistema = (s) => {
-    if (!s.pronto) {
-      dialog.avisar({ titulo: s.nome + ' — em breve', mensagem: `Fichas de ${s.nome} ainda não estão disponíveis. Por enquanto o RPG Fichas segue as regras de Ordem Paranormal II.` });
-      return;
-    }
-    const k = db.campanhas.find((x) => x.sistema === s.id);
-    if (k && k.id !== camp.id) trocar(k.id);
-  };
   const salvar = (ev) => {
     ev.preventDefault();
     const nome = form.nome.trim(); if (!nome) return;
@@ -40,17 +32,11 @@ export default function CampanhaBar({ db, setDb, camp, nuvem, modo }) {
   return (
     <div className="campbar">
       <div className="wrap campbar-in">
-        <nav className="sys-tabs" aria-label="Sistema de RPG">
-          {SISTEMAS.map((s) => (
-            <button key={s.id} type="button" className={'sys' + (camp.sistema === s.id ? ' on' : '') + (s.pronto ? '' : ' breve')} aria-current={camp.sistema === s.id ? 'true' : undefined} onClick={() => sistema(s)}>
-              {s.nome}{!s.pronto && <span className="soon">em breve</span>}
-            </button>
-          ))}
-        </nav>
+        <span className="sys-unico">{SISTEMA.nome}</span>
         <div className="flex nowrap camp-sel">
           <label className="sr" htmlFor="camp">Campanha</label>
           <span className="cap muted" style={{ fontSize: 11 }}>Campanha</span>
-          <select id="camp" className="field slim" value={camp.id} onChange={(ev) => trocar(ev.target.value)}>
+          <select id="camp" className="field slim" value={camp.id || ''} onChange={(ev) => trocar(ev.target.value)}>
             {db.campanhas.filter((k) => k.papel === 'mestre' || !k.nuvemId).map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
           </select>
           <button type="button" className="btn sm" onClick={() => setForm({ id: camp.id, nome: camp.nome })} aria-label="Gerenciar campanha" title="Renomear ou apagar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg></button>
@@ -68,7 +54,7 @@ export default function CampanhaBar({ db, setDb, camp, nuvem, modo }) {
           </>}>
           <form id="form-camp" className="stack s" onSubmit={salvar}>
             {jogador && form.id ? <p style={{ margin: 0 }}>Você é jogador em <b>{camp.nome}</b>. Só o mestre pode renomear.</p> : <label className="lbl">Nome<input className="field" data-autofocus value={form.nome} onChange={(ev) => setForm({ ...form, nome: ev.target.value })} placeholder="Ex.: A Ilha do Farol" /></label>}
-            <p className="muted small" style={{ margin: 0 }}>Sistema: Ordem Paranormal II. Outros sistemas chegam em breve.</p>
+            <p className="muted small" style={{ margin: 0 }}>Sistema: {SISTEMA.nome}.</p>
           </form>
         </Modal>
       )}
