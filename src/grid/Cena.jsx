@@ -12,6 +12,7 @@ import { casasDaPeca, casasDePonte } from './construcao.js';
 import { criarAltura, acertar, sobe } from './relevo.js';
 import { CLIMAS } from './clima.js';
 import Clima from './Clima.jsx';
+import { iniciarLeve, preferenciaLeve } from './leve.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
 import { Reflexos } from './Kit.jsx';
 
@@ -253,6 +254,12 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
   const [sombra, setSombra] = useState(2048); // cai para 1024 se o computador não aguentar
+  // modo leve: celular fraco começa nele; no automático, entra sozinho se a mesa continuar travando
+  const [leve, setLeve] = useState(iniciarLeve);
+  const quedas = useRef(0), subidas = useRef(0), trocas = useRef(0), desde = useRef(Date.now());
+  // automático: volta ao completo se ficar folgado por um tempo (no máximo 2 idas e voltas, para não ficar piscando)
+  const mudarLeve = (v) => { if (preferenciaLeve() !== 'auto' || trocas.current >= 4) return; trocas.current++; quedas.current = 0; subidas.current = 0; desde.current = Date.now(); setLeve(v); };
+  useEffect(() => { document.body.classList.toggle('modo-leve', leve); return () => document.body.classList.remove('modo-leve'); }, [leve]);
   const [hover, setHover] = useState(null);
   const [movendo, setMovendo] = useState(null); // elemento do cenário sendo arrastado
   const movRef = useRef(null); movRef.current = movendo;
@@ -402,15 +409,15 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   const corCasa = ferramenta === 'nevoa+' ? '#6b4fb8' : ferramenta === 'nevoa-' ? '#7dff9b' : ferramenta === 'area' ? '#d9b46a' : ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
 
   return (
-    <Canvas key={cols + 'x' + rows} shadows dpr={Math.min(dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: true }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
+    <Canvas key={cols + 'x' + rows + (leve ? 'L' : '')} shadows={!leve} dpr={Math.min(leve ? Math.min(dpr, 1) : dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: !leve, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
       onPointerMissed={() => { if (!ferramenta) onSelecionar(null); }}>
       <color attach="background" args={[amb.fundo]} />
       <Reflexos forca={amb.reflexo * brilho} />
       <Ceu amb={amb} ambNome={tab.ambiente || 'dia'} panorama={tab.panorama} giro={tab.panoGiro || 0} />
-      {!tab.preset && <Suspense fallback={null}>{natural(tab.piso || 'folhas') && <Rasteira H={H} cols={cols} rows={rows} pisos={tab.pisos} agua={tab.agua} clima={tab.clima} dens={tab.vegeta ?? 1} bloq={bloq} />}{(tab.mataDens ?? 1) > 0 && natural(tab.piso || 'folhas') && <MataLonge H={H} cols={cols} rows={rows} clima={tab.clima} dens={tab.mataDens ?? 1} tipo={tab.mataTipo} />}</Suspense>}
-      <Clima tipo={tab.clima} H={H} cols={cols} rows={rows} escuro={escuro} />
-      <PerformanceMonitor bounds={() => [38, 56]} flipflops={4} onDecline={() => { setDpr((d) => Math.max(0.7, d - 0.2)); setSombra(1024); }} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.2))} />
-      <SombrasLeves />
+      {!tab.preset && <Suspense fallback={null}>{natural(tab.piso || 'folhas') && <Rasteira H={H} cols={cols} rows={rows} pisos={tab.pisos} agua={tab.agua} clima={tab.clima} dens={(tab.vegeta ?? 1) * (leve ? 0.3 : 1)} bloq={bloq} />}{(tab.mataDens ?? 1) > 0 && natural(tab.piso || 'folhas') && <MataLonge H={H} cols={cols} rows={rows} clima={tab.clima} dens={(tab.mataDens ?? 1) * (leve ? 0.4 : 1)} tipo={tab.mataTipo} />}</Suspense>}
+      <Clima tipo={tab.clima} H={H} cols={cols} rows={rows} escuro={escuro} leve={leve} />
+      <PerformanceMonitor bounds={() => [38, 56]} flipflops={4} onDecline={() => { setDpr((d) => Math.max(0.7, d - 0.2)); setSombra(1024); subidas.current = 0; if (!leve && ++quedas.current >= 3) mudarLeve(true); }} onIncline={() => { setDpr((d) => Math.min(1.5, d + 0.2)); quedas.current = 0; if (leve && ++subidas.current >= 4 && Date.now() - desde.current > 45000) mudarLeve(false); }} />
+      {!leve && <SombrasLeves />}
       <Centralizar maior={maior} rows={rows} alvo={sel ? [celulaParaMundo(sel.x, sel.z, cols, rows)[0], chao(...celulaParaMundo(sel.x, sel.z, cols, rows)) + 1, celulaParaMundo(sel.x, sel.z, cols, rows)[1]] : null} />
       <CameraNoChao H={H} />
       <hemisphereLight args={[amb.hemi || '#d8d2c2', amb.hemiBaixo || '#3a3128', amb.ceu * brilho * cl.ceu]} />

@@ -1349,3 +1349,7 @@ body.na-mesa .page-in{animation:none}
 @keyframes horror-pulso{0%,100%{opacity:.75}12%{opacity:1}24%{opacity:.8}36%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.horror-tremor,.horror-pavor,.horror-piscar{animation-duration:0s}}
 .horror-blackout.mestre{background:rgba(0,0,0,.6)}
+
+/* modo leve (celulares simples): sem filtros caros na tela */
+body.modo-leve .horror-pavor{backdrop-filter:none}
+body.modo-leve .g-giro,body.modo-leve .tt-bandeja{backdrop-filter:none}

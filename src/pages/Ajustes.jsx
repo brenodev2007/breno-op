@@ -3,6 +3,8 @@ import { somTeste, configurarSom } from '../som.js';
 import { useDialog } from '../components/Modal.jsx';
 import { usePWA, instalar, ehIOS } from '../pwa.js';
 import Conta from '../components/Conta.jsx';
+import { useState } from 'react';
+import { preferenciaLeve, definirLeve, aparelhoFraco } from '../grid/leve.js';
 
 const TEMAS = [['escuro', 'Escuro'], ['claro', 'Claro'], ['auto', 'Automático']];
 const FONTES = [[90, 'A−'], [100, 'Normal'], [112, 'A+'], [125, 'A++']];
@@ -55,6 +57,7 @@ export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
           <p className="muted small" style={{ margin: 0 }}>Exemplo: <b>Físico d8 + Luta d6 contra DT 7</b>.</p>
         </section>
 
+        <MesaLeve />
         <section className="panel stack s">
           <span className="plate">Som dos dados</span>
           <label className="flex nowrap" style={{ gap: 8 }}><input type="checkbox" className="chk" checked={cfg.som} onChange={(ev) => config({ som: ev.target.checked })} />Tocar som ao rolar dados</label>
@@ -109,5 +112,26 @@ export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
         </section>
       </div>
     </div>
+  );
+}
+
+// Desempenho da mesa 3D neste aparelho
+function MesaLeve() {
+  const [v, setV] = useState(preferenciaLeve);
+  const escolher = (x) => { definirLeve(x); setV(x); };
+  const OPC = [['auto', 'Automático'], ['sim', 'Leve'], ['nao', 'Completo']];
+  return (
+    <section className="panel stack s">
+      <span className="plate">Mesa 3D neste aparelho</span>
+      <div className="seg" role="radiogroup" aria-label="Qualidade da mesa 3D">
+        {OPC.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={v === k} className={v === k ? 'on' : ''} onClick={() => escolher(k)}>{l}</button>)}
+      </div>
+      <p className="muted small">
+        {v === 'auto' ? 'Visual completo em aparelhos fortes. Em celulares mais simples, ou se a mesa travar, passa sozinha para o modo leve.'
+          : v === 'sim' ? 'Sem sombras, com menos vegetação e chuva. Roda até em celulares simples.'
+          : 'Sempre com sombras, vegetação e clima completos. Pode travar em aparelhos fracos.'}
+        {v === 'auto' && aparelhoFraco() ? ' Este aparelho está usando o modo leve.' : ''}
+      </p>
+    </section>
   );
 }
