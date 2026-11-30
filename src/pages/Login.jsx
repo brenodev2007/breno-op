@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Marca, Simbolo } from '../components/Logo.jsx';
 import { SUPABASE_HOST } from '../nuvem.js';
 
 const traduz = (m = '') => (
@@ -46,13 +47,10 @@ export default function Login({ nuvem, semConta, convite }) {
   return (
     <div className="login">
       <div className="login-arte" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth=".6" strokeLinejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 2v6l9-1M12 8L3 7M12 8l5 9H7zM7 17l-4 0M17 17l4 0M12 22v-5" /></svg>
+        <Simbolo grande />
       </div>
       <div className="login-caixa panel">
-        <div className="login-marca">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 2v6l9-1M12 8L3 7M12 8l5 9H7zM7 17l-4 0M17 17l4 0M12 22v-5" /></svg>
-          <span className="disp">RPG Fichas</span>
-        </div>
+        <Marca />
         {convite && <p className="login-convite">Você foi convidado para uma campanha. Entre ou crie sua conta para participar.</p>}
 
         {(modo === 'entrar' || modo === 'criar') && (

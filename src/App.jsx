@@ -3,36 +3,40 @@ import { loadDB, saveDB, clone, estadoDe, normalizar, nomeCompleto, copiaAutomat
 import { configurarSom } from './som.js';
 import { DialogProvider } from './components/Modal.jsx';
 import CampanhaBar from './components/CampanhaBar.jsx';
-import Personagens from './pages/Personagens.jsx';
-import Ficha from './pages/Ficha.jsx';
-import Inventario from './pages/Inventario.jsx';
-import Anotacoes from './pages/Anotacoes.jsx';
-import Sessoes from './pages/Sessoes.jsx';
-import Galeria from './pages/Galeria.jsx';
-import Ajustes from './pages/Ajustes.jsx';
 import Inicio from './pages/Inicio.jsx';
 import Login from './pages/Login.jsx';
-import Campanha from './pages/Campanha.jsx';
-import Escudo from './pages/Escudo.jsx';
 // o tabuleiro 3D é pesado: só carrega quando a aba é aberta
-const Mesa = lazy(() => import('./pages/Mesa.jsx'));
 import Bandeja from './components/Bandeja.jsx';
-import Mesas from './pages/Mesas.jsx';
 import EscolhaModo from './pages/EscolhaModo.jsx';
 import { Avatar } from './ui.jsx';
+import { Simbolo } from './components/Logo.jsx';
 import { usePWA, atualizar } from './pwa.js';
 import { useNuvem } from './nuvem.js';
+// cada página só é baixada quando é aberta
+const Personagens = lazy(() => import('./pages/Personagens.jsx'));
+const Ficha = lazy(() => import('./pages/Ficha.jsx'));
+const Inventario = lazy(() => import('./pages/Inventario.jsx'));
+const Anotacoes = lazy(() => import('./pages/Anotacoes.jsx'));
+const Sessoes = lazy(() => import('./pages/Sessoes.jsx'));
+const Galeria = lazy(() => import('./pages/Galeria.jsx'));
+const Ajustes = lazy(() => import('./pages/Ajustes.jsx'));
+const Campanha = lazy(() => import('./pages/Campanha.jsx'));
+const Escudo = lazy(() => import('./pages/Escudo.jsx'));
+const Mesa = lazy(() => import('./pages/Mesa.jsx'));
+const Mesas = lazy(() => import('./pages/Mesas.jsx'));
+// com o app parado, adianta as páginas leves: a troca de aba fica imediata e funciona sem internet
+if (typeof window !== 'undefined') window.addEventListener('load', () => setTimeout(() => { [() => import('./pages/Mesas.jsx'), () => import('./pages/Personagens.jsx'), () => import('./pages/Ficha.jsx'), () => import('./pages/Inventario.jsx'), () => import('./pages/Anotacoes.jsx'), () => import('./pages/Sessoes.jsx'), () => import('./pages/Galeria.jsx'), () => import('./pages/Ajustes.jsx'), () => import('./pages/Campanha.jsx'), () => import('./pages/Escudo.jsx')].reduce((p, f) => p.then(f).catch(() => {}), Promise.resolve()); }, 2500));
 
 const ABAS = [
   ['inicio', 'Início', 'M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6'],
-  ['mesas', 'Mesas', 'M3 7h18v4H3zM5 11v9M19 11v9M8 4h8v3H8z'],
+  ['mesas', 'Jogar', 'M3 7h18v4H3zM5 11v9M19 11v9M8 4h8v3H8z'],
   ['escudo', 'Escudo', 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z'],
   ['campanha', 'Campanha', 'M4 4h12l4 4v12H4zM8 10h8M8 14h8M8 18h5'],
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   ['ficha', 'Ficha', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'],
   ['inventario', 'Inventário', 'M20 7H4v13h16zM16 7V4H8v3M4 12h16'],
   ['anotacoes', 'Anotações', 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
-  ['sessoes', 'Sessões', 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18M8 15h8'],
+  ['sessoes', 'Diário', 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18M8 15h8'],
   ['galeria', 'Galeria', 'M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21']
 ];
 const ENGRENAGEM = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
@@ -124,6 +128,9 @@ export default function App() {
     doGrupo = db.lista;
     ativo = db.lista.find((c) => c.id === db.ativo) || null;
     camp = (ativo && db.campanhas.find((k) => k.id === ativo.campanhaId)) || SEM_CAMPANHA;
+    // a mesa aberta vale mesmo que o personagem dela ainda esteja chegando da nuvem
+    const aberta = db.campanhas.find((k) => k.id === db.campanhaAtiva && k.papel === 'jogador');
+    if (camp.virtual && /^mesa(\/|$)/.test(hash) && aberta) camp = aberta;
   }
 
   const [rotaBase, editId] = hash.split('/');
@@ -156,18 +163,22 @@ export default function App() {
 
   const props = { db, setDb, ativo, salvar, mudar, camp, doGrupo, config, exportar, nuvem, modo: modoEf };
   const mestre = ehMestre && !camp.virtual;
-  // Mestre administra a campanha; Jogador cuida dos personagens
-  const ABAS_MESTRE = ['inicio', 'campanha', 'galeria'];
-  const DA_CAMPANHA = [['campanha', 'Visão geral'], ['mesas', 'Mesa'], ['escudo', 'Escudo']]; // mestre: tudo da campanha num lugar só
-  const abas = ehMestre ? ABAS.filter(([k]) => ABAS_MESTRE.includes(k)) : ABAS.filter(([k]) => !['campanha', 'escudo'].includes(k));
+  // Menu do topo: poucos destinos. Mestre: tudo da campanha fica nas sub-abas; jogador: tudo do personagem fica nas dele.
+  const aba = (k, l) => { const x = ABAS.find(([q]) => q === k); return [k, l || x[1], x[2]]; };
+  const DA_CAMPANHA = [['mesas', 'Sessões e mapas'], ['campanha', 'Jogadores e notas'], ['personagens', 'Fichas de NPC'], ['escudo', 'Escudo'], ['galeria', 'Galeria']];
+  const naCampanha = ehMestre && (DA_CAMPANHA.some(([d]) => d === rota) || DO_PERS.includes(rota));
+  const abas = ehMestre ? [aba('inicio', 'Campanhas'), aba('mesas', 'Sessões e mapas'), aba('campanha', 'Campanha'), aba('escudo')] : [aba('inicio'), aba('mesas'), aba('personagens'), aba('galeria')];
+  const abasTopo = ehMestre ? [['inicio', 'Campanhas'], ...(camp.virtual ? [] : [['mesas', camp.nome]])] : abas;
+  const acesa = (k) => (ehMestre && k === 'mesas' ? naCampanha : rota === k || (k === 'personagens' && DO_PERS.includes(rota)));
+  const trocarModo = () => { escolherModo(ehMestre ? 'jogador' : 'mestre'); location.hash = '#inicio'; };
 
   // link de convite: #entrar/CODIGO
   useEffect(() => {
     if (rotaBase !== 'entrar' || !editId || !nuvem.carregado) return;
     if (!nuvem.user) { nuvem.guardarConvite(editId); if (cfg.semConta) config({ semConta: false }); return; }
     nuvem.entrarComCodigo(editId)
-      .then(() => { escolherModo('jogador'); location.hash = '#mesas'; })
-      .catch(() => { location.hash = '#inicio'; });
+      .then((id) => { escolherModo('jogador'); location.hash = '#mesas/' + id; })
+      .catch((e) => { try { sessionStorage.setItem('rpg:erroConvite', e.message); } catch { /* ok */ } escolherModo('jogador'); location.hash = '#inicio'; });
   }, [rotaBase, editId, nuvem.carregado, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (nuvem.disponivel && !nuvem.carregado) return <div className="login" aria-busy="true" />;
@@ -175,7 +186,7 @@ export default function App() {
     return <DialogProvider><Login nuvem={nuvem} convite={rotaBase === 'entrar'} semConta={() => config({ semConta: true })} /></DialogProvider>;
   }
   if (nuvem.user && !modo && rotaBase !== 'entrar') {
-    return <DialogProvider><EscolhaModo db={db} setDb={setDb} nuvem={nuvem} escolher={escolherModo} /></DialogProvider>;
+    return <DialogProvider><EscolhaModo nuvem={nuvem} escolher={escolherModo} /></DialogProvider>;
   }
 
   return (
@@ -183,28 +194,15 @@ export default function App() {
       <header className="top">
         <div className="wrap top-in">
           <a className="logo" href="#inicio" aria-label="RPG Fichas — início">
-            <svg className="logo-mark" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 2v6l9-1M12 8L3 7M12 8l5 9H7zM7 17l-4 0M17 17l4 0M12 22v-5" /></svg>
-            <span className="disp">RPG Fichas</span>
+            <Simbolo className="logo-mark" />
+            <span className="disp marca-nome" data-t="RPG Fichas">RPG Fichas</span>
           </a>
           <nav className="tabs" aria-label="Seções">
-            {abas.filter(([k]) => !DO_PERS.includes(k)).map(([k, l]) => (
-              <a key={k} href={'#' + k} className={'tab' + (rota === k || (ehMestre && k === 'campanha' && DA_CAMPANHA.some(([d]) => d === rota)) ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
-            ))}
-            {!ehMestre && (<>
-            <span className="tabs-sep" aria-hidden="true" />
-            <div className={'tabs-pers' + (DO_PERS.includes(rota) ? ' on' : '')}>
-              <a href="#personagens" className="tabs-quem" title="Trocar personagem">
-                {ativo ? <><Avatar c={ativo} size={26} /><span className="ellipsis">{ativo.nome || 'Sem nome'}</span></> : <span className="muted">Nenhum personagem</span>}
-              </a>
-              {ABAS.filter(([k]) => DO_PERS.includes(k)).map(([k, l]) => (
-                <a key={k} href={'#' + k} className={'tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>
-              ))}
-            </div>
-            </>)}
+            {abasTopo.map(([k, l]) => <a key={k} href={'#' + k} className={'tab' + (acesa(k) ? ' on' : '') + (ehMestre && k === 'mesas' ? ' nome' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>)}
           </nav>
           {(
-            <button type="button" className={'modo-pill ' + modoEf} onClick={() => { if (nuvem.user) escolherModo(null); else { escolherModo(ehMestre ? 'jogador' : 'mestre'); location.hash = '#mesas'; } }} title="Trocar entre mestre e jogador">
-              {ehMestre ? 'Mestre' : 'Jogador'}<span className="modo-trocar">trocar</span>
+            <button type="button" className={'modo-pill ' + modoEf} onClick={trocarModo} title={ehMestre ? 'Ver o site como jogador' : 'Ver o site como mestre'}>
+              {ehMestre ? 'Mestre' : 'Jogador'}<span className="modo-trocar">mudar para {ehMestre ? 'jogador' : 'mestre'}</span>
             </button>
           )}
           {nuvem.disponivel && (
@@ -217,22 +215,20 @@ export default function App() {
           </a>
         </div>
       </header>
-      {rota !== 'inicio' && ehMestre && <CampanhaBar db={db} setDb={setDb} camp={camp} nuvem={nuvem} modo={modoEf} />}
-      {ehMestre && DA_CAMPANHA.some(([d]) => d === rota) && (
+      {naCampanha && <CampanhaBar db={db} setDb={setDb} camp={camp} nuvem={nuvem} semCodigo={rota === 'mesas'} />}
+      {naCampanha && !camp.virtual && (
         <nav className="wrap camp-sub" aria-label="Seções da campanha">
-          {DA_CAMPANHA.map(([k, l]) => <a key={k} href={'#' + k} className={'camp-sub-tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>)}
+          {DA_CAMPANHA.map(([k, l]) => <a key={k} href={'#' + k} className={'camp-sub-tab' + (rota === k || (k === 'personagens' && DO_PERS.includes(rota)) ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{l}</a>)}
         </nav>
       )}
       {DO_PERS.includes(rota) && (
         <div className="contexto">
           <div className="wrap contexto-in">
-            <a href="#inicio" className="contexto-camp cap">← {ehMestre ? camp.nome : 'Início'}</a>
-            {mestre && <span className="badge-mestre cap">Mestre</span>}
-            <span className="muted" aria-hidden="true">›</span>
+            <a href="#personagens" className="contexto-camp">← {mestre ? 'Fichas de NPC' : 'Personagens'}</a>
             {ativo ? (
               <>
                 <Avatar c={ativo} size={30} />
-                <span className="contexto-txt"><span className="muted small">{(ABAS.find(([k]) => k === rota) || [])[1]} de</span> <b className="disp">{nomeCompleto(ativo)}</b></span>
+                <span className="contexto-txt"><b className="disp">{nomeCompleto(ativo) || 'Sem nome'}</b></span>
                 {!ehMestre && <a href="#personagens" className={'contexto-tag' + (camp.virtual ? ' solo' : '')} title="Mudar campanha do personagem">{camp.virtual ? 'Sem campanha' : camp.nome}</a>}
                 {doGrupo.length > 1 && (
                   <select className="field slim contexto-sel" aria-label="Trocar personagem" value={ativo.id} onChange={(ev) => setDb((d) => ({ ...d, ativo: ev.target.value }))}>
@@ -241,7 +237,11 @@ export default function App() {
                 )}
               </>
             ) : <a href="#personagens" className="small">Escolha um personagem</a>}
+            {!ehMestre && ativo && !camp.virtual && <a href="#mesa" className="btn sm solid contexto-jogar">Ir para a mesa</a>}
           </div>
+          <nav className="wrap camp-sub pers-sub" aria-label="Seções do personagem">
+            {DO_PERS.map((k) => <a key={k} href={'#' + k} className={'camp-sub-tab' + (rota === k ? ' on' : '')} aria-current={rota === k ? 'page' : undefined}>{aba(k)[1]}</a>)}
+          </nav>
         </div>
       )}
 
@@ -267,9 +267,10 @@ export default function App() {
       )}
 
       <main key={rota + camp.id} className="wrap page page-in">
+        <Suspense fallback={<p className="muted">Abrindo…</p>}>
         {rota === 'inicio' && <Inicio {...props} />}
         {rota === 'dados' && <div className="narrow stack"><a className="btn voltar" href="#inicio">← Voltar</a><section className="head" style={{ marginBottom: 0 }}><h1 className="disp">Rolador de dados</h1></section><section className="panel"><Bandeja /></section></div>}
-        {rota === 'mesas' && <Mesas {...props} />}
+        {rota === 'mesas' && <Mesas {...props} alvo={editId} />}
         {rota === 'mesa' && <Suspense fallback={<p className="muted">Preparando a mesa…</p>}><Mesa {...props} sessaoId={editId} /></Suspense>}
         {rota === 'campanha' && <Campanha {...props} />}
         {rota === 'escudo' && <Escudo {...props} />}
@@ -280,6 +281,7 @@ export default function App() {
         {rota === 'sessoes' && <Sessoes {...props} />}
         {rota === 'galeria' && <Galeria {...props} />}
         {rota === 'ajustes' && <Ajustes {...props} />}
+        </Suspense>
       </main>
 
       {toast > 0 && pilha.current.length > 0 && (
@@ -292,7 +294,7 @@ export default function App() {
 
       <nav className="bottomnav" aria-label="Seções">
         {abas.map(([k, l, d]) => (
-          <a key={k} href={'#' + k} className={rota === k ? 'on' : ''} aria-current={rota === k ? 'page' : undefined}>
+          <a key={k} href={'#' + k} className={rota === k || (!ehMestre && k === 'personagens' && DO_PERS.includes(rota)) || (ehMestre && k === 'campanha' && ['personagens', 'galeria', ...DO_PERS].includes(rota)) ? 'on' : ''} aria-current={rota === k ? 'page' : undefined}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
             <span>{l}</span>
           </a>

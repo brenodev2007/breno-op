@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, apagarArquivo } from '../nuvem.js';
+import { gravarDado, lerDado } from '../armazem.js';
 import { ajustarMapa, VERSAO_MAPA } from './mapas.js';
 import { criarHistorico, compartilhar } from './historico.js';
 import { diferenca, aplicar, reaplicar } from './sincronia.js';
@@ -10,8 +11,8 @@ export const TAB0 = { cols: 40, rows: 28, mapa: null, tokens: [], vMapa: VERSAO_
 const chaveLocal = (id) => 'rpgfichas:tabuleiro:' + (id || 'teste');
 // tabuleiro salvo → pronto para usar (mapas antigos crescem para o tamanho novo)
 const abrir = (d) => ajustarMapa({ mapa: null, tokens: [], ...d, cols: d.cols || 20, rows: d.rows || 14 });
-const lerLocal = (id) => { try { const d = JSON.parse(localStorage.getItem(chaveLocal(id))); if (!d) return { ...TAB0 }; const n = abrir(d); if (n.vMapa !== d.vMapa) gravarLocal(id, n); return n; } catch { return { ...TAB0 }; } };
-const gravarLocal = (id, t) => { try { localStorage.setItem(chaveLocal(id), JSON.stringify(t)); } catch { /* sem espaço */ } };
+const lerLocal = (id) => { try { const d = JSON.parse(lerDado(chaveLocal(id))); if (!d) return { ...TAB0 }; const n = abrir(d); if (n.vMapa !== d.vMapa) gravarLocal(id, n); return n; } catch { return { ...TAB0 }; } };
+const gravarLocal = (id, t) => gravarDado(chaveLocal(id), JSON.stringify(t));
 
 // Estado do tabuleiro. Na nuvem: ao vivo para todos da campanha. Sem nuvem: tabuleiro de teste local.
 export function useTabuleiro({ camp, nuvem, mestre }) {
@@ -84,10 +85,13 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     }
     let vivo = true, caiu = false;
     tabRef.current = null; enviado.current = null; fila.current = []; seqBanco.current = 0;
-    const buscar = async () => { const { data } = await supabase.from('tabuleiros').select('dados').eq('campanha_id', camp.nuvemId).maybeSingle(); if (vivo && data && tabRef.current) receber(data.dados); };
+    const buscar = async () => { const { data } = await supabase.from('tabuleiros').select('dados').eq('campanha_id', camp.nuvemId).maybeSingle(); if (vivo && data) receber(data.dados); return !!data; };
+    // jogador: sem resposta do banco ainda não dá para saber se o personagem está no mapa; tenta de novo em vez de mostrar um mapa vazio
+    let tentar = null; const insistir = () => { tentar = setTimeout(async () => { if (!vivo || tabRef.current) return; try { await buscar(); } catch { /* tenta de novo */ } if (vivo && !tabRef.current) insistir(); }, 2000); };
     (async () => {
       const { data, error } = await supabase.from('tabuleiros').select('dados').eq('campanha_id', camp.nuvemId).maybeSingle();
       if (!vivo) return;
+      if (error && error.code !== 'PGRST205' && !mestre) { setErro('Não foi possível carregar o mapa (' + error.message + '). Tentando de novo…'); insistir(); return; }
       if (error) { setErro(error.code === 'PGRST205' ? 'O tabuleiro ainda não foi criado no banco (rode o supabase/005_tabuleiro.sql).' : error.message); por({ ...TAB0 }); return; }
       if (data) {
         receber(data.dados); const n = tabRef.current;
@@ -96,7 +100,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
       else if (mestre) {
         await supabase.from('tabuleiros').insert({ campanha_id: camp.nuvemId, dados: TAB0 });
         enviado.current = { ...TAB0 }; por({ ...TAB0 });
-      } else { enviado.current = { ...TAB0 }; por({ ...TAB0 }); }
+      } else insistir();
     })();
     const ch = supabase.channel('tab-' + camp.nuvemId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tabuleiros', filter: 'campanha_id=eq.' + camp.nuvemId }, (p) => {
@@ -114,7 +118,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     Promise.resolve(supabase.realtime.setAuth()).catch(() => {}).then(() => { if (vivo) cv.subscribe((s) => { canal.current = s === 'SUBSCRIBED' ? cv : null; }); });
     const voltou = () => { if (document.visibilityState === 'visible') buscar(); };
     document.addEventListener('visibilitychange', voltou);
-    return () => { if (mestre) { clearTimeout(relogio.current); despachar(); } vivo = false; canal.current = null; document.removeEventListener('visibilitychange', voltou); supabase.removeChannel(ch); supabase.removeChannel(cv); };
+    return () => { clearTimeout(tentar); if (mestre) { clearTimeout(relogio.current); despachar(); } vivo = false; canal.current = null; document.removeEventListener('visibilitychange', voltou); supabase.removeChannel(ch); supabase.removeChannel(cv); };
   }, [naNuvem, camp.id, camp.nuvemId, mestre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // alterações estruturais (só mestre): adicionar/remover boneco, mapa, tamanho
@@ -218,6 +222,26 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     return true;
   }, [naNuvem, editar, camp.nuvemId]);
 
+  // o jogador tira o próprio personagem do mapa (o mestre usa "remover")
+  const falta11 = (e) => (e.code === 'PGRST202' || /could not find the function/i.test(e.message) ? 'Isso precisa do supabase/011_personagem_no_mapa.sql. Peça ao mestre para rodar esse arquivo no Supabase.' : e.message);
+  const sair = useCallback(async (id) => {
+    const tirar = (n) => { n.tokens = n.tokens.filter((t) => t.id !== id); };
+    if (!naNuvem || mestre) { editar(tirar); return true; }
+    const tok = (tabRef.current || TAB0).tokens.find((t) => t.id === id);
+    mudar((t) => { const n = { ...t }; tirar(n); return n; });
+    const { error } = await supabase.rpc('sair_tabuleiro', { c: camp.nuvemId, t: id });
+    if (!error) return true;
+    setErro(falta11(error)); if (tok) mudar((t) => (t.tokens.some((k) => k.id === id) ? t : { ...t, tokens: [...t.tokens, tok] }));
+    return false;
+  }, [naNuvem, mestre, editar, mudar, camp.nuvemId]);
+  const deitar = useCallback(async (id, sim) => {
+    const aplicar = (n) => { const t = n.tokens.find((k) => k.id === id); if (t) t.deitado = sim; };
+    if (!naNuvem || mestre) { editar(aplicar); return; }
+    mudar((t) => { const n = copiaTokens(t); aplicar(n); return n; });
+    const { error } = await supabase.rpc('deitar_token', { c: camp.nuvemId, t: id, deitado: sim });
+    if (error) { setErro(falta11(error)); mudar((t) => { const n = copiaTokens(t), k = n.tokens.find((x) => x.id === id); if (k) k.deitado = !sim; return n; }); }
+  }, [naNuvem, mestre, editar, mudar, camp.nuvemId]);
+
   // Depois de trocar mapa/token: se o arquivo antigo não é mais usado em lugar nenhum, apaga do Storage
   const limparOrfao = useCallback((url, outrosUsos = '') => {
     if (!naNuvem || !url || typeof url !== 'string' || url.startsWith('idb:') || url.startsWith('data:') || url.startsWith('blob:')) return;
@@ -227,5 +251,5 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     }, 2500);
   }, [naNuvem, nuvem.user]);
 
-  return { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
+  return { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, sair, deitar, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
 }

@@ -3,7 +3,6 @@ import { lerImagem, uid, agora, tamanhoDB } from '../store.js';
 import { Modal, useDialog } from '../components/Modal.jsx';
 
 const TAGS = ['Mapa', 'Pista', 'NPC', 'Lugar', 'Criatura', 'Outro'];
-const LIMITE = 5 * 1024 * 1024; // ~5 MB, limite típico do localStorage
 const mb = (b) => (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
 
 // Galeria de imagens da campanha (mapas, pistas, NPCs…)
@@ -41,9 +40,6 @@ export default function Galeria({ db, setDb, camp, doGrupo }) {
     }
     setEnviando(0);
     if (novas.length < files.length) dialog.avisar({ titulo: 'Algumas imagens falharam', mensagem: `${files.length - novas.length} arquivo(s) não puderam ser lidos. Use JPG, PNG ou WebP.` });
-    const total = usado + novas.reduce((s, g) => s + g.url.length, 0);
-    if (total > LIMITE * 0.95 && !(await dialog.confirmar({ titulo: 'Espaço quase cheio', ok: 'Adicionar mesmo assim',
-      mensagem: `O navegador guarda cerca de 5 MB. Com essas imagens ficaria em ${mb(total)} e pode não salvar. Faça um backup antes ou remova imagens antigas.` }))) return;
     setDb((d) => ({ ...d, galeria: [...novas, ...d.galeria] }));
   };
   const editar = (k) => (ev) => { const v = ev.target.value; setDb((d) => ({ ...d, galeria: d.galeria.map((g) => (g.id === atual.id ? { ...g, [k]: v } : g)) })); };
@@ -80,7 +76,7 @@ export default function Galeria({ db, setDb, camp, doGrupo }) {
         <div className="chips-scroll" style={{ marginBottom: 0 }}>
           {['Todas', ...TAGS].map((t) => <button key={t} type="button" className={'btn sm' + (filtro === t ? ' solid' : '')} onClick={() => setFiltro(t)}>{t}</button>)}
         </div>
-        <span className={'muted small ml' + (usado > LIMITE * 0.8 ? ' err' : '')} title="Espaço usado no navegador por todos os dados">Espaço usado: {mb(usado)} de ~5 MB</span>
+        <span className={'muted small ml'} title="Espaço usado no navegador por todos os dados">Espaço usado: {mb(usado)}</span>
       </div>
 
       {todas.length === 0 ? (

@@ -1,7 +1,7 @@
 // Service worker do RPG Fichas: deixa o app funcionar offline.
 // - Página (navegação): rede primeiro, cópia em cache se estiver offline.
 // - Arquivos do app (js/css/ícones) e fontes do Google: cache primeiro.
-const VERSAO = 'rpg-fichas-v2';
+const VERSAO = 'rpg-fichas-v3';
 const MIDIA = 'rpg-fichas-midia-v1'; // modelos, texturas e fotos: mude o número se trocar um arquivo mantendo o nome
 const BASE = new URL('./', self.location).href;
 const ESSENCIAIS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];

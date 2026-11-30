@@ -17,11 +17,15 @@ import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
 import { MAPAS, aplicarPreset, casaLivre } from '../grid/mapas.js';
-import { minhaSessao, lerSessoes, usePedidos, codigoMesa, TIPOS_PEDIDO } from '../grid/sessaoMesa.js';
-import { EntrarMesa } from './Mesas.jsx';
+import { abrirSessao, minhaSessao, lerSessoes, usePedidos, codigoMesa, TIPOS_PEDIDO } from '../grid/sessaoMesa.js';
+import Elenco, { LugaresJogadores, useArquivosNoElenco } from '../grid/Elenco.jsx';
+import { casasAbertas, ehOculto, elencoDe, fantasmas, mudarElenco, PREFIXO, proximoNumero, tokenDoElenco, visivelNaCasa } from '../grid/elenco.js';
+import { textoDaPlaca } from '../grid/construcao.js';
+import { EntrarMesa } from '../components/CampanhaBar.jsx';
 import { CATALOGO } from '../grid/catalogo.js';
 import { useAoVivo } from '../grid/aoVivo.js';
-import { tocarAmbiente, pararAmbiente, liberarAudio } from '../grid/somAmbiente.js';
+import { DUR_HORROR, dispararHorror } from '../grid/horror.js';
+import { tocarAmbiente, pararAmbiente, liberarAudio, somHorror } from '../grid/somAmbiente.js';
 import { useBiblioteca, tokenDe, imagensDe } from '../grid/biblioteca.js';
 import Arquivos, { TIPO_ARRASTO, TIPO_NPC, TIPO_MEU, Formas, itensDeArquivos, subirImagens } from '../grid/Arquivos.jsx';
 import { FASES } from '../regras.js';
@@ -50,41 +54,47 @@ export default function Mesa(props) {
     ver(); const t = setInterval(ver, sessao && sessao.dentro ? 15000 : 5000); window.addEventListener('storage', ver);
     return () => { clearInterval(t); window.removeEventListener('storage', ver); };
   }, [ver, !!(sessao && sessao.dentro)]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (erro && !sessao) return <Aviso txt={'Não foi possível abrir a mesa: ' + erro} link="#mesas" botao="← Voltar para Mesas" />;
+  if (erro && !sessao) return <Aviso txt={'Não foi possível abrir a mesa: ' + erro} link="#mesas" botao="← Voltar" />;
   if (!sessao) return <p className="muted">Abrindo a mesa…</p>;
   if (!sessao.dentro) return (
     <div className="stack">
-      <a className="btn voltar" href="#mesas">← Voltar para Mesas</a>
+      <a className="btn voltar" href="#inicio">← Voltar</a>
       <section className="head" style={{ marginBottom: 0 }}><h1 className="disp">{camp.nome}</h1></section>
       <p className="muted" style={{ margin: 0 }}>{sessao.id ? `Sessão ${sessao.numero}${sessao.titulo ? ' — ' + sessao.titulo : ''} está aberta.` : 'O mestre ainda não abriu a sessão. Esta tela entra sozinha quando ele abrir.'}</p>
       {local && !sessao.entrou && <EntrarMesa db={db} nuvem={nuvem} aoEntrar={ver} />}
     </div>
   );
-  return <Tabuleiro {...props} sessao={sessao} sessaoId={euMestre ? sessaoId : null} euMestre={euMestre} local={local} />;
+  return <Tabuleiro {...props} sessao={sessao} sessaoId={euMestre ? sessaoId : null} euMestre={euMestre} local={local} verSessao={ver} />;
 }
 
 // Mesa: o cenário ocupa a tela; no topo, poucos botões que abrem um painel por vez.
 function Tabuleiro(props) {
-  const { camp, nuvem, db, ativo, sessao, sessaoId, euMestre, local } = props;
+  const { camp, nuvem, db, ativo, sessao, sessaoId, euMestre, local, verSessao } = props;
   const dialog = useDialog();
   const eu = nuvem.user && nuvem.user.id;
-  const { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, limparOrfao, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, sair, deitar, limparOrfao: limparOrfao0, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const limparOrfao = (u, o = '') => limparOrfao0(u, o + JSON.stringify(camp.admin || {})); // o elenco preparado também usa imagens
   const [tirado, setTirado] = useState(null); // último monstro tirado do tabuleiro (para desfazer)
   useEffect(() => { if (!tirado) return undefined; const t = setTimeout(() => setTirado(null), 6000); return () => clearTimeout(t); }, [tirado]);
   const nomeUser = (nuvem.user && nuvem.user.user_metadata && nuvem.user.user_metadata.nome) || (nuvem.user && nuvem.user.email && nuvem.user.email.split('@')[0]) || (euMestre ? 'Mestre' : (ativo && ativo.nome) || 'Jogador');
-  const aoVivo = useAoVivo({ cid: local ? null : camp.nuvemId, user: nuvem.user || { id: 'local' }, nome: nomeUser, papel: euMestre ? 'mestre' : 'jogador' });
-  const perm = usePedidos({ camp, user: nuvem.user, mestre: euMestre, sessao, nome: (ativo && ativo.nome) || nomeUser });
-  const pendentes = euMestre ? perm.pedidos.filter((p) => p.estado === 'pendente').length : 0;
+  const aoVivo = useAoVivo({ cid: local ? null : camp.nuvemId, sala: local ? camp.id || 'teste' : null, user: nuvem.user || { id: 'local' }, nome: nomeUser, papel: euMestre ? 'mestre' : 'jogador' });
+  const perm = usePedidos({ camp, user: nuvem.user, mestre: euMestre, sessao, nome: (ativo && ativo.nome) || nomeUser, meuRef: ativo ? (local ? ativo.id : idNuvemDe(eu, ativo.id)) : null });
+  const pendentes = perm.paraMim.filter((p) => p.estado === 'pendente').length;
   // banco sem o 008: não há pedidos, vale a regra antiga
   const pode = (tipo, tok) => euMestre || !!sessao.legado || perm.pode(tipo, tok);
   const pedir = async (tipo, tok) => { try { await perm.pedir(tipo, tok); } catch (e) { dialog.avisar({ titulo: 'Não foi possível pedir', mensagem: e.message }); } };
   const [seguindo, setSeguindo] = useState(false);
+  const [verCasas, setVerCasas] = useState(() => { try { return localStorage.getItem('rpgfichas:casas') !== 'off'; } catch { return true; } });
+  const alternarCasas = () => setVerCasas((v) => { try { localStorage.setItem('rpgfichas:casas', v ? 'off' : 'on'); } catch { /* ok */ } return !v; });
+  const [verNomes, setVerNomes] = useState(() => { try { return localStorage.getItem('rpgfichas:nomes') === 'on'; } catch { return false; } }); // nome e vida em cima dos bonecos: desligado por padrão
+  const alternarNomes = () => setVerNomes((v) => { try { localStorage.setItem('rpgfichas:nomes', v ? 'off' : 'on'); } catch { /* ok */ } return !v; });
+  const [semAviso, setSemAviso] = useState(false); // fechou o aviso "fora do mapa"
   const [obra, setObra] = useState({ k: 'Barrel_01', mat: 'pedra' });
   const [pecaSel, setPecaSel] = useState(null);
   const [dadosAbertos, setDadosAbertos] = useState(false);
   const [ultima, setUltima] = useState(null); // último elemento colocado (para tirar na hora)
   // botão direito (sem arrastar) ou Esc: solta o boneco, o elemento e a ferramenta
-  const soltarTudo = () => { setSel(null); setPecaSel(null); setFerramenta(null); setPendente(null); setUltima(null); setSeguindo(false); };
+  const soltarTudo = () => { setSel(null); setPecaSel(null); setFerramenta(null); setPendente(null); setUltima(null); setSeguindo(false); setPondo(null); };
   const soltarRef = useRef(soltarTudo); soltarRef.current = soltarTudo;
   // Ctrl+Z / Ctrl+Y no mapa (antes do desfazer geral do app)
   useEffect(() => {
@@ -96,8 +106,26 @@ function Tabuleiro(props) {
     };
     window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true);
   }, [euMestre, desfazer, refazer]);
+  const [pecaTirada, setPecaTirada] = useState(null);
+  useEffect(() => { if (!pecaTirada) return undefined; const x = setTimeout(() => setPecaTirada(null), 6000); return () => clearTimeout(x); }, [pecaTirada]);
   const direito = useRef(null);
-  useEffect(() => { const f = (e) => { if (e.key === 'Escape' && !document.querySelector('.overlay,.sessao-gaveta')) soltarRef.current(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
+  useEffect(() => { const f = (e) => { if (e.key === 'Escape' && !document.querySelector('.overlay,.sessao-gaveta')) soltarRef.current(); if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.overlay,.sessao-gaveta') && !(/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable)) alternarCasas(); if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.overlay,.sessao-gaveta') && !(/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable)) alternarNomes(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
+  const [escondido, setEscondido] = useState(true); // põe o elenco escondido
+  const [pondo, setPondo] = useState(null); // item do elenco ou jogador sendo colocado
+  // modo cinema: só o cenário, sem botões nem nomes
+  const [cinema, setCinema] = useState(false);
+  const [dica, setDica] = useState(false);
+  useEffect(() => {
+    if (!cinema) return undefined;
+    setDica(true); let t = setTimeout(() => setDica(false), 3500);
+    const f = (e) => { if (e.pointerType === 'touch') { setDica(true); clearTimeout(t); t = setTimeout(() => setDica(false), 2500); } };
+    window.addEventListener('pointerdown', f); return () => { clearTimeout(t); window.removeEventListener('pointerdown', f); };
+  }, [cinema]);
+  useEffect(() => {
+    if (!euMestre) return undefined;
+    const f = (e) => { if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.overlay,.sessao-gaveta') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return; if (e.key.toLowerCase() === 'h') setCinema((v) => !v); else if (e.key === 'Escape') setCinema(false); };
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
+  }, [euMestre]);
   const bib = useBiblioteca(euMestre ? nuvem.user : null);
   const nuvemOk = !!(nuvem.user && supabase);
   const telaRef = useRef(null); // converte ponto da tela → casa do tabuleiro (para soltar arquivos)
@@ -116,13 +144,22 @@ function Tabuleiro(props) {
   }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
   // efeitos de horror disparados pelo mestre (todos veem ao mesmo tempo)
   const [horror, setHorror] = useState({});
-  useEffect(() => aoVivo.ouvir('horror', (h) => {
-    if (h.efeito === 'blackout') { setHorror((x) => ({ ...x, blackout: !!h.ligado })); return; }
-    const dur = h.efeito === 'piscar' ? 4000 : 1400;
-    setHorror((x) => ({ ...x, [h.efeito]: Date.now() }));
-    setTimeout(() => setHorror((x) => (Date.now() - (x[h.efeito] || 0) >= dur - 50 ? { ...x, [h.efeito]: 0 } : x)), dur);
-  }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
-  const assustar = (efeito, extra) => aoVivo.enviar('horror', { efeito, ...extra });
+  const vistos = useRef(new Set());
+  const sentir = useCallback((h) => {
+    if (!h || !h.hid || vistos.current.has(h.hid)) return; vistos.current.add(h.hid);
+    if (h.efeito === 'blackout') { setHorror((x) => ({ ...x, blackout: !!h.ligado })); if (h.ligado) somHorror('blackout'); return; }
+    const dur = DUR_HORROR[h.efeito] || 1500, v = Date.now();
+    setHorror((x) => ({ ...x, [h.efeito]: v })); somHorror(h.efeito); dispararHorror(h.efeito);
+    setTimeout(() => setHorror((x) => (x[h.efeito] === v ? { ...x, [h.efeito]: 0 } : x)), dur);
+  }, []);
+  useEffect(() => aoVivo.ouvir('horror', sentir), [aoVivo.ouvir, sentir]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gravado = tab && tab.horror, viuMapa = useRef(false);
+  useEffect(() => {
+    if (!tab) return;
+    if (!viuMapa.current) { viuMapa.current = true; if (gravado) { vistos.current.add(gravado.hid); setHorror((x) => ({ ...x, blackout: !!gravado.escuro })); } return; } // ao entrar: só o blackout que ainda está ligado
+    if (gravado) { sentir(gravado); setHorror((x) => (!!x.blackout === !!gravado.escuro ? x : { ...x, blackout: !!gravado.escuro })); }
+  }, [!!tab, gravado && gravado.hid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const assustar = (efeito, extra) => { const h = { efeito, hid: uid('hr'), ...extra }; aoVivo.enviar('horror', h); editar((n) => { n.horror = { ...h, escuro: efeito === 'blackout' ? !!h.ligado : !!horror.blackout }; }); };
   // pavor do meu personagem: quanto maior o dado, mais forte a vinheta
   const pavor = !euMestre && ativo ? (estadoDe(ativo).pavor || 0) : 0;
   useEffect(() => aoVivo.ouvir('doc', (p) => { if (p.doc) setDoc(p.doc); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -233,25 +270,72 @@ function Tabuleiro(props) {
     return m;
   }, [fichas, local, db.lista, ativo, meuRef, fichasNpc, eu]);
 
+  // ao (re)abrir a mesa: se o personagem aberto não está no mapa mas outro meu está, continua com o que já está jogando
+  const conferiu = useRef(false);
+  useEffect(() => {
+    if (euMestre || local || !tab || conferiu.current) return;
+    conferiu.current = true;
+    if (tab.tokens.some((t) => t.ref && t.ref === meuRef)) return;
+    const meus = tab.tokens.filter((t) => t.dono && t.dono === eu);
+    const c = db.lista.find((x) => x.campanhaId === camp.id && meus.some((t) => t.ref === idNuvemDe(eu, x.id)));
+    if (c) props.setDb((d) => ({ ...d, ativo: c.id }), { semDesfazer: true });
+  }, [!!tab, meuRef]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const admH = adminDe(camp), sidH = euMestre && tab ? [sessaoId, sessao.id, ((tab.cenas || []).find((c) => c.id === tab.cenaAtiva) || {}).sessaoId, (admH.sessoes[0] || {}).id].find((s) => s && admH.sessoes.some((x) => x.id === s)) : null;
+  useArquivosNoElenco(euMestre ? bib : null, sidH, sidH ? elencoDe(admH, sidH) : [], salvarAdmin);
   // lanternas dissipam a fumaça aos poucos
   const revelaRef = useRef(null);
   const pausaRef = useRef(0);
   useEffect(() => { const t = setInterval(() => { if (revelaRef.current && Date.now() > pausaRef.current) revelaRef.current(); }, 1100); return () => clearInterval(t); }, []);
 
   if (!local && !camp.nuvemId) return <Aviso txt="Esta campanha ainda está sendo enviada para a nuvem. Aguarde alguns segundos…" />;
-  if (!euMestre && camp.virtual) return <Aviso txt="Seu personagem não está em nenhuma campanha. Coloque-o numa campanha para entrar na mesa." link="#personagens" botao="Ir para Personagens" />;
-  if (!tab) return <p className="muted">Preparando a mesa…</p>;
+  if (!euMestre && camp.virtual) return <Aviso txt="Seu personagem não está em nenhuma campanha. Entre com o código do mestre para jogar." link="#mesas" botao="Entrar com o código" />;
+  if (!tab) return <div className="stack"><a className="btn voltar" href="#mesas">← Voltar</a><p className="muted">{erro || 'Abrindo o mapa…'}</p></div>;
 
   const souDono = (t) => !!(t.dono && t.dono === eu) || (local && !euMestre && t.ref === meuRef);
-  const podeMover = (t) => euMestre || souDono(t) || pode('boneco', t.id) && !sessao.legado;
+  // personagem de outro jogador: só com a permissão dele. NPC: com a do mestre
+  const podeMover = (t) => euMestre || souDono(t) || (!sessao.legado && (t.tipo === 'pj' ? perm.podePersonagem(t.id) : perm.pode('boneco', t.id)));
   const podeVestir = (t) => euMestre || souDono(t);
   revelaRef.current = () => {
     if (!tab.fogLanterna || !(tab.nevoa || []).length) return;
     // cada um cuida da própria luz; o mestre cuida dos NPCs e de quem não está online
     tab.tokens.filter((t) => acesa(t) && (souDono(t) || (euMestre && !onlineIds.has(t.dono)))).forEach((t) => { const c = revelaveis(tab, t).slice(0, 14); if (c.length) revelar(t.id, c).then((ok) => { if (!ok) pausaRef.current = Date.now() + 15000; }); });
   };
+  // ---- elenco preparado pelo mestre ----
+  const adminM = adminDe(camp), cenaId = tab.cenaAtiva || 'base';
+  const sidElenco = euMestre ? [sessaoId, sessao.id, ((tab.cenas || []).find((c) => c.id === tab.cenaAtiva) || {}).sessaoId, (adminM.sessoes[0] || {}).id].find((s) => s && adminM.sessoes.some((x) => x.id === s)) : null;
+  const elenco = sidElenco ? elencoDe(adminM, sidElenco) : [];
+  const ocultos = euMestre ? fantasmas(elenco, cenaId) : [];
+  const salvarElenco = (fn) => salvarAdmin((n) => mudarElenco(n, sidElenco, (l) => l.map(fn)));
+  const tabCheio = ocultos.length ? { ...tab, tokens: [...tab.tokens, ...ocultos] } : tab;
+  const porElenco = (it, casa, some) => {
+    const c = casaLivre(tabCheio, casa); if (!c) return;
+    if (some) salvarElenco((x) => (x.id === it.id ? { ...x, lugares: [...(x.lugares || []), { id: uid('lg'), cena: cenaId, x: c.x, z: c.z, olhar: 0 }] } : x));
+    else editar((n) => { n.tokens.push(tokenDoElenco(it, uid('tk'), c.x, c.z, proximoNumero(it, n))); });
+  };
+  const revelarElenco = (ids) => {
+    const s = new Set(ids);
+    editar((n) => { elenco.forEach((it) => (it.lugares || []).forEach((l) => { if (!s.has(l.id)) return; const c = casaLivre(n, l) || l; n.tokens.push(tokenDoElenco(it, uid('tk'), c.x, c.z, proximoNumero(it, n), l.olhar || 0)); })); });
+    salvarElenco((x) => ({ ...x, lugares: (x.lugares || []).filter((l) => !s.has(l.id)) })); setSel(null);
+  };
+  const mexerOculto = (id, campos) => salvarElenco((x) => ({ ...x, lugares: (x.lugares || []).map((l) => (PREFIXO + l.id === id ? { ...l, ...campos } : l)) }));
+  const moverT = (id, x, z) => { if (!ehOculto(id)) { mover(id, x, z); return; } const t = ocultos.find((k) => k.id === id); if (t) mexerOculto(id, { x, z, olhar: Math.atan2(x - t.x, z - t.z) }); };
+  const girarT = (id, p) => { if (!ehOculto(id)) { girar(id, p); return; } const t = ocultos.find((k) => k.id === id); if (t) mexerOculto(id, { olhar: (t.olhar || 0) + p }); };
+  // ---- lugar de cada jogador ----
+  const pessoas = !euMestre ? [] : local ? db.lista.filter((c) => c.campanhaId === camp.id && !c.npc).map((c) => ({ ref: c.id, dono: null, nome: nomeCompleto(c) || 'Sem nome', c })) : fichas.filter((r) => r.dono_id !== eu).map((r) => ({ ref: r.id, dono: r.dono_id, nome: nomeCompleto(r.dados) || 'Sem nome', jogador: r.jogador, c: r.dados }));
+  const porJogador = (p, casa) => editar((n) => {
+    const t = n.tokens.find((k) => k.ref === p.ref), c = casaLivre(n, casa, t && t.id) || casa;
+    n.lugares = { ...(n.lugares || {}), [p.ref]: { x: c.x, z: c.z } };
+    if (t) { t.x = c.x; t.z = c.z; return; }
+    const e = estadoDe(p.c), forms = formasFicha(p.c), pr = p.c.imagemToken && forms.includes(p.c.imagemToken) ? p.c.imagemToken : forms[0];
+    n.tokens.push({ id: uid('tk'), ref: p.ref, dono: p.dono, nome: p.c.nome || 'PJ', tipo: 'pj', cor: ['#2f5d7c', '#3f6b51', '#6b4f8a', '#a8752f', '#2e6f6b'][n.tokens.length % 5], altura: 1, pele: n.tokens.length % 5, pv: e.pv, pvMax: +p.c.pv || 0, x: c.x, z: c.z, olhar: 0, ...(forms.length ? { imagens: forms, imagem: pr } : {}) });
+  });
+  const tirarJogador = (id, ref) => { editar((n) => { n.tokens = n.tokens.filter((t) => t.id !== id); if (n.lugares) { n.lugares = { ...n.lugares }; delete n.lugares[ref]; } }); if (sel === id) setSel(null); };
+  const preparando = euMestre && sessaoId && sessao.id !== sessaoId && adminM.sessoes.find((s) => s.id === sessaoId);
+  const iniciarSessao = async () => { try { await abrirSessao(camp, nuvem.user, preparando); verSessao(); } catch (e) { dialog.avisar({ titulo: 'Não foi possível iniciar', mensagem: e.message }); } };
   // só o mestre, e só monstros/NPCs (personagens dos jogadores ficam)
   const apagarToken = (id) => {
+    if (ehOculto(id)) { salvarElenco((it) => ({ ...it, lugares: (it.lugares || []).filter((l) => PREFIXO + l.id !== id) })); if (sel === id) setSel(null); return; }
     const tok = remover(id); if (!tok) return;
     if (sel === id) setSel(null);
     setTirado(tok);
@@ -260,7 +344,7 @@ function Tabuleiro(props) {
     const tok = tirado; setTirado(null); if (!tok) return;
     editar((n) => { if (!n.tokens.some((t) => t.id === tok.id)) n.tokens.push(tok); });
   };
-  const selTok = sel ? tab.tokens.find((t) => t.id === sel) : null;
+  const selTok = sel ? tabCheio.tokens.find((t) => t.id === sel) : null;
 
   // ---- biblioteca → tabuleiro (estilo tabletop) ----
   // põe itens da biblioteca a partir de uma casa (ou do centro), cada um na casa livre mais próxima
@@ -287,6 +371,7 @@ function Tabuleiro(props) {
     }
     if (!euMestre) return;
     const npc = e.dataTransfer.getData(TIPO_NPC);
+    if (npc) { try { const d = JSON.parse(npc), it = d.fonte === 'elenco' && elenco.find((x) => x.id === d.id); if (it) { if (it.nome) porElenco(it, casa, escondido); return; } } catch { /* não é do elenco */ } }
     if (npc) { const it = itemDoArrasto(npc, admin, fichasNpc, refNpc); if (it) porItens([it], casa); return; }
     const id = e.dataTransfer.getData(TIPO_ARRASTO);
     if (id) { const it = bib.itens.find((x) => x.id === id); if (it) porItens([it], casa); return; }
@@ -318,7 +403,9 @@ function Tabuleiro(props) {
     } catch (err) { dialog.avisar({ titulo: 'Não foi possível usar a imagem', mensagem: err.message || String(err) }); }
   };
   const nevoaSet = new Set(tab.nevoa || []);
-  const visiveis = euMestre ? tab.tokens : tab.tokens.filter((t) => souDono(t) || !nevoaSet.has(t.x + ',' + t.z));
+  // telhados abertos: onde está o meu personagem (para o mestre, onde há personagem de jogador ou o boneco escolhido)
+  const abertasL = casasAbertas(tab, tabCheio.tokens.filter((t) => (euMestre ? (t.tipo === 'pj' && !cinema) || t.id === sel : souDono(t))));
+  const visiveis = euMestre && !cinema ? tabCheio.tokens : tab.tokens.filter((t) => souDono(t) || (!nevoaSet.has(t.x + ',' + t.z) && (euMestre || visivelNaCasa(tab, t, abertasL))));
   const tokensVivos = { ...tab, tokens: visiveis.map((t) => (t.ref && vivo[t.ref] ? { ...t, ...vivo[t.ref] } : t)) };
   const combate = tab.combate && tab.combate.ativo ? tab.combate : null;
   const agiram = new Set(combate ? combate.agiram || [] : []);
@@ -326,9 +413,12 @@ function Tabuleiro(props) {
 
   // cliques com ferramenta: tochas e marcações
   const clicarCasa = (c) => {
-    if (ferramenta === 'tirar') return;
+    if (ferramenta === 'colocar') { setFerramenta(null); if (casaLivre(tab, c)) entrarNoTabuleiro(c); return; }
+    if (ferramenta === 'elenco' && pondo) { const it = elenco.find((x) => x.id === pondo.id); if (it) porElenco(it, c, escondido); return; }
+    if (ferramenta === 'jogador' && pondo) { porJogador(pondo, c); setFerramenta(null); setPondo(null); return; }
+    if (ferramenta === 'chegada') { editar((n) => { n.entrada = [c.x, c.z]; }); setFerramenta(null); return; }
     if (ferramenta === 'peca') { const id = uid('pc'); setUltima(id); editar((n) => { n.pecas = [...(n.pecas || []), { id, k: obra.k, ...(obra.url ? { url: obra.url, nome: obra.nome } : {}), x: c.x, z: c.z, r: obra.variar ? Math.random() * 6.28 : 0, s: obra.variar ? Math.round((0.8 + Math.random() * 0.45) * 20) / 20 : 1, y: (CATALOGO[obra.k] || {}).alto || 0 }]; }); if (!obra.varios) { setFerramenta(null); setPecaSel(id); setSel(null); } return; }
-    if (!ferramenta && pecaSel) { editar((n) => { const p = (n.pecas || []).find((k) => k.id === pecaSel); if (p) { p.x = c.x; p.z = c.z; } }); return; }
+    if (!ferramenta && pecaSel) { setPecaSel(null); return; }
     if (ferramenta === 'luz') { editar((n) => { n.luzes = n.luzes || []; if (!n.luzes.some((l) => l.x === c.x && l.z === c.z)) n.luzes.push({ id: uid('luz'), x: c.x, z: c.z, cor: '#ffb35c', raio: 5 }); }); return; }
     if (ferramenta === 'area') {
       if (area.forma === 'circulo') { editar((n) => { n.marcas = [...(n.marcas || []), { id: uid('mk'), tipo: 'circulo', x: c.x, z: c.z, raio: area.raio, cor: area.cor }]; }); return; }
@@ -361,7 +451,10 @@ function Tabuleiro(props) {
     const doc = d.imagem && d.imagem.startsWith('data:') && d.imagem.length > 180000 ? { ...d, imagem: null } : d;
     if (euMestre) aoVivo.enviar('doc', { doc }); else setDoc(doc);
   };
-  const meuToken = tab.tokens.find((t) => meuRef && t.ref === meuRef);
+  // meu boneco: o do personagem aberto. Se a ligação com a ficha se perdeu, vale o boneco que é meu
+  const doMeu = tab.tokens.find((t) => meuRef && t.ref === meuRef);
+  const meuToken = doMeu || (!euMestre && !local ? tab.tokens.find((t) => t.dono && t.dono === eu && !db.lista.some((x) => idNuvemDe(eu, x.id) === t.ref)) : undefined);
+  const tirarMeu = async (id) => { if (sel === id) setSel(null); setSeguindo(false); setSemAviso(false); await sair(id); };
 
   // formas (imagens) do meu personagem: ficam na ficha e vão junto para o boneco
   const minhasFormas = ativo ? (formasFicha(ativo).length ? formasFicha(ativo) : meuToken ? imagensDe(meuToken) : []) : [];
@@ -374,7 +467,9 @@ function Tabuleiro(props) {
   // entra no tabuleiro (na casa onde soltou, se arrastou) já com as formas
   const entrarNoTabuleiro = async (casa) => {
     if (!ativo || !meuRef) return;
-    const c = casaLivre(tab, casa) || { x: 1, z: 1 };
+    if (tab.tokens.some((t) => t.ref === meuRef)) return;
+    const lug = (tab.lugares || {})[meuRef];
+    const c = casaLivre(tab, casa || lug || (tab.entrada ? { x: tab.entrada[0], z: tab.entrada[1] } : null)) || { x: 1, z: 1 };
     const forms = minhasFormas; const principal = ativo.imagemToken && forms.includes(ativo.imagemToken) ? ativo.imagemToken : forms[0];
     const ordem = principal ? [principal, ...forms.filter((u) => u !== principal)] : forms;
     if (local) {
@@ -383,6 +478,7 @@ function Tabuleiro(props) {
       return;
     }
     setEntrando(true);
+    if (nuvem.enviarAgora) await nuvem.enviarAgora(); // a ficha precisa estar na campanha também no banco
     let { error } = await supabase.rpc('entrar_tabuleiro', { c: cid, p: meuRef, nx: c.x, nz: c.z, imgs: ordem.length ? ordem : null });
     // banco sem o 007: entra do jeito antigo (canto do mapa, sem as formas)
     if (error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message))) ({ error } = await supabase.rpc('entrar_tabuleiro', { c: cid, p: meuRef }));
@@ -402,28 +498,32 @@ function Tabuleiro(props) {
   const admin = adminDe(camp);
   const comCampanha = !camp.virtual;
   // topo: poucos grupos; cada um abre um painel com no máximo quatro abas
+  const ORDEM_P = ['bonecos', 'inimigos', 'npcs', 'lugares', 'arquivos'];
   const GRUPOS = euMestre ? [
-    ['personagens', 'Personagens', ICONES.npcs, [['bonecos', 'No mapa'], ['adicionar', 'Adicionar'], comCampanha && ['npcs', 'NPCs'], ['arquivos', 'Arquivos']]],
+    ['personagens', 'Personagens', ICONES.npcs, [['bonecos', 'No mapa'], comCampanha && ['inimigos', 'Inimigos'], comCampanha && ['npcs', 'NPCs'], ['lugares', 'Jogadores'], ['arquivos', 'Arquivos']].sort((a, b) => ORDEM_P.indexOf((a || [])[0]) - ORDEM_P.indexOf((b || [])[0]))],
     ['cenario', 'Cenário', ICONES.mapas, [['mapas', 'Mapas'], ['construir', 'Construir'], ['nevoa', 'Fumaça'], ['ambiente', 'Ambiente'], ['mapa', 'Ajustes']]],
     ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['horror', 'Horror'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
     ['jogadores', 'Jogadores', ICONES.grupo, [['grupo', 'Grupo'], ['pedidos', 'Pedidos']]],
     ['codigo', 'Código', 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', [['codigos', 'Código']]]
   ] : [
-    ['personagem', 'Personagem', ICONES.ficha, [['ficha', 'Ficha'], ['boneco', 'Aparência'], ['lanterna', 'Lanterna']]],
+    ['personagem', 'Personagem', ICONES.ficha, [['ficha', 'Ficha'], ['boneco', 'No mapa'], ['lanterna', 'Lanterna']]],
     ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['regras', 'Regras']]],
-    ['pedidos', 'Pedidos', ICONES.grupo, [['pedir', 'Pedir permissão'], ['mesa', 'Na mesa']]]
+    ['jogadores', 'Permissões', ICONES.grupo, [['pedir', 'Pedir'], ['responder', 'Meu personagem'], ['mesa', 'Na mesa']]]
   ];
   GRUPOS.forEach((g) => { g[3] = g[3].filter(Boolean); });
   const grupo = GRUPOS.find((g) => g[3].some(([k]) => k === aba));
   const construindo = euMestre && aba === 'construir';
   const voltarPainel = () => { setPecaSel(null); setFerramenta(null); setPendente(null); if (grupo && grupo[3][0][0] !== aba) setAba(grupo[3][0][0]); else setAba(null); };
   const tirarPeca = (id) => { editar((n) => { n.pecas = (n.pecas || []).filter((k) => k.id !== id); }); if (pecaSel === id) setPecaSel(null); if (ultima === id) setUltima(null); };
+  const tirarComAviso = (id) => { const p = (tab.pecas || []).find((k) => k.id === id); if (!p) return; tirarPeca(id); setPecaTirada({ ...p, nome: (CATALOGO[p.k] || {}).nome || p.nome || 'Elemento' }); };
   const pecaAtiva = construindo ? (tab.pecas || []).find((k) => k.id === (pecaSel || (ferramenta === 'peca' ? ultima : null))) : null;
   const alvoSeguir = seguindo ? (selTok && podeMover(selTok) ? selTok : meuToken) : null;
-  const irCriar = () => { try { sessionStorage.setItem('rpg:voltar', '#mesa'); } catch { /* ok */ } location.hash = '#personagens'; };
+  const irCriar = () => { location.hash = '#mesas/' + (camp.nuvemId || camp.id); };
 
   return (
-    <div className={'sessao tt' + (grupo ? ' com-painel' : '')}>
+    <div className={'sessao tt' + (grupo && !cinema ? ' com-painel' : '') + (cinema ? ' cinema' : '')}>
+      <div className={'tt-barras' + (cinema ? ' on' : '')} aria-hidden="true"><i /><i /></div>
+      {cinema && <button type="button" className={'tt-sair-cinema' + (dica ? ' on' : '')} onClick={() => setCinema(false)}>Mostrar botões <kbd>H</kbd></button>}
       <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '') + (horror.tremor ? ' horror-tremor' : '')}
           onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSoltando(false); }}
@@ -431,14 +531,18 @@ function Tabuleiro(props) {
           onContextMenu={(e) => e.preventDefault()}
           onMouseDownCapture={(e) => { direito.current = e.button === 2 ? [e.clientX, e.clientY] : null; }}
           onMouseUpCapture={(e) => { const d = direito.current; if (e.button !== 2 || !d) return; direito.current = null; if (Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6) soltarTudo(); }}>
-          {horror.piscar ? <div key={horror.piscar} className="horror-camada horror-piscar" aria-hidden="true" /> : null}
-          {horror.blackout && <div className={"horror-camada horror-blackout" + (euMestre ? " mestre" : "")} aria-hidden="true">{euMestre && <span className="small">Blackout ligado (os jogadores não veem nada)</span>}</div>}
+          {horror.piscar ? <div key={'p' + horror.piscar} className="horror-camada horror-piscar" aria-hidden="true" /> : null}
+          {horror.vulto ? <div key={'v' + horror.vulto} className="horror-camada horror-vulto" aria-hidden="true"><i /></div> : null}
+          {horror.sussurro ? <div key={'s' + horror.sussurro} className="horror-camada horror-sussurro" aria-hidden="true" /> : null}
+          {horror.tremor ? <div key={'t' + horror.tremor} className="horror-camada horror-po" aria-hidden="true" /> : null}
+          {horror.blackout && <div className={"horror-camada horror-blackout" + (euMestre && !cinema ? " mestre" : "")} aria-hidden="true">{euMestre && <span className="small">Blackout ligado (os jogadores não veem nada)</span>}</div>}
           {pavor > 0 && <div className="horror-camada horror-pavor" aria-hidden="true" style={{ '--pavor': Math.min(1, pavor / 12) }} />}
-          <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={(id, x, z) => mover(id, x, z)}
-            onGirar={girar} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
-            ferramenta={euMestre ? ferramenta : null} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { if (ferramenta === 'tirar') tirarPeca(id); else { setPecaSel(id); setSel(null); } } : null} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
+          <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
+            limpo={cinema} espia={euMestre && !cinema} abertas={abertasL.join(' ')} marcos={euMestre && !cinema && aba === 'lugares' ? [...(tab.entrada ? [{ id: 'ent', x: tab.entrada[0], z: tab.entrada[1], nome: 'Chegada' }] : []), ...pessoas.filter((p) => (tab.lugares || {})[p.ref] && !tab.tokens.some((t) => t.ref === p.ref)).map((p) => ({ id: p.ref, ...tab.lugares[p.ref], nome: p.nome }))] : null}
+            onGirar={girarT} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
+            ferramenta={euMestre || ferramenta === 'colocar' ? ferramenta : null} verCasas={verCasas} verNomes={verNomes} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
             onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
-            verNevoa={euMestre ? 'mestre' : 'jogador'}
+            verNevoa={euMestre && !cinema ? 'mestre' : 'jogador'}
             onPing={(c) => pode('ping') && aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
             onLuz={(id) => editar((n) => { n.luzes = (n.luzes || []).filter((l) => l.id !== id); })}
             onErroMapa={() => dialog.avisar({ titulo: 'Cenário 3D não carregou', mensagem: 'O arquivo pode estar corrompido ou o link expirou.' })} />
@@ -466,8 +570,11 @@ function Tabuleiro(props) {
             </div>
           )}
           {euMestre && (ferramenta === 'nevoa+' || ferramenta === 'nevoa-') && <div className="sessao-ferramenta">Pincel de névoa: {ferramenta === 'nevoa+' ? 'esconder' : 'revelar'} · arraste sobre as casas <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
-          {euMestre && ferramenta === 'tirar' && <div className="sessao-ferramenta">Clique nos elementos para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
           {euMestre && ferramenta === 'area' && <div className="sessao-ferramenta">{area.forma === 'circulo' ? 'Clique no centro da área' : pendente ? 'Agora clique no destino' : 'Clique na origem'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPendente(null); }}>Pronto</button></div>}
+          {ferramenta === 'colocar' && <div className="sessao-ferramenta">Clique na casa onde {ativo ? ativo.nome : 'o personagem'} vai ficar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Cancelar</button></div>}
+          {euMestre && ferramenta === 'elenco' && pondo && <div className="sessao-ferramenta">{pondo.nome}: clique nas casas onde ele fica{escondido ? ' (escondido)' : ''} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPondo(null); }}>Pronto</button></div>}
+          {euMestre && ((ferramenta === 'jogador' && pondo) || ferramenta === 'chegada') && <div className="sessao-ferramenta">{ferramenta === 'chegada' ? 'Clique onde o grupo chega neste mapa' : 'Clique onde ' + pondo.nome + ' fica'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPondo(null); }}>Cancelar</button></div>}
+          {preparando && !ferramenta && !grupo && !cinema && <div className="sessao-entrar"><span><b>Preparando a sessão {preparando.numero}.</b> {sessao.id ? 'Outra sessão está aberta: quem está nela vê este mapa.' : 'Os jogadores ainda não veem nada.'}</span><button type="button" className="btn solid" onClick={iniciarSessao}>Iniciar sessão</button></div>}
           {transicao && <div className="sessao-transicao" aria-live="polite"><span className="cap">Novo lugar</span><b className="disp">{transicao}</b></div>}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
 
@@ -475,21 +582,24 @@ function Tabuleiro(props) {
 
       <header className="tt-topo">
         <div className="tt-esq">
-          <a className="tt-voltar" href="#mesas" title="Voltar para Mesas">← <span>Voltar</span></a>
+          <a className="tt-voltar" href={euMestre ? '#mesas' : '#inicio'} title="Sair da mesa">← <span>Voltar</span></a>
           <div className="tt-nome"><b className="disp ellipsis">{camp.virtual ? 'Mesa de teste' : camp.nome}</b><span className="small ellipsis">{euMestre ? 'Mestre' : 'Jogador'}{nomeCenaAtiva(tab) ? ' · ' + nomeCenaAtiva(tab) : ''}{!local && aoVivo.online.length ? ` · ${aoVivo.online.length} online` : ''}</span></div>
         </div>
         <nav className="tt-menu" aria-label="Painéis da mesa">
           {GRUPOS.map((g) => (
-            <button key={g[0]} type="button" className={g === grupo ? 'on' : ''} aria-expanded={g === grupo} onClick={() => setAba(g === grupo ? null : g[0] === 'jogadores' && pendentes ? 'pedidos' : g[3][0][0])}>
+            <button key={g[0]} type="button" className={g === grupo ? 'on' : ''} aria-expanded={g === grupo} onClick={() => setAba(g === grupo ? null : g[0] === 'jogadores' && pendentes ? (euMestre ? 'pedidos' : 'responder') : g[3][0][0])}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={g[2]} /></svg>
-              <span>{g[0] === 'codigo' && !camp.virtual && codigoMesa(camp) ? <b className="tt-cod">{codigoMesa(camp)}</b> : g[1]}</span>{g[0] === 'jogadores' && pendentes > 0 && <i className="tt-n">{pendentes}</i>}
+              <span>{g[0] === 'codigo' && !camp.virtual && codigoMesa(camp, nuvem.user) ? <b className="tt-cod">{codigoMesa(camp, nuvem.user)}</b> : g[1]}</span>{g[0] === 'jogadores' && pendentes > 0 && <i className="tt-n">{pendentes}</i>}
             </button>
           ))}
+          {euMestre && <button type="button" onClick={() => { setAba(null); setFerramenta(null); setPondo(null); setCinema(true); }} title="Modo cinema: esconde todos os botões (H)" aria-label="Modo cinema"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4" /></svg><span>Cinema</span></button>}
         </nav>
         <div className="tt-dir">
           {euMestre && (passos.volta > 0 || passos.ida > 0) && <><button type="button" disabled={!passos.volta} onClick={desfazer} title="Desfazer no mapa (Ctrl+Z)" aria-label="Desfazer no mapa"><Icone d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></button><button type="button" disabled={!passos.ida} onClick={refazer} title="Refazer no mapa (Ctrl+Y)" aria-label="Refazer no mapa"><Icone d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></button></>}
           {euMestre && !combate && <button type="button" onClick={() => editar((n) => { n.combate = { ativo: true, rodada: 1, fase: 0, agiram: [] }; })} title="Iniciar combate" aria-label="Iniciar combate"><Icone d={ICONES.combate} /></button>}
           <button type="button" onClick={() => window.dispatchEvent(new Event('rpg:centro'))} title="Centralizar a câmera" aria-label="Centralizar a câmera"><Icone d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v4M12 18v4M2 12h4M18 12h4" /></button>
+          <button type="button" className={verNomes ? 'on' : ''} aria-pressed={verNomes} onClick={alternarNomes} title={verNomes ? 'Esconder nomes e vida (N)' : 'Mostrar nomes e vida (N)'} aria-label={verNomes ? 'Esconder nomes e vida' : 'Mostrar nomes e vida'}><Icone d={'M3 8h18v8H3zM6 12h7' + (verNomes ? '' : 'M3 21L21 3')} /></button>
+          <button type="button" className={verCasas ? 'on' : ''} aria-pressed={verCasas} onClick={alternarCasas} title={verCasas ? 'Esconder as casas ao andar (G)' : 'Mostrar as casas ao andar (G)'} aria-label={verCasas ? 'Esconder as casas ao andar' : 'Mostrar as casas ao andar'}><Icone d={'M4 4h16v16H4zM4 12h16M12 4v16' + (verCasas ? '' : 'M2 2l20 20')} /></button>
           {(meuToken || (selTok && podeMover(selTok))) && <button type="button" className={seguindo ? 'on' : ''} aria-pressed={seguindo} onClick={() => setSeguindo(!seguindo)} title={seguindo ? 'Câmera livre' : 'Seguir: câmera perto do boneco; WASD anda com ele'} aria-label={seguindo ? 'Câmera livre' : 'Seguir'}><Icone d="M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 22l2-8-3-3 2-5h4l2 4 3 1M14 14l3 8" /></button>}
           <button type="button" onClick={alternarSom} aria-pressed={somLigado} title={somLigado ? 'Silenciar (só para você)' : 'Ligar o som'} aria-label={somLigado ? 'Silenciar' : 'Ligar o som'}><Icone d={somLigado ? 'M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14' : 'M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6'} /></button>
           <button type="button" onClick={alternarCheia} title={cheia ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'}><Icone d={cheia ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} /></button>
@@ -500,41 +610,42 @@ function Tabuleiro(props) {
       <Carregando />
       {grupo && (
         <aside className="tt-painel" aria-label={grupo[1]}>
-          <div className="tt-painel-topo"><button type="button" className="btn sm" onClick={voltarPainel}>← Voltar</button><b className="disp">{grupo[1]}</b><button type="button" className="x" aria-label="Fechar painel" onClick={() => { setFerramenta(null); setPendente(null); setAba(null); }}>✕</button></div>
-          {grupo[3].length > 1 && <div className="tt-abas" role="tablist">{grupo[3].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={aba === k} className={aba === k ? 'on' : ''} onClick={() => setAba(k)}>{l}{k === 'pedidos' && pendentes > 0 ? ' · ' + pendentes : ''}</button>)}</div>}
+          <div className="tt-painel-topo"><button type="button" className="btn sm" onClick={voltarPainel}>← Voltar</button><b className="disp">{grupo[1]}</b><button type="button" className="x" aria-label="Fechar painel" onClick={() => { setFerramenta(null); setPendente(null); setPondo(null); setAba(null); }}>✕</button></div>
+          {grupo[3].length > 1 && <div className="tt-abas" role="tablist">{grupo[3].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={aba === k} className={aba === k ? 'on' : ''} onClick={() => setAba(k)}>{l}{(k === 'pedidos' || k === 'responder') && pendentes > 0 ? ' · ' + pendentes : ''}</button>)}</div>}
           <div className="sessao-conteudo" key={aba}>
             {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
             {aba === 'boneco' && (ativo ? <>
               <MeuBoneco ativo={ativo} meuToken={meuToken} formas={minhasFormas} onMudar={mudarMinhasFormas} nuvemOk={nuvemOk} eu={eu} 
-                entrando={entrando} pronto={!!meuRef} onEntrar={() => entrarNoTabuleiro()} onSelecionar={() => meuToken && setSel(meuToken.id)} />
+                entrando={entrando} pronto={!!meuRef} onEntrar={() => entrarNoTabuleiro()} onEscolher={() => { setAba(null); setSel(null); setFerramenta('colocar'); }} onTirar={() => meuToken && tirarMeu(meuToken.id)} outros={db.lista.filter((x) => x.campanhaId === camp.id && x.id !== ativo.id)} usar={(id) => props.setDb((d) => ({ ...d, ativo: id }), { semDesfazer: true })} onSelecionar={() => meuToken && setSel(meuToken.id)} />
               {meuToken && <Aparencia token={meuToken} visual={visual} naNuvem={naNuvem} eu={eu} />}
             </> : <button type="button" className="btn solid" onClick={irCriar}>Criar personagem</button>)}
             {aba === 'lanterna' && (meuToken ? <Lanterna token={meuToken} onMudar={lanterna} /> : <p className="muted small" style={{ margin: 0 }}>Entre no mapa para usar uma lanterna.</p>)}
-            {aba === 'construir' && <Construir tab={tab} editar={editar} ferramenta={ferramenta} setFerramenta={setFerramenta} obra={obra} setObra={setObra} pecaSel={pecaSel} setPecaSel={setPecaSel} pecaAtiva={pecaAtiva} tirarPeca={tirarPeca} naNuvem={naNuvem} eu={eu} />}
+            {aba === 'construir' && <Construir tab={tab} editar={editar} ferramenta={ferramenta} setFerramenta={setFerramenta} obra={obra} setObra={setObra} pecaSel={pecaSel} setPecaSel={setPecaSel} pecaAtiva={pecaAtiva} tirarPeca={tirarComAviso} naNuvem={naNuvem} eu={eu} />}
             {aba === 'mesa' && <ListaMesa tab={tokensVivos} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
             {aba === 'pedir' && <PedirPermissao perm={perm} pedir={pedir} tokens={visiveis.filter((t) => !souDono(t))} legado={sessao.legado} />}
-            {aba === 'pedidos' && <Pedidos perm={perm} sessao={sessao} />}
-            {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Abra uma em Mesas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Abra e encerre sessões na aba Mesas.</span><a className="btn" href="#mesas">Gerenciar sessões</a></section>}
+            {(aba === 'pedidos' || aba === 'responder') && <Pedidos perm={perm} sessao={sessao} mestre={euMestre} />}
+            {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Inicie uma em Sessões e mapas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Inicie e encerre sessões em Sessões e mapas.</span><a className="btn" href="#mesas">Gerenciar sessões</a></section>}
             {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
             {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
             {aba === 'horror' && (
               <section className="panel stack s">
                 <span className="plate">Efeitos de horror</span>
                 <p className="muted small">Todos na mesa veem o efeito na hora.</p>
-                <button type="button" className="btn" onClick={() => assustar('piscar')}>Luz piscando</button>
-                <button type="button" className="btn" onClick={() => assustar('tremor')}>Tremor de tela</button>
+                <div className="horror-grade">{[['piscar', 'Luz piscando', 'As luzes falham por alguns segundos'], ['tremor', 'Tremor', 'A câmera treme e a terra ronca'], ['vulto', 'Vulto', 'Algo passa na frente da tela'], ['sussurro', 'Sussurros', 'A visão escurece e vozes cochicham']].map(([k, n, d]) => <button key={k} type="button" className={'btn' + (horror[k] ? ' on' : '')} onClick={() => assustar(k)}><b>{n}</b><span className="muted small">{d}</span></button>)}</div>
                 <button type="button" className={'btn' + (horror.blackout ? ' on' : '')} aria-pressed={!!horror.blackout} onClick={() => assustar('blackout', { ligado: !horror.blackout })}>{horror.blackout ? 'Acender as luzes' : 'Blackout'}</button>
               </section>
             )}
             {aba === 'ambiente' && <Ambiente tab={tab} editar={editar} naNuvem={naNuvem} eu={eu} limparOrfao={limparOrfao} />}
-            {['bonecos', 'adicionar', 'nevoa', 'mapa'].includes(aba) && (
+            {['bonecos', 'nevoa', 'mapa'].includes(aba) && (
               <Controles lanterna={lanterna} secao={aba} aoVoltar={() => setAba('bonecos')} tab={tab} editar={editar} visual={visual} limparOrfao={limparOrfao} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover}
                 ferramenta={ferramenta} setFerramenta={(f) => { setFerramenta(f); setPendente(null); }} area={area} setArea={setArea} bib={bib} />
             )}
             {aba === 'mapas' && <MapasPainel tab={tab} editar={editar} />}
             {aba === 'arquivos' && <Arquivos bib={bib} nuvemOk={nuvemOk} userId={eu} onPor={(it) => porItens([it])} limparOrfao={limparOrfao} />}
             {aba === 'regras' && <section className="panel stack s"><span className="plate">Regras rápidas</span><RegrasRapidas /></section>}
-            {aba === 'npcs' && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} fichasNpc={fichasNpc} refDe={refNpc} nuvemOk={nuvemOk} eu={eu} setDb={props.setDb} porItens={porItens} />}
+            {(aba === 'inimigos' || aba === 'npcs') && (sidElenco ? <section className="panel stack s"><span className="plate">{aba === 'npcs' ? 'NPCs da sessão' : 'Inimigos da sessão'}</span><Elenco key={aba + sidElenco} tipo={aba === 'npcs' ? 'npc' : 'inimigo'} sid={sidElenco} elenco={elenco} bib={bib} salvarAdmin={salvarAdmin} nuvemOk={nuvemOk} eu={eu} mesa={{ tab, cena: cenaId, escondido, setEscondido, por: (it) => { setSel(null); setPondo(it); setFerramenta('elenco'); }, revelar: revelarElenco }} /></section> : <section className="panel stack s"><p className="muted small" style={{ margin: 0 }}>Crie uma sessão em Sessões e mapas para preparar inimigos e NPCs.</p><a className="btn" href="#mesas">Sessões e mapas</a></section>)}
+            {aba === 'lugares' && <LugaresJogadores pessoas={pessoas} tab={tab} escolher={(p) => { setSel(null); setPondo(p); setFerramenta('jogador'); }} entrada={() => { setSel(null); setFerramenta('chegada'); }} tirar={tirarJogador} arquivos={bib.itens.filter((i) => i.classe === 'pj')} porArquivo={(it) => porItens([it])} />}
+            {aba === 'npcs' && (adminM.npcs.length > 0 || fichasNpc.length > 0) && <NpcsRapido a={admin} tab={tab} editar={editar} salvarAdmin={salvarAdmin} fichasNpc={fichasNpc} refDe={refNpc} nuvemOk={nuvemOk} eu={eu} setDb={props.setDb} porItens={porItens} />}
             {aba === 'docs' && <DocsRapido a={admin} mostrar={mostrarDoc} paraTodos={!local} />}
             {aba === 'notas' && (
               <section className="panel stack s">
@@ -547,10 +658,10 @@ function Tabuleiro(props) {
         </aside>
       )}
 
-      {!euMestre && !meuToken && (
+      {!euMestre && !meuToken && !semAviso && !grupo && ferramenta !== 'colocar' && (
         <div className="sessao-entrar">
-          <span>{ativo ? nomeCompleto(ativo) + ' ainda não está no mapa.' : 'Você ainda não tem personagem nesta mesa.'}</span>
-          {ativo ? <button type="button" className="btn solid" onClick={() => entrarNoTabuleiro()} disabled={entrando || !meuRef}>{entrando ? 'Entrando…' : meuRef ? 'Entrar no mapa' : 'Sincronizando ficha…'}</button> : <button type="button" className="btn solid" onClick={irCriar}>Criar personagem</button>}
+          <span>{ativo ? nomeCompleto(ativo) + ' está fora do mapa.' : 'Você ainda não tem personagem nesta mesa.'}</span>
+          {ativo ? <><button type="button" className="btn solid" onClick={() => entrarNoTabuleiro()} disabled={entrando || !meuRef}>{entrando ? 'Colocando…' : meuRef ? 'Colocar no mapa' : 'Sincronizando ficha…'}</button><button type="button" className="btn" disabled={entrando || !meuRef} onClick={() => setFerramenta('colocar')}>Escolher o lugar</button><button type="button" className="x" aria-label="Fechar aviso" title="Só assistir (coloque depois em Personagem → No mapa)" onClick={() => setSemAviso(true)}>✕</button></> : <button type="button" className="btn solid" onClick={irCriar}>Escolher personagem</button>}
         </div>
       )}
       {pecaAtiva && (
@@ -558,10 +669,12 @@ function Tabuleiro(props) {
           <span className="small">{(CATALOGO[pecaAtiva.k] || {}).nome || pecaAtiva.nome || 'Elemento'}</span>
           <button type="button" className="btn sm" aria-label="Girar para a esquerda" onClick={() => editar((n) => { const k = n.pecas.find((x) => x.id === pecaAtiva.id); if (k) k.r = (k.r || 0) + Math.PI / 4; })}>↺</button>
           <button type="button" className="btn sm" aria-label="Girar para a direita" title="R" onClick={() => editar((n) => { const k = n.pecas.find((x) => x.id === pecaAtiva.id); if (k) k.r = (k.r || 0) - Math.PI / 4; })}>↻</button>
-          <button type="button" className="btn sm danger" title="Delete" onClick={() => tirarPeca(pecaAtiva.id)}>Tirar</button>
+          {pecaAtiva.k === 'placa' && <input className="field slim" style={{ width: 170 }} maxLength={60} aria-label="Texto da placa" placeholder="Texto da placa" value={textoDaPlaca(pecaAtiva, tab)} onChange={(e) => { const v = e.target.value; editar((n) => { const k = n.pecas.find((x) => x.id === pecaAtiva.id); if (k) k.texto = v; }); }} />}
+          <button type="button" className="btn sm danger" title="Delete" onClick={() => tirarComAviso(pecaAtiva.id)}>Tirar</button>
         </div>
       )}
-          {selTok && podeMover(selTok) && !ferramenta && !pecaAtiva && (
+          {selTok && selTok.oculto && !ferramenta && !pecaAtiva && !cinema && <div className="g-giro" role="group" aria-label={'Ações de ' + selTok.nome}><span className="small">{selTok.nome}</span><button type="button" className="btn sm" aria-label="Girar para a esquerda" onClick={() => girarT(selTok.id, Math.PI / 4)}>↺</button><button type="button" className="btn sm" aria-label="Girar para a direita" onClick={() => girarT(selTok.id, -Math.PI / 4)}>↻</button><button type="button" className="btn sm solid" onClick={() => revelarElenco([selTok.id.slice(PREFIXO.length)])}>Revelar</button><button type="button" className="btn sm danger" onClick={() => apagarToken(selTok.id)}>Tirar</button></div>}
+          {selTok && !selTok.oculto && podeMover(selTok) && !ferramenta && !pecaAtiva && (
             <div className="g-giro" role="group" aria-label={'Ações de ' + selTok.nome}>
               {((imagensDe(selTok).length > 1 && podeVestir(selTok)) || euMestre) && (
                 <span className="g-var" role="radiogroup" aria-label="Variação (tecla V)">
@@ -578,10 +691,13 @@ function Tabuleiro(props) {
               <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI / 4)} title="Girar para a esquerda (Shift+R)" aria-label="Girar para a esquerda"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 3v6h6" /></svg></button>
               <button type="button" className="btn sm" onClick={() => girar(selTok.id, Math.PI)} title="Virar para trás" aria-label="Virar para trás"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" /></svg></button>
               <button type="button" className="btn sm" onClick={() => girar(selTok.id, -Math.PI / 4)} title="Girar para a direita (R)" aria-label="Girar para a direita"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6" /></svg></button>
-              {euMestre && <button type="button" className={'btn sm' + (selTok.deitado ? ' on' : '')} aria-pressed={!!selTok.deitado} onClick={() => editar((n) => { const k = n.tokens.find((x) => x.id === selTok.id); if (k) k.deitado = !k.deitado; })} title={selTok.deitado ? 'Levantar o boneco' : 'Deitar o boneco no chão (morrendo, inconsciente)'}>{selTok.deitado ? 'Levantar' : 'Deitar'}</button>}
+              {(euMestre || souDono(selTok)) && <button type="button" className={'btn sm' + (selTok.deitado ? ' on' : '')} aria-pressed={!!selTok.deitado} onClick={() => deitar(selTok.id, !selTok.deitado)} title={selTok.deitado ? 'Levantar o boneco' : 'Deitar o boneco no chão (morrendo, inconsciente)'}>{selTok.deitado ? 'Levantar' : 'Deitar'}</button>}
               {euMestre && selTok.tipo !== 'pj' && <button type="button" className="btn sm danger" onClick={() => apagarToken(selTok.id)} title="Tirar do tabuleiro (Delete)">Tirar</button>}
+              {!euMestre && souDono(selTok) && <button type="button" className="btn sm danger" onClick={() => tirarMeu(selTok.id)} title="Tirar o seu personagem do mapa (dá para colocar de volta)">Tirar do mapa</button>}
             </div>
           )}
+          {construindo && !ferramenta && !cinema && <div className="sessao-ferramenta dica-mouse"><span><b>Arraste</b> move</span><span><b>Roda</b>, segurando, gira</span><span><b>Botão direito</b> tira</span></div>}
+          {pecaTirada && <div className="undo-toast" role="status"><span className="small">{pecaTirada.nome} saiu do mapa</span><button type="button" className="btn sm solid" onClick={() => { const { nome, ...p } = pecaTirada; editar((n) => { n.pecas = n.pecas || []; if (!n.pecas.some((k) => k.id === p.id)) n.pecas.push(p.k === 'glb' || p.k === 'img' ? { ...p, nome } : p); }); setPecaTirada(null); }}>↶ Desfazer</button><button type="button" className="x" aria-label="Fechar" onClick={() => setPecaTirada(null)}>✕</button></div>}
           {tirado && (
             <div className="undo-toast" role="status">
               <span className="small">“{tirado.nome}” saiu do tabuleiro</span>
@@ -590,12 +706,13 @@ function Tabuleiro(props) {
             </div>
           )}
 
-      {!euMestre && !sessao.legado && selTok && !podeMover(selTok) && <div className="g-giro"><span className="small">{selTok.nome}</span><button type="button" className="btn sm" disabled={perm.pendente('boneco', selTok.id)} onClick={() => pedir('boneco', selTok)}>{perm.pendente('boneco', selTok.id) ? 'Aguardando o mestre…' : 'Pedir para mover'}</button></div>}
+      {!euMestre && !sessao.legado && selTok && !podeMover(selTok) && <div className="g-giro"><span className="small">{selTok.nome}</span><button type="button" className="btn sm" disabled={perm.pendente('boneco', selTok.id)} onClick={() => pedir('boneco', selTok)}>{perm.pendente('boneco', selTok.id) ? (selTok.tipo === 'pj' ? 'Aguardando o jogador…' : 'Aguardando o mestre…') : selTok.tipo === 'pj' ? 'Pedir ao jogador para mover' : 'Pedir ao mestre para mover'}</button></div>}
+      {!euMestre && perm.paraMim.filter((p) => p.estado === 'pendente').slice(0, 1).map((p) => <div key={p.id} className="tt-pede" role="alert"><span><b>{p.nome}</b> quer mover {p.alvo || 'seu personagem'}.</span><button type="button" className="btn sm solid" onClick={() => perm.responder(p.id, 'aceito').catch((x) => dialog.avisar({ titulo: 'Não foi possível', mensagem: x.message }))}>Permitir</button><button type="button" className="btn sm" onClick={() => perm.responder(p.id, 'negado').catch((x) => dialog.avisar({ titulo: 'Não foi possível', mensagem: x.message }))}>Negar</button></div>)}
       <div className={'tt-dados' + (dadosAbertos ? ' aberto' : '')}>
         {dadosAbertos && <section className="tt-bandeja" aria-label="Rolar dados"><div className="tt-painel-topo"><b className="disp">Dados</b><button type="button" className="x" aria-label="Fechar dados" onClick={() => setDadosAbertos(false)}>✕</button></div><Bandeja secreta={euMestre} onRolar={(r) => aoVivo.enviar('rolagem', { quem: euMestre ? 'Mestre' : (ativo && ativo.nome) || nomeUser, ...r })} /></section>}
         <button type="button" className="tt-dado-btn" aria-expanded={dadosAbertos} onClick={() => setDadosAbertos(!dadosAbertos)}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d={ICONES.dados} /></svg>Rolar dados</button>
       </div>
-      <details className="tt-ajuda"><summary aria-label="Ajuda">?</summary><p>Clique no boneco e depois na casa, ou arraste. Botão direito ou Esc solta o boneco. Arraste o chão para girar, arraste com o botão direito para deslizar, roda para aproximar. WASD move a câmera (ou anda, em Seguir), Q/E gira, R vira o boneco, L acende ou apaga a lanterna.{euMestre ? ' Delete tira um NPC.' : ''}</p></details>
+      <details className="tt-ajuda"><summary aria-label="Ajuda">?</summary><p>Clique no boneco e depois na casa, ou arraste. Botão direito ou Esc solta o boneco. Arraste o chão para girar, arraste com o botão direito para deslizar, roda para aproximar. WASD move a câmera (ou anda, em Seguir), Q/E gira, G mostra ou esconde as casas ao andar, N mostra ou esconde nomes e vida, R vira o boneco, L acende ou apaga a lanterna.{euMestre ? ' Delete tira um NPC. H liga o modo cinema.' : ''}</p></details>
 
       {doc && <Apresentacao doc={doc} fechar={() => setDoc(null)} />}
 
@@ -769,36 +886,40 @@ const ICONES = {
 };
 
 // Jogador: o próprio personagem. Arraste o cartão para o tabuleiro e escolha as formas (imagens).
-function MeuBoneco({ ativo, meuToken, formas, onMudar, nuvemOk, eu, entrando, pronto, onEntrar, onSelecionar }) {
+function MeuBoneco({ ativo, meuToken, formas, onMudar, nuvemOk, eu, entrando, pronto, onEntrar, onEscolher, onTirar, outros = [], usar, onSelecionar }) {
   const atual = meuToken && meuToken.imagem && formas.includes(meuToken.imagem) ? meuToken.imagem : ativo.imagemToken;
   const capa = atual && formas.includes(atual) ? atual : formas[0] || ativo.retrato;
   return (
     <section className="panel stack s">
-      <span className="plate">Meu boneco</span>
+      <span className="plate">Meu personagem no mapa</span>
       <div className={'npc-linha meu' + (pronto ? '' : ' ja')} draggable={pronto}
         onDragStart={(e) => { e.dataTransfer.setData(TIPO_MEU, ativo.id); e.dataTransfer.setData('text/plain', ativo.nome || ''); e.dataTransfer.effectAllowed = 'move'; }}
-        title={meuToken ? 'Arraste para mover o seu boneco' : 'Arraste para entrar no tabuleiro'}>
+        title={meuToken ? 'Arraste para mover o seu boneco' : 'Arraste para o mapa'}>
         <span className="npc-capa">{capa ? <img src={capa} alt="" draggable={false} /> : <span className="g-bolinha" style={{ background: '#2f5d7c' }} />}</span>
         <button type="button" className="npc-txt" onClick={onSelecionar}>
           <b className="ellipsis">{ativo.nome || nomeCompleto(ativo) || 'Meu personagem'}</b>
-          <span className="muted small">{meuToken ? 'No tabuleiro · arraste para mover' : 'Arraste para o tabuleiro'}</span>
+          <span className="muted small">{meuToken ? 'No mapa · arraste para mover' : 'Fora do mapa · arraste até a casa'}</span>
         </button>
-        {!meuToken && <button type="button" className="btn sm solid" onClick={onEntrar} disabled={entrando || !pronto}>{entrando ? '…' : pronto ? 'Entrar' : 'Sincronizando…'}</button>}
       </div>
+      {meuToken
+        ? <button type="button" className="btn danger" onClick={onTirar}>Tirar do mapa</button>
+        : <div className="flex" style={{ gap: 8 }}><button type="button" className="btn solid" onClick={onEntrar} disabled={entrando || !pronto}>{entrando ? 'Colocando…' : pronto ? 'Colocar no mapa' : 'Sincronizando…'}</button><button type="button" className="btn" onClick={onEscolher} disabled={entrando || !pronto}>Escolher o lugar</button></div>}
+      {outros.length > 0 && <label className="lbl">Jogar com outro personagem<select className="field" value={ativo.id} onChange={(e) => usar(e.target.value)}><option value={ativo.id}>{nomeCompleto(ativo)}</option>{outros.map((c) => <option key={c.id} value={c.id}>{nomeCompleto(c) || 'Sem nome'}</option>)}</select></label>}
       <Formas lista={formas} atual={atual} onMudar={onMudar} nuvemOk={nuvemOk} userId={eu} />
     </section>
   );
 }
 
 // Mestre: pedidos dos jogadores
-function Pedidos({ perm, sessao }) {
+function Pedidos({ perm, sessao, mestre }) {
   const dialog = useDialog();
   const responder = async (id, e) => { try { await perm.responder(id, e); } catch (x) { dialog.avisar({ titulo: 'Não foi possível', mensagem: x.message }); } };
-  if (!sessao.id) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>Abra uma sessão na aba Mesas para receber pedidos.</p></section>;
-  const pend = perm.pedidos.filter((p) => p.estado === 'pendente'), ok = perm.pedidos.filter((p) => p.estado === 'aceito');
+  if (!sessao.id) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>{mestre ? 'Inicie uma sessão para receber pedidos.' : 'Nenhuma sessão aberta.'}</p></section>;
+  const pend = perm.paraMim.filter((p) => p.estado === 'pendente'), ok = perm.paraMim.filter((p) => p.estado === 'aceito');
   const texto = (p) => (p.tipo === 'boneco' ? 'Mover ' + (p.alvo || 'um boneco') : TIPOS_PEDIDO[p.tipo]);
   return <>
     <section className="panel stack s"><span className="plate">Esperando resposta</span>
+      <span className="muted small">{mestre ? 'Pedidos para mover NPCs e marcar o mapa. Mover o personagem de um jogador, só ele pode permitir.' : 'Outros jogadores só movem o seu personagem se você permitir. Dá para retirar quando quiser.'}</span>
       {!pend.length && <span className="muted small">Nenhum pedido.</span>}
       {pend.map((p) => <div key={p.id} className="tt-pedido"><span><b>{p.nome}</b><span className="muted small">{texto(p)}</span></span><button type="button" className="btn sm solid" onClick={() => responder(p.id, 'aceito')}>Permitir</button><button type="button" className="btn sm" onClick={() => responder(p.id, 'negado')}>Negar</button></div>)}
     </section>
@@ -810,10 +931,10 @@ function Pedidos({ perm, sessao }) {
 function PedirPermissao({ perm, pedir, tokens, legado }) {
   if (legado) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>O mestre ainda não ativou os pedidos nesta mesa.</p></section>;
   const linha = (tipo, tok) => {
-    const id = tok && tok.id, ok = perm.pode(tipo, id), pend = perm.pendente(tipo, id);
-    return <div key={tipo + (id || '')} className="tt-pedido"><span><b>{tok ? 'Mover ' + tok.nome : TIPOS_PEDIDO[tipo]}</b></span><button type="button" className="btn sm" disabled={ok || pend} onClick={() => pedir(tipo, tok)}>{ok ? 'Permitido' : pend ? 'Aguardando…' : 'Pedir'}</button></div>;
+    const id = tok && tok.id, ok = tok && tok.tipo === 'pj' ? perm.podePersonagem(id) : perm.pode(tipo, id), pend = perm.pendente(tipo, id);
+    return <div key={tipo + (id || '')} className="tt-pedido"><span><b>{tok ? 'Mover ' + tok.nome : TIPOS_PEDIDO[tipo]}</b><span className="muted small">{tok && tok.tipo === 'pj' ? 'Quem decide é o jogador' : 'Quem decide é o mestre'}</span></span><button type="button" className="btn sm" disabled={ok || pend} onClick={() => pedir(tipo, tok)}>{ok ? 'Permitido' : pend ? 'Aguardando…' : 'Pedir'}</button></div>;
   };
-  return <section className="panel stack s"><span className="muted small">Você pode andar pelo mapa e mudar a aparência e a lanterna do seu personagem. Para o resto, peça ao mestre. A permissão vale até ele retirar ou a sessão mudar.</span>{linha('ping')}{tokens.map((t) => linha('boneco', t))}</section>;
+  return <section className="panel stack s"><span className="muted small">Você pode andar pelo mapa e mudar a aparência e a lanterna do seu personagem. Para mover o personagem de outra pessoa, peça a ela; para mover um NPC, peça ao mestre. A permissão vale até ser retirada ou a sessão mudar.</span>{linha('ping')}{tokens.map((t) => linha('boneco', t))}</section>;
 }
 
 // NPCs da aba NPCs → item no formato da biblioteca (para pôr no tabuleiro com porItens)

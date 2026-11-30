@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { migrar, copiaAgora } from './store.js';
+import { lerCodigo } from './codigo.js';
+import { apagarDado, gravarDado, lerDado, lerObjeto } from './armazem.js';
 
 // Limpa erros comuns ao colar as variáveis (aspas, espaços, "NOME=valor", barra no fim)
 const limpar = (v, nome) => {
@@ -28,17 +30,17 @@ const CONVITE = 'rpgfichas:convite';
 const chaveMeta = (uid) => 'rpgfichas:nuvem2:' + uid;
 const lerMeta = (uid) => {
   try {
-    const m = JSON.parse(localStorage.getItem(chaveMeta(uid)));
+    const m = JSON.parse(lerDado(chaveMeta(uid)));
     if (m) return { p: {}, g: {}, c: {}, ...m };
     // versão anterior guardava só { idLocal: { id, snap, em } } das fichas: aproveita para não duplicar
-    const velho = JSON.parse(localStorage.getItem('rpgfichas:nuvem:' + uid));
+    const velho = JSON.parse(lerDado('rpgfichas:nuvem:' + uid));
     return { p: velho && typeof velho === 'object' ? velho : {}, g: {}, c: {} };
   } catch { return { p: {}, g: {}, c: {} }; }
 };
 // id na nuvem de um personagem local (ou null se ainda não foi enviado)
-export const idNuvemDe = (userId, idLocal) => { const m = lerMeta(userId).p[idLocal]; return m ? m.id : null; };
-const gravarMeta = (uid, m) => { try { localStorage.setItem(chaveMeta(uid), JSON.stringify(m)); } catch { /* sem espaço */ } };
-const limparMeta = (uid) => { try { localStorage.removeItem(chaveMeta(uid)); } catch { /* ok */ } };
+export const idNuvemDe = (userId, idLocal) => { const o = lerObjeto(chaveMeta(userId)), m = ((o && o.p) || lerMeta(userId).p)[idLocal]; return m ? m.id : null; };
+const gravarMeta = (uid, m) => gravarDado(chaveMeta(uid), JSON.stringify(m));
+const limparMeta = (uid) => apagarDado(chaveMeta(uid));
 
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
   const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16);
@@ -197,7 +199,8 @@ export function useNuvem(db, setDb) {
       setDb((d) => { const m = JSON.parse(JSON.stringify(meta)); const n = juntar(d, nuvem, m, uid); gravarMeta(uid, m); return migrar(n); }, { semDesfazer: true });
       pronto.current = true;
       setUltima(Date.now()); setStatus('ok'); setErro('');
-    } catch (e) { falhou(e); }
+      return true;
+    } catch (e) { falhou(e); return false; }
   }, [uid, setDb]);
 
   const enviar = useCallback(async () => {
@@ -311,9 +314,8 @@ export function useNuvem(db, setDb) {
     if (!uid) { if (supabase) setStatus('deslogado'); return; }
     (async () => {
       supabase.from('perfis').upsert({ id: uid, nome: (user.user_metadata && user.user_metadata.nome) || user.email.split('@')[0] }).then(() => {});
-      const cod = sessionStorage.getItem(CONVITE);
-      if (cod) { sessionStorage.removeItem(CONVITE); try { await supabase.rpc('entrar_campanha', { cod }); } catch { /* código inválido */ } }
-      await baixar();
+      const cod = localStorage.getItem(CONVITE);
+      if (cod) { localStorage.removeItem(CONVITE); await entrarComCodigo(cod).catch((e) => { try { sessionStorage.setItem('rpg:erroConvite', e.message); } catch { /* ok */ } }); } else await baixar();
     })();
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -378,13 +380,14 @@ export function useNuvem(db, setDb) {
     setDb((d) => migrar({ config: d.config, seeded: true }), { semDesfazer: true });
   };
   const entrarComCodigo = async (cod) => {
-    const { data, error } = await supabase.rpc('entrar_campanha', { cod: cod.trim().toLowerCase() });
-    if (error) throw new Error(/inválido/i.test(error.message) ? 'Código inválido.' : error.message);
-    await baixar();
-    setDb((d) => { const k = d.campanhas.find((x) => x.nuvemId === data); return k ? { ...d, campanhaAtiva: k.id, ativo: (d.lista.find((c) => c.campanhaId === k.id) || {}).id || null } : d; }, { semDesfazer: true });
+    const { data, error } = await supabase.rpc('entrar_campanha', { cod: lerCodigo(cod) });
+    if (error) throw new Error(/inválido/i.test(error.message) ? 'Não existe campanha com esse código. Peça ao mestre para copiar de novo: ele pode ter trocado.' : /fetch|network/i.test(error.message) ? 'Sem conexão com o servidor. Confira a internet e tente de novo.' : error.message);
+    // espera a campanha chegar neste aparelho (sem trocar o personagem que está aberto)
+    for (let i = 0; i < 4; i++) { if (await baixar()) break; await new Promise((r) => setTimeout(r, 700)); }
+    setDb((d) => { const k = d.campanhas.find((x) => x.nuvemId === data); return k ? { ...d, campanhaAtiva: k.id } : d; }, { semDesfazer: true });
     return data;
   };
-  const guardarConvite = (cod) => { try { sessionStorage.setItem(CONVITE, cod); } catch { /* ok */ } };
+  const guardarConvite = (cod) => { try { localStorage.setItem(CONVITE, cod); } catch { /* ok */ } }; // localStorage: sobrevive à confirmação do e-mail em outra aba
   // Apaga (mestre) ou sai (jogador) de uma campanha na nuvem
   const apagarCampanha = async (k) => {
     if (!k.nuvemId) return;
@@ -394,9 +397,11 @@ export function useNuvem(db, setDb) {
     if (r.error) throw r.error;
   };
   const sincronizar = () => enviar().then(baixar);
+  // garante que o que mudou aqui já chegou ao banco (ex.: a ficha entrou na campanha antes de ir para o mapa)
+  const enviarAgora = async () => { for (let i = 0; i < 12; i++) { if (!ocupado.current) { await enviar(); if (!ocupado.current && i > 0) return; } await new Promise((r) => setTimeout(r, 250)); } };
 
   return {
     disponivel: !!supabase, carregado, recuperando, user, status, erro, ultima,
-    entrar, cadastrar, esqueci, novaSenha, sair, sincronizar, entrarComCodigo, guardarConvite, apagarCampanha
+    entrar, cadastrar, esqueci, novaSenha, sair, sincronizar, enviarAgora, entrarComCodigo, guardarConvite, apagarCampanha
   };
 }

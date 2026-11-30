@@ -2,7 +2,9 @@
 // Cada cena guarda o cenário (mapa 2D/3D, grid, luz, tochas) e os NPCs daquele lugar.
 // Os personagens dos jogadores (tipo 'pj') acompanham o grupo de um mapa para outro.
 
-export const CAMPOS_CENA = ['preset', 'cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade', 'nevoa', 'marcas', 'som', 'somVol', 'vMapa', 'piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'muros', 'pecas', 'muroAlt', 'fogLanterna'];
+import { casaLivre } from './mapas.js';
+
+export const CAMPOS_CENA = ['preset', 'cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade', 'nevoa', 'marcas', 'som', 'somVol', 'vMapa', 'piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'entrada', 'lugares'];
 const novoId = () => 'cena' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const copia = (x) => JSON.parse(JSON.stringify(x));
 
@@ -54,6 +56,8 @@ export function trocarCena(tab, id) {
   CAMPOS_CENA.forEach((k) => { if (alvo[k] !== undefined) tab[k] = copia(alvo[k]); else delete tab[k]; });
   tab.cols = alvo.cols || 20; tab.rows = alvo.rows || 14;
   const npcs = copia(alvo.npcs || []);
+  const lug = alvo.lugares || {};
+  if (alvo.entrada || pjs.some((p) => lug[p.ref])) { tab.tokens = [...npcs]; pjs.sort((a, b) => !!lug[b.ref] - !!lug[a.ref]).forEach((p) => { const c = casaLivre(tab, lug[p.ref] || (alvo.entrada ? { x: alvo.entrada[0], z: alvo.entrada[1] } : null)); tab.tokens.push({ ...p, ...(c || {}) }); }); } else
   tab.tokens = [...acomodar(pjs, npcs, tab.cols, tab.rows), ...npcs];
   tab.cenaAtiva = id;
   return tab;

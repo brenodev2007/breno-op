@@ -57,7 +57,7 @@ export default function Escudo({ db, setDb, camp, nuvem, modo }) {
       <section className="head" style={{ marginBottom: 0 }}>
         <h1 className="disp">Escudo do Mestre</h1>
         <span className="muted">{camp.nome}</span>
-        <a className="btn ml" href="#mesa">Ver a Mesa</a>
+        <a className="btn ml" href="#mesa">Abrir o mapa</a>
       </section>
 
       <div className="escudo-grid">

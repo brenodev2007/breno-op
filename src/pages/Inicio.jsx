@@ -1,26 +1,25 @@
-import { EntrarCodigo, sairOuApagar } from '../components/CampanhaBar.jsx';
+import { EntrarMesa, sairOuApagar } from '../components/CampanhaBar.jsx';
 import { useState } from 'react';
 import { SISTEMA, uid, nomeCompleto } from '../store.js';
 import { Avatar } from '../ui.jsx';
 import { Modal, useDialog } from '../components/Modal.jsx';
+import { NOMES_MAPAS } from '../grid/nomesMapas.js';
+import { codigoMesa, useSituacao } from '../grid/sessaoMesa.js';
 
-// Página inicial: escolha do sistema, campanhas e atalho para continuar de onde parou
-export default function Inicio({ db, setDb, camp, ativo, nuvem, modo }) {
-  const mestre = modo === 'mestre';
-  const logado = nuvem && nuvem.user;
-  // mestre vê as campanhas que conduz; jogador vê só as campanhas em que foi convidado
-  const visiveis = db.campanhas.filter((k) => (mestre ? k.papel === 'mestre' || !k.nuvemId : k.papel === 'jogador'));
+export default function Inicio(props) {
+  return props.modo === 'mestre' ? <DoMestre {...props} /> : <DoJogador {...props} />;
+}
+
+const Menu = ({ rotulo, children }) => <details className="mais"><summary aria-label={rotulo} title={rotulo}>⋯</summary><div onClick={(e) => { e.currentTarget.parentElement.open = false; }}>{children}</div></details>;
+
+// Mestre: as campanhas dele. Escolher uma leva direto para as sessões e mapas dela.
+function DoMestre({ db, setDb, nuvem, camp }) {
   const dialog = useDialog();
   const [nova, setNova] = useState(null);
-  const [cod, setCod] = useState(false);
-  const campanhas = visiveis;
-
-  const abrir = (id, destino = '#personagens', personagemId) => {
-    setDb((d) => {
-      const doGrupo = d.lista.filter((c) => c.campanhaId === id);
-      const alvo = personagemId || (doGrupo.some((c) => c.id === d.ativo) ? d.ativo : doGrupo[0]?.id || (mestre ? null : d.ativo));
-      return { ...d, campanhaAtiva: id, ativo: alvo };
-    }, { semDesfazer: true });
+  const campanhas = db.campanhas.filter((k) => k.papel === 'mestre' || !k.nuvemId);
+  const situ = useSituacao(campanhas, nuvem.user, true);
+  const abrir = (k, destino = '#mesas') => {
+    setDb((d) => { const doGrupo = d.lista.filter((c) => c.campanhaId === k.id); return { ...d, campanhaAtiva: k.id, ativo: doGrupo.some((c) => c.id === d.ativo) ? d.ativo : (doGrupo[0] || {}).id || null }; }, { semDesfazer: true });
     location.hash = destino;
   };
   const criar = (ev) => {
@@ -28,106 +27,112 @@ export default function Inicio({ db, setDb, camp, ativo, nuvem, modo }) {
     const nome = nova.trim(); if (!nome) return;
     const id = uid('camp');
     setDb((d) => ({ ...d, campanhas: [...d.campanhas, { id, nome, sistema: SISTEMA.id, papel: 'mestre' }], campanhaAtiva: id, ativo: null }));
-    setNova(null);
-    location.hash = '#personagens';
+    setNova(null); location.hash = '#mesas';
   };
-
   return (
     <div className="stack inicio">
-      <section className="home-hero">
-        <p className="cap muted" style={{ margin: 0, fontSize: 12 }}>Tabletop · Fichas · Rolador de dados</p>
-        <h1 className="disp" style={{ margin: '4px 0 8px', fontSize: 'clamp(28px,5vw,44px)' }}>{SISTEMA.nome}</h1>
-        <p className="muted" style={{ margin: 0, maxWidth: 560 }}>{mestre ? 'Escolha a mesa que vai conduzir ou crie uma nova. ' : 'Abra seu personagem ou entre na campanha do seu mestre. '}{nuvem && nuvem.user ? 'Tudo fica salvo na sua conta.' : 'Tudo fica salvo neste aparelho.'}</p>
-        {ativo && (
-          <a href="#ficha" className="home-continuar" onClick={(e) => { e.preventDefault(); abrir(camp.id, '#ficha', ativo.id); }}>
-            <Avatar c={ativo} size={44} />
-            <span className="stack" style={{ gap: 2, minWidth: 0 }}>
-              <span className="cap muted" style={{ fontSize: 11 }}>Continuar</span>
-              <strong className="ellipsis">{nomeCompleto(ativo)}</strong>
-              <span className="small muted ellipsis">{camp.virtual ? 'Sem campanha' : camp.nome} · Nível {ativo.nivel}</span>
-            </span>
-            <span aria-hidden="true" style={{ marginLeft: 'auto', fontSize: 20 }}>→</span>
-          </a>
-        )}
+      <section className="head" style={{ marginBottom: 0 }}>
+        <div><h1 className="disp">Suas campanhas</h1><p className="muted" style={{ margin: '4px 0 0' }}>{campanhas.length ? 'Abra uma para iniciar a sessão, montar mapas e chamar os jogadores.' : 'Comece criando a primeira campanha.'}</p></div>
+        {campanhas.length > 0 && <button type="button" className="btn solid lg ml" onClick={() => setNova('')}>+ Nova campanha</button>}
       </section>
+      {!campanhas.length && (
+        <ol className="passos-inicio">
+          <li><b>Crie a campanha</b><span className="muted">Só precisa de um nome.</span><button type="button" className="btn solid" onClick={() => setNova('')}>Criar campanha</button></li>
+          <li><b>Adicione uma sessão</b><span className="muted">Escolha o mapa em que ela começa.</span></li>
+          <li><b>Passe o código</b><span className="muted">Os jogadores entram quando você iniciar a sessão.</span></li>
+        </ol>
+      )}
+      <div className="ms-grade">
+        {campanhas.map((k) => {
+          const ss = (k.admin && k.admin.sessoes) || [], viva = situ[k.id] && situ[k.id].id, mapa = (ss[0] && ss[0].mapa) || 'vazio', cod = codigoMesa(k, nuvem.user);
+          return (
+            <article key={k.id} className={'ms-cartao' + (k.id === camp.id ? ' on' : '')}>
+              <button type="button" className={'ms-arte ' + mapa} onClick={() => abrir(k)} aria-label={'Abrir ' + k.nome}><span>{NOMES_MAPAS[mapa] || 'Sem mapa definido'}</span>{viva && <b className="ms-selo">Sessão aberta</b>}</button>
+              <div className="ms-cartao-txt">
+                <b className="disp">{k.nome}</b>
+                <span className="muted small">{ss.length} {ss.length === 1 ? 'sessão' : 'sessões'} · código {cod || 'sendo gerado…'}</span>
+                <div className="flex" style={{ gap: 8 }}>
+                  {viva ? <><button type="button" className="btn solid" onClick={() => abrir(k, '#mesa/' + viva)}>Voltar para a mesa</button><button type="button" className="btn" onClick={() => abrir(k)}>Abrir</button></> : <button type="button" className="btn solid" onClick={() => abrir(k)}>Abrir</button>}
+                  <Menu rotulo={'Opções de ' + k.nome}><button type="button" onClick={() => abrir(k, '#campanha')}>Jogadores e notas</button><button type="button" onClick={() => abrir(k, '#galeria')}>Galeria</button><button type="button" className="perigo" onClick={() => sairOuApagar({ camp: k, db, setDb, nuvem, dialog })}>Apagar campanha</button></Menu>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <a className="home-dados" href="#dados">Rolador de dados</a>
+      {nova !== null && (
+        <Modal titulo="Nova campanha" onClose={() => setNova(null)} acoes={<><button type="button" className="btn" onClick={() => setNova(null)}>Cancelar</button><button type="submit" form="form-nova-camp" className="btn solid" disabled={!nova.trim()}>Criar</button></>}>
+          <form id="form-nova-camp" className="stack s" onSubmit={criar}><label className="lbl">Nome<input className="field" data-autofocus value={nova} onChange={(ev) => setNova(ev.target.value)} placeholder="Ex.: A Ilha do Farol" /></label></form>
+        </Modal>
+      )}
+    </div>
+  );
+}
 
-      <nav className="home-tres" aria-label="Ferramentas">
-        <a href="#mesas"><b className="disp">Tabletop</b><span>Mapas 3D, fumaça, lanternas e sessões ao vivo.</span></a>
-        <a href={mestre ? '#campanha' : '#personagens'}><b className="disp">{mestre ? 'Campanha' : 'Fichas'}</b><span>{mestre ? 'NPCs, sessões, notas e jogadores.' : 'Crie e evolua seus personagens.'}</span></a>
-        <a href="#dados"><b className="disp">Rolador de dados</b><span>Monte a rolagem e jogue, com ou sem mesa.</span></a>
-      </nav>
-
-      <section>
-        <div className="flex" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <h2 className="cap home-h">{mestre ? 'Suas mesas' : 'Campanhas em que você joga'}</h2>
-          <span className="flex" style={{ gap: 6 }}>
-            {!mestre && logado && <button type="button" className="btn sm solid" onClick={() => setCod(true)}>Entrar com código</button>}
-            {mestre && <button type="button" className="btn sm solid" onClick={() => setNova('')}>+ Nova campanha</button>}
-          </span>
-        </div>
-        <div className="home-camps">
+// Jogador: continuar de onde parou, entrar com código, campanhas e personagens
+function DoJogador({ db, setDb, ativo, camp, nuvem }) {
+  const dialog = useDialog();
+  const [aviso, setAviso] = useState(() => { try { const m = sessionStorage.getItem('rpg:erroConvite'); sessionStorage.removeItem('rpg:erroConvite'); return m; } catch { return null; } });
+  const campanhas = db.campanhas.filter((k) => k.papel === 'jogador' || (k.nuvemId ? false : db.lista.some((c) => c.campanhaId === k.id)));
+  const situ = useSituacao(campanhas, nuvem.user, false);
+  const sit = !camp.virtual && situ[camp.id];
+  const jogar = (k) => {
+    const c = db.lista.find((x) => x.id === db.ativo && x.campanhaId === k.id) || db.lista.find((x) => x.campanhaId === k.id);
+    if (!c) { location.hash = '#mesas/' + (k.nuvemId || k.id); return; }
+    setDb((d) => ({ ...d, ativo: c.id, campanhaAtiva: k.id }), { semDesfazer: true });
+    location.hash = '#mesa';
+  };
+  const ficha = (c) => { setDb((d) => ({ ...d, ativo: c.id }), { semDesfazer: true }); location.hash = '#ficha'; };
+  const estado = (s) => (!s ? ['', 'Verificando…'] : s.id ? ['aberta', 'Sessão aberta agora'] : ['', 'O mestre ainda não abriu a sessão']);
+  return (
+    <div className="stack inicio">
+      {aviso && <div className="backup-banner" role="alert"><span>Não foi possível usar o convite: {aviso}</span><button type="button" className="btn sm" onClick={() => setAviso(null)}>Ok</button></div>}
+      {ativo && (
+        <section className="home-agora panel">
+          <Avatar c={ativo} size={76} />
+          <div className="home-agora-txt">
+            <span className="muted small">{camp.virtual ? 'Seu personagem' : 'Jogando em ' + camp.nome}</span>
+            <h1 className="disp">{nomeCompleto(ativo) || 'Sem nome'}</h1>
+            <span className={'home-situ ' + (camp.virtual ? '' : estado(sit)[0])}>{camp.virtual ? 'Ainda sem campanha. Entre com o código do mestre para jogar.' : estado(sit)[1]}</span>
+          </div>
+          <div className="home-agora-acoes">
+            {!camp.virtual && <button type="button" className="btn solid lg" onClick={() => jogar(camp)}>{sit && sit.id ? 'Entrar na mesa' : 'Esperar na mesa'}</button>}
+            <a className="btn lg" href="#ficha">Abrir ficha</a>
+          </div>
+        </section>
+      )}
+      {!ativo && !db.lista.length && (
+        <ol className="passos-inicio">
+          <li><b>Crie seu personagem</b><span className="muted">Do zero ou a partir de um pronto.</span><a className="btn solid" href="#personagens">Criar personagem</a></li>
+          <li><b>Digite o código</b><span className="muted">O mestre passa um código de 6 caracteres.</span></li>
+          <li><b>Entre na mesa</b><span className="muted">Coloque seu personagem no mapa e jogue.</span></li>
+        </ol>
+      )}
+      <div className="home-dupla">
+        <EntrarMesa db={db} nuvem={nuvem} compacto />
+        <section className="stack s">
+          <h2 className="home-h2">Suas campanhas</h2>
+          {!campanhas.length && <p className="muted" style={{ margin: 0 }}>Nenhuma ainda. Use o código que o mestre passou.</p>}
           {campanhas.map((k) => {
-            const pcs = db.lista.filter((c) => c.campanhaId === k.id);
-            const sessoes = pcs.reduce((m, c) => m + (c.sessoes?.length || 0), 0);
-            const imgs = db.galeria.filter((g) => g.campanhaId === k.id).length;
+            const cs = db.lista.filter((c) => c.campanhaId === k.id), s = situ[k.id];
             return (
-              <article key={k.id} className={'home-camp panel' + (k.id === camp.id ? ' on' : '')}>
-                <div className="flex" style={{ justifyContent: 'space-between' }}>
-                  <h3 className="disp" style={{ margin: 0, fontSize: 21 }}>{k.nome}</h3>
-                  <span className="flex" style={{ gap: 6 }}>
-                    {k.papel && <span className={'mesa-papel ' + k.papel}>{k.papel === 'mestre' ? 'Criada por você' : 'Convidado'}</span>}
-                    {k.id === camp.id && <span className="badge">Ativa</span>}
-                  </span>
-                </div>
-                <div className="home-avatares">
-                  {pcs.slice(0, 6).map((c) => (
-                    <button key={c.id} type="button" className="home-av" title={nomeCompleto(c)} onClick={() => abrir(k.id, '#ficha', c.id)}><Avatar c={c} size={38} /></button>
-                  ))}
-                  {pcs.length > 6 && <span className="small muted">+{pcs.length - 6}</span>}
-                  {!pcs.length && <span className="small muted">Nenhum personagem ainda.</span>}
-                </div>
-                <p className="small muted" style={{ margin: 0 }}>{pcs.length} personagem{pcs.length === 1 ? '' : 's'} · {sessoes} sess{sessoes === 1 ? 'ão' : 'ões'} · {imgs} imagem{imgs === 1 ? '' : 'ns'}</p>
-                <div className="flex" style={{ gap: 6 }}>
-                  <button type="button" className="btn sm solid" onClick={() => abrir(k.id, mestre ? '#campanha' : pcs.length ? '#ficha' : '#personagens')}>{mestre ? 'Gerenciar' : pcs.length ? 'Jogar' : 'Escolher personagem'}</button>
-                  <button type="button" className="btn sm" onClick={() => abrir(k.id, mestre ? '#mesas' : '#sessoes')}>{mestre ? 'Mesa' : 'Sessões'}</button>
-                  <button type="button" className="btn sm" onClick={() => abrir(k.id, '#galeria')}>Galeria</button>
-                  <button type="button" className="btn sm ml camp-sair" title={k.papel === 'jogador' ? 'Sair da campanha' : 'Apagar campanha'}
-                    onClick={() => sairOuApagar({ camp: k, db, setDb, nuvem, dialog })}>{k.papel === 'jogador' ? 'Sair' : 'Apagar'}</button>
-                </div>
+              <article key={k.id} className="home-linha panel">
+                <div className="home-linha-txt"><b className="disp">{k.nome}</b><span className={'home-situ small ' + estado(s)[0]}>{estado(s)[1]}</span><span className="muted small">{cs.length ? 'Com ' + cs.map((c) => c.nome || 'Sem nome').join(', ') : 'Escolha um personagem para jogar'}</span></div>
+                <button type="button" className={'btn' + (s && s.id ? ' solid' : '')} onClick={() => jogar(k)}>{!cs.length ? 'Escolher personagem' : s && s.id ? 'Entrar na mesa' : 'Abrir'}</button>
+                <Menu rotulo={'Opções de ' + k.nome}><button type="button" onClick={() => { location.hash = '#mesas/' + (k.nuvemId || k.id); }}>Trocar personagem</button><button type="button" className="perigo" onClick={() => sairOuApagar({ camp: k, db, setDb, nuvem, dialog, comoJogador: true })}>Sair da campanha</button></Menu>
               </article>
             );
           })}
-          {mestre ? (
-            <button type="button" className="home-camp home-add" onClick={() => setNova('')}>
-              <span style={{ fontSize: 28 }}>+</span>
-              <span className="cap" style={{ fontSize: 12 }}>Criar campanha</span>
-            </button>
-          ) : !campanhas.length && (
-            <div className="home-camp home-vazio">
-              <b>Você ainda não está em nenhuma campanha.</b>
-              <span className="muted small">{logado ? 'Peça o código ao mestre e entre na mesa. Seus personagens podem existir sem campanha enquanto isso.' : 'Para jogar em campanhas com amigos, entre com uma conta (Ajustes → Conta e nuvem).'}</span>
-              <span className="flex" style={{ gap: 6 }}>
-                {logado && <button type="button" className="btn sm solid" onClick={() => setCod(true)}>Entrar com código</button>}
-                <a className="btn sm" href="#personagens">Meus personagens</a>
-              </span>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {cod && <EntrarCodigo nuvem={nuvem} fechar={() => setCod(false)} />}
-      {nova !== null && (
-        <Modal titulo="Nova campanha" onClose={() => setNova(null)}
-          acoes={<>
-            <button type="button" className="btn" onClick={() => setNova(null)}>Cancelar</button>
-            <button type="submit" form="form-nova-camp" className="btn solid">Criar</button>
-          </>}>
-          <form id="form-nova-camp" className="stack s" onSubmit={criar}>
-            <label className="lbl">Nome<input className="field" data-autofocus value={nova} onChange={(ev) => setNova(ev.target.value)} placeholder="Ex.: A Ilha do Farol" /></label>
-            <p className="muted small" style={{ margin: 0 }}>Sistema: {SISTEMA.nome}</p>
-          </form>
-        </Modal>
+        </section>
+      </div>
+      {db.lista.length > 0 && (
+        <section className="stack s">
+          <div className="flex" style={{ justifyContent: 'space-between' }}><h2 className="home-h2">Seus personagens</h2><a className="btn sm" href="#personagens">Ver todos e criar</a></div>
+          <div className="home-pers">{db.lista.slice(0, 8).map((c) => <button key={c.id} type="button" className={'ms-pers' + (c.id === db.ativo ? ' on' : '')} onClick={() => ficha(c)}><Avatar c={c} size={44} /><span><b>{nomeCompleto(c) || 'Sem nome'}</b><span className="muted small">{(db.campanhas.find((k) => k.id === c.campanhaId) || {}).nome || 'Sem campanha'}</span></span></button>)}</div>
+        </section>
       )}
+      <a className="home-dados" href="#dados">Rolador de dados</a>
     </div>
   );
 }

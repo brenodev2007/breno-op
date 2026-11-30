@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useDialog } from '../components/Modal.jsx';
 import { prepararImagemToken } from './uploads.js';
+import { CLASSES } from './elenco.js';
 import { limparPasta, paiDe, nomeDaPasta, imagensDe } from './biblioteca.js';
 
 // Tipo usado no arrastar-e-soltar de um item da biblioteca (para o tabuleiro ou para uma pasta)
@@ -76,6 +77,8 @@ const IconePasta = () => (
 export default function Arquivos({ bib, nuvemOk, userId, onPor, limparOrfao = () => {} }) {
   const dialog = useDialog();
   const [pasta, setPasta] = useState('');
+  const [como, setComo] = useState('inimigo'); // o que as próximas imagens são
+  const [ver, setVer] = useState('');
   const [busca, setBusca] = useState('');
   const [sel, setSel] = useState(null);
   const [enviando, setEnviando] = useState(false);
@@ -88,7 +91,7 @@ export default function Arquivos({ bib, nuvemOk, userId, onPor, limparOrfao = ()
   const itens = useMemo(() => (q
     ? bib.itens.filter((i) => (i.nome || '').toLowerCase().includes(q) || (i.pasta || '').toLowerCase().includes(q))
     : bib.itens.filter((i) => (i.pasta || '') === pasta)
-  ).slice().sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR')), [bib.itens, pasta, q]);
+  ).filter((i) => !ver || (i.classe || '') === ver).slice().sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR')), [bib.itens, pasta, q, ver]);
   const contar = (p) => bib.itens.filter((i) => (i.pasta || '') === p || (i.pasta || '').startsWith(p + '/')).length;
 
   const aviso = (e) => dialog.avisar({ titulo: 'Não foi possível importar', mensagem: e.message || String(e) });
@@ -101,7 +104,7 @@ export default function Arquivos({ bib, nuvemOk, userId, onPor, limparOrfao = ()
         mensagem: 'Essas imagens são variações do mesmo personagem (frente, costas, outra roupa…) ou cada uma é um personagem diferente?' });
     }
     setEnviando(true);
-    try { const novos = await itensDeArquivos(lista, { juntar, pasta: destino, nuvemOk, userId }); bib.adicionar(novos); } catch (e) { aviso(e); }
+    try { const novos = await itensDeArquivos(lista, { juntar, pasta: destino, nuvemOk, userId }); bib.adicionar(novos.map((n) => ({ ...n, classe: como, tipo: como === 'pj' ? 'pj' : 'npc' }))); } catch (e) { aviso(e); }
     setEnviando(false);
   };
   const addVariacoes = async (id, arquivos) => {
@@ -162,6 +165,8 @@ export default function Arquivos({ bib, nuvemOk, userId, onPor, limparOrfao = ()
         {enviando && <span className="muted small">Enviando…</span>}
       </div>
 
+      <div className="lbl">Importar como<div className="seg arq-tres" role="radiogroup" aria-label="Importar como">{Object.entries(CLASSES).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={como === k} className={como === k ? 'on' : ''} onClick={() => setComo(k)}>{l}</button>)}</div></div>
+      <div className="cs-cats" role="tablist" aria-label="Mostrar">{[['', 'Todos'], ['inimigo', 'Inimigos'], ['npc', 'NPCs'], ['pj', 'Personagens']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={ver === k} className={ver === k ? 'on' : ''} onClick={() => setVer(k)}>{l}</button>)}</div>
       <nav className="arq-trilha" aria-label="Pasta atual">
         <button type="button" onClick={() => { setPasta(''); setBusca(''); }} className={!pasta ? 'on' : ''}>Biblioteca</button>
         {caminho.map((p, i) => {
@@ -216,6 +221,7 @@ export default function Arquivos({ bib, nuvemOk, userId, onPor, limparOrfao = ()
               title={`${it.nome}${q && it.pasta ? ' · ' + it.pasta : ''}\nArraste para o tabuleiro · duplo clique põe no centro`}>
               <span className="arq-thumb">{it.imagem || imgs[0] ? <img src={it.imagem || imgs[0]} alt="" draggable={false} /> : <span className="g-bolinha" style={{ background: it.cor || '#5a5a5a', width: 22, height: 22 }} />}</span>
               <span className="arq-nome">{it.nome}</span>
+              {it.classe && <span className={'arq-classe ' + it.classe}>{CLASSES[it.classe]}</span>}
               {imgs.length > 1 && <span className="arq-cont" title={imgs.length + ' variações'}>×{imgs.length}</span>}
             </button>
           );
@@ -242,10 +248,8 @@ export default function Arquivos({ bib, nuvemOk, userId, onPor, limparOrfao = ()
               <input className="field slim" type="number" min="0" value={item.pvMax || 0} onChange={(e) => { const v = parseInt(e.target.value, 10) || 0; bib.atualizar(item.id, (n) => { n.pvMax = v; }); }} />
             </label>
           </div>
-          <div className="seg g-seg2" role="radiogroup" aria-label="Tipo">
-            <button type="button" role="radio" aria-checked={item.tipo !== 'pj'} className={item.tipo !== 'pj' ? 'on' : ''} onClick={() => bib.atualizar(item.id, (n) => { n.tipo = 'npc'; })}>NPC / inimigo</button>
-            <button type="button" role="radio" aria-checked={item.tipo === 'pj'} className={item.tipo === 'pj' ? 'on' : ''} onClick={() => bib.atualizar(item.id, (n) => { n.tipo = 'pj'; })}>Personagem</button>
-          </div>
+          <div className="lbl">O que é<div className="seg arq-tres" role="radiogroup" aria-label="O que é">{Object.entries(CLASSES).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={item.classe === k} className={item.classe === k ? 'on' : ''} onClick={() => bib.atualizar(item.id, (n) => { n.classe = k; n.tipo = k === 'pj' ? 'pj' : 'npc'; })}>{l}</button>)}</div></div>
+          <span className="muted small">{item.classe === 'pj' ? 'Está em Personagens → Jogadores.' : item.classe ? `Está em Personagens → ${item.classe === 'npc' ? 'NPCs' : 'Inimigos'}, pronto para pôr no mapa.` : 'Escolha para ele aparecer na aba certa.'}</span>
           <span className="cap small">Variações · <span className="muted">clique para escolher a principal</span></span>
           <div className="arq-var">
             {imagensDe(item).map((u) => (

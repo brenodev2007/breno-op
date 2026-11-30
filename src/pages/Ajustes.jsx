@@ -92,7 +92,7 @@ export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
           <p style={{ margin: 0 }}>Tudo fica salvo <b>só neste navegador</b>. Exporte um arquivo de vez em quando para não perder nada (por exemplo, ao limpar o navegador ou trocar de aparelho).</p>
           <div className="stat-row">
             <div><span className="cap muted" style={{ fontSize: 11 }}>Último backup</span><b>{data(cfg.ultimoBackup)}</b></div>
-            <div><span className="cap muted" style={{ fontSize: 11 }}>Espaço usado</span><b>{(tamanhoDB(db) / 1024 / 1024).toFixed(2).replace('.', ',')} MB de ~5 MB</b></div>
+            <div><span className="cap muted" style={{ fontSize: 11 }}>Espaço usado</span><b>{(tamanhoDB(db) / 1024 / 1024).toFixed(2).replace('.', ',')} MB</b></div>
             <div><span className="cap muted" style={{ fontSize: 11 }}>Conteúdo</span><b>{db.campanhas.length} campanha(s) · {db.lista.length} personagem(ns) · {db.galeria.length} imagem(ns)</b></div>
           </div>
           <div className="flex">

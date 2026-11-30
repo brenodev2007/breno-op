@@ -8,8 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "icones": "node scripts/gerar-icones.mjs"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.0",
