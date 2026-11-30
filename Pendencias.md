@@ -25,5 +25,5 @@
 
 ## Clima de horror
 
-[] - Efeitos de horror disparados pelo mestre: luz piscando, blackout, tremor de tela
-[] - Efeito de pavor na tela do jogador (vinheta/distorção conforme o dado de pavor)
+[x] - Efeitos de horror disparados pelo mestre: luz piscando, blackout, tremor de tela
+[x] - Efeito de pavor na tela do jogador (vinheta/distorção conforme o dado de pavor)

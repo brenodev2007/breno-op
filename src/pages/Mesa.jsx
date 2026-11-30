@@ -114,6 +114,17 @@ function Tabuleiro(props) {
     setPings((l) => [...l, ping]);
     setTimeout(() => setPings((l) => l.filter((x) => x.id !== ping.id)), 2300);
   }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // efeitos de horror disparados pelo mestre (todos veem ao mesmo tempo)
+  const [horror, setHorror] = useState({});
+  useEffect(() => aoVivo.ouvir('horror', (h) => {
+    if (h.efeito === 'blackout') { setHorror((x) => ({ ...x, blackout: !!h.ligado })); return; }
+    const dur = h.efeito === 'piscar' ? 4000 : 1400;
+    setHorror((x) => ({ ...x, [h.efeito]: Date.now() }));
+    setTimeout(() => setHorror((x) => (Date.now() - (x[h.efeito] || 0) >= dur - 50 ? { ...x, [h.efeito]: 0 } : x)), dur);
+  }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  const assustar = (efeito, extra) => aoVivo.enviar('horror', { efeito, ...extra });
+  // pavor do meu personagem: quanto maior o dado, mais forte a vinheta
+  const pavor = !euMestre && ativo ? (estadoDe(ativo).pavor || 0) : 0;
   useEffect(() => aoVivo.ouvir('doc', (p) => { if (p.doc) setDoc(p.doc); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => aoVivo.ouvir('rolagem', (r) => {
     setToastRol(r);
@@ -394,7 +405,7 @@ function Tabuleiro(props) {
   const GRUPOS = euMestre ? [
     ['personagens', 'Personagens', ICONES.npcs, [['bonecos', 'No mapa'], ['adicionar', 'Adicionar'], comCampanha && ['npcs', 'NPCs'], ['arquivos', 'Arquivos']]],
     ['cenario', 'Cenário', ICONES.mapas, [['mapas', 'Mapas'], ['construir', 'Construir'], ['nevoa', 'Fumaça'], ['ambiente', 'Ambiente'], ['mapa', 'Ajustes']]],
-    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
+    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['horror', 'Horror'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
     ['jogadores', 'Jogadores', ICONES.grupo, [['grupo', 'Grupo'], ['pedidos', 'Pedidos']]],
     ['codigo', 'Código', 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', [['codigos', 'Código']]]
   ] : [
@@ -413,13 +424,16 @@ function Tabuleiro(props) {
 
   return (
     <div className={'sessao tt' + (grupo ? ' com-painel' : '')}>
-      <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '')}
+      <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '') + (horror.tremor ? ' horror-tremor' : '')}
           onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSoltando(false); }}
           onDrop={soltarNoTabuleiro}
           onContextMenu={(e) => e.preventDefault()}
           onMouseDownCapture={(e) => { direito.current = e.button === 2 ? [e.clientX, e.clientY] : null; }}
           onMouseUpCapture={(e) => { const d = direito.current; if (e.button !== 2 || !d) return; direito.current = null; if (Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6) soltarTudo(); }}>
+          {horror.piscar ? <div key={horror.piscar} className="horror-camada horror-piscar" aria-hidden="true" /> : null}
+          {horror.blackout && <div className={"horror-camada horror-blackout" + (euMestre ? " mestre" : "")} aria-hidden="true">{euMestre && <span className="small">Blackout ligado (os jogadores não veem nada)</span>}</div>}
+          {pavor > 0 && <div className="horror-camada horror-pavor" aria-hidden="true" style={{ '--pavor': Math.min(1, pavor / 12) }} />}
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={(id, x, z) => mover(id, x, z)}
             onGirar={girar} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
             ferramenta={euMestre ? ferramenta : null} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { if (ferramenta === 'tirar') tirarPeca(id); else { setPecaSel(id); setSel(null); } } : null} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
@@ -503,6 +517,15 @@ function Tabuleiro(props) {
             {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Abra uma em Mesas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Abra e encerre sessões na aba Mesas.</span><a className="btn" href="#mesas">Gerenciar sessões</a></section>}
             {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
             {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
+            {aba === 'horror' && (
+              <section className="panel stack s">
+                <span className="plate">Efeitos de horror</span>
+                <p className="muted small">Todos na mesa veem o efeito na hora.</p>
+                <button type="button" className="btn" onClick={() => assustar('piscar')}>Luz piscando</button>
+                <button type="button" className="btn" onClick={() => assustar('tremor')}>Tremor de tela</button>
+                <button type="button" className={'btn' + (horror.blackout ? ' on' : '')} aria-pressed={!!horror.blackout} onClick={() => assustar('blackout', { ligado: !horror.blackout })}>{horror.blackout ? 'Acender as luzes' : 'Blackout'}</button>
+              </section>
+            )}
             {aba === 'ambiente' && <Ambiente tab={tab} editar={editar} naNuvem={naNuvem} eu={eu} limparOrfao={limparOrfao} />}
             {['bonecos', 'adicionar', 'nevoa', 'mapa'].includes(aba) && (
               <Controles lanterna={lanterna} secao={aba} aoVoltar={() => setAba('bonecos')} tab={tab} editar={editar} visual={visual} limparOrfao={limparOrfao} naNuvem={naNuvem} euMestre={euMestre} camp={camp} db={db} eu={eu} sel={sel} setSel={setSel} souDono={souDono} podeMover={podeMover}
