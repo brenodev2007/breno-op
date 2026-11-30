@@ -38,6 +38,7 @@ export default function Ambiente({ tab, editar, naNuvem, eu, limparOrfao = () =>
         <span className="plate">Clima</span>
         <div className="am-grade" role="radiogroup" aria-label="Clima">{Object.entries(CLIMAS).map(([k, c]) => <button key={k} type="button" role="radio" aria-checked={clima === k} className={clima === k ? 'on' : ''} title={c.desc} onClick={() => por({ clima: k, ...(c.som ? { som: c.som } : {}) })}><Ic k={k} />{c.nome}</button>)}</div>
         <span className="muted small">{CLIMAS[clima].desc}.</span>
+        {barra('Vento na vegetação', 'vento', 0, 2.5, 1)}
       </section>
       <section className="panel stack s">
         <span className="plate">Iluminação</span>

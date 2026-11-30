@@ -1,3 +1,4 @@
+import { comVento } from './vento.js';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { LuzViva, celulaParaMundo } from './Boneco.jsx';
@@ -34,7 +35,7 @@ export function Arvores({ itens, alta = 1, sombra = true, esguia = 0 }) {
     return { T, R };
   }, [itens, alta, esguia]);
   if (!itens.length) return null;
-  return <><Copias geo={tronco} m={mat('casca', 1, 2, { color: '#5a4c40' })} itens={d.T} sombra={sombra} /><Copias geo={galhoFoto} m={ramo()} itens={d.R} sombra={sombra} /></>;
+  return <><Copias geo={tronco} m={mat('casca', 1, 2, { color: '#5a4c40' })} itens={d.T} sombra={sombra} /><Copias geo={galhoFoto} m={comVento(ramo(), { alt: 0.6, amp: 0.12 })} itens={d.R} sombra={sombra} /></>;
 }
 function Capim({ cols, rows, n, evita, area = [0, 0, 1, 1] }) {
   const itens = useMemo(() => {
@@ -42,7 +43,7 @@ function Capim({ cols, rows, n, evita, area = [0, 0, 1, 1] }) {
     for (let i = 0; i < n; i++) { const x = (area[0] + r() * (area[2] - area[0])) * cols, z = (area[1] + r() * (area[3] - area[1])) * rows; if (evita && evita(x, z)) continue; for (let k = 0; k < 3; k++) l.push({ p: [x - cols / 2 + r() * 0.2, 0, z - rows / 2 + r() * 0.2], r: [0, r() * 6.28, 0], s: 0.5 + r() * 0.7, cor: ['#4a6129', '#5e7433', '#3c5226', '#746f36'][Math.floor(r() * 4)] }); }
     return l;
   }, [cols, rows, n]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <Copias geo={folhaGrama} m={liso('#ffffff', { side: THREE.DoubleSide, roughness: 1 })} itens={itens} sombra={false} />;
+  return <Copias geo={folhaGrama} m={comVento(liso('#ffffff', { side: THREE.DoubleSide, roughness: 1 }), { alt: 0.36, amp: 0.3 })} itens={itens} sombra={false} />;
 }
 // faixa que segue uma curva (trilha, rio)
 function Faixa({ f, rows, cols, larg, y, m }) {

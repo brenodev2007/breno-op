@@ -13,6 +13,7 @@ import { criarAltura, acertar, sobe } from './relevo.js';
 import { CLIMAS } from './clima.js';
 import Clima from './Clima.jsx';
 import { iniciarLeve, preferenciaLeve } from './leve.js';
+import { Vento } from './vento.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
 import { Reflexos } from './Kit.jsx';
 
@@ -415,6 +416,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       <Reflexos forca={amb.reflexo * brilho} />
       <Ceu amb={amb} ambNome={tab.ambiente || 'dia'} panorama={tab.panorama} giro={tab.panoGiro || 0} />
       {!tab.preset && <Suspense fallback={null}>{natural(tab.piso || 'folhas') && <Rasteira H={H} cols={cols} rows={rows} pisos={tab.pisos} agua={tab.agua} clima={tab.clima} dens={(tab.vegeta ?? 1) * (leve ? 0.3 : 1)} bloq={bloq} />}{(tab.mataDens ?? 1) > 0 && natural(tab.piso || 'folhas') && <MataLonge H={H} cols={cols} rows={rows} clima={tab.clima} dens={(tab.mataDens ?? 1) * (leve ? 0.4 : 1)} tipo={tab.mataTipo} />}</Suspense>}
+      <Vento clima={tab.clima} forca={tab.vento ?? 1} />
       <Clima tipo={tab.clima} H={H} cols={cols} rows={rows} escuro={escuro} leve={leve} />
       <PerformanceMonitor bounds={() => [38, 56]} flipflops={4} onDecline={() => { setDpr((d) => Math.max(0.7, d - 0.2)); setSombra(1024); subidas.current = 0; if (!leve && ++quedas.current >= 3) mudarLeve(true); }} onIncline={() => { setDpr((d) => Math.min(1.5, d + 0.2)); quedas.current = 0; if (leve && ++subidas.current >= 4 && Date.now() - desde.current > 45000) mudarLeve(false); }} />
       {!leve && <SombrasLeves />}

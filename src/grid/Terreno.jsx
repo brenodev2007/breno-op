@@ -1,3 +1,4 @@
+import { comVento } from './vento.js';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
@@ -102,6 +103,8 @@ export function Lote({ k, itens, sombra = true, clima, receber = true }) { // it
   const { scene } = useGLTF(url(k));
   const partes = useMemo(() => { const l = []; scene.updateWorldMatrix(true, true); scene.traverse((o) => { if (o.isMesh) { const m = o.material.clone(); m.side = THREE.DoubleSide; if (m.map && (m.transparent || m.alphaTest)) { m.transparent = false; m.alphaTest = 0.4; m.depthWrite = true; } if (CLARO.test(k) && m.color) m.color.multiplyScalar(1.7); comClima(m); l.push({ g: o.geometry, m, w: o.matrixWorld.clone() }); } }); return l; }, [scene]);
   useEffect(() => { partes.forEach(({ m }) => aplicarClima(m, clima)); }, [partes, clima]);
+  // vento: capim e moitas vergam mais; árvores só balançam a copa
+  useMemo(() => { partes.forEach(({ g, m }) => { if (!g.boundingBox) g.computeBoundingBox(); comVento(m, { alt: Math.max(0.05, g.boundingBox.max.y), amp: CLARO.test(k) ? 0.14 : 0.035 }); }); }, [partes, k]);
   const refs = useRef([]);
   useLayoutEffect(() => {
     const o = new THREE.Object3D(), t = new THREE.Matrix4();

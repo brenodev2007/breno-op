@@ -1,3 +1,4 @@
+import { comVento } from './vento.js';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -96,7 +97,7 @@ function texFolhas(espinho) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   });
 }
-const matFolha = (espinho) => uma('mf' + espinho, () => { const m = new THREE.MeshStandardMaterial({ map: texFolhas(espinho), alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.72, vertexColors: true }); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); }; m.customProgramCacheKey = () => 'folha'; return m; });
+const matFolha = (espinho) => comVento(uma('mf' + espinho, () => { const m = new THREE.MeshStandardMaterial({ map: texFolhas(espinho), alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.72, vertexColors: true }); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); }; m.customProgramCacheKey = () => 'folha'; return m; }), { alt: 1, amp: 0.06 });
 // moita: centenas de ramos com a luz calculada como se fosse um volume (miolo escuro, topo claro)
 function moita(sem, n, rx, ry, rz, tam, base, topo) {
   return uma(`m${sem}/${n}`, () => {
