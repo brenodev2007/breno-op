@@ -102,7 +102,7 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       mola.current.scale.set(1 + s * 0.5, 1 - s, 1 + s * 0.5);
     }
     // respiração: o corpo enche e esvazia a partir dos pés. Ferido ou andando respira mais rápido; caído, devagar e fundo
-    if (peito.current) { const ferido = token.pvMax > 0 && token.pv > 0 ? 1 - token.pv / token.pvMax : 0, morto = token.pvMax > 0 && token.pv <= 0; folego.current += dt * (morto ? 0.7 : caido ? 1.1 : 1.65 + ferido * 1.7 + (mov.current.andando ? 1.6 : 0)) * RITMO.respira; const s = Math.sin(folego.current), q = s * 0.5 + Math.sin(folego.current - 0.9) * 0.5, f = morto ? 0.4 : 1 + ferido * 0.6; mov.current.sopro = q * f; peito.current.scale.set(1 + q * 0.011 * f, 1 + q * 0.013 * f, 1 + q * 0.018 * f); peito.current.rotation.z = mov.current.andando || caido ? 0 : Math.sin(folego.current * 0.31) * 0.012; }
+    if (peito.current && token.tipo !== 'objeto') { const ferido = token.pvMax > 0 && token.pv > 0 ? 1 - token.pv / token.pvMax : 0, morto = token.pvMax > 0 && token.pv <= 0; folego.current += dt * (morto ? 0.7 : caido ? 1.1 : 1.65 + ferido * 1.7 + (mov.current.andando ? 1.6 : 0)) * RITMO.respira; const s = Math.sin(folego.current), q = s * 0.5 + Math.sin(folego.current - 0.9) * 0.5, f = morto ? 0.4 : 1 + ferido * 0.6; mov.current.sopro = q * f; peito.current.scale.set(1 + q * 0.011 * f, 1 + q * 0.013 * f, 1 + q * 0.018 * f); peito.current.rotation.z = mov.current.andando || caido ? 0 : Math.sin(folego.current * 0.31) * 0.012; }
     if (posRef) posRef.current = r.position;
     let ax = alvoX, az = alvoZ;
     if (rota.current.length) {
@@ -164,7 +164,7 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       {/* luz carregada (tocha, lanterna) */}
       {token.luz > 0 && <LuzViva raio={token.luz} cor={token.luzCor || '#ffb35c'} altura={1.1 * escala} tremula={(token.luzCor || '#ffb35c') === '#ffb35c'} />}
 
-      {verNome && <Html position={[0, caido ? 0.5 : (ALTURA_BASE + 0.15) * escala, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+      {verNome && token.tipo !== 'objeto' && <Html position={[0, caido ? 0.5 : (ALTURA_BASE + 0.15) * escala, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <div className={'g-rotulo' + (meu ? ' meu' : '') + (token.tipo === 'npc' ? ' npc' : '') + (caido ? ' caido' : '') + (agiu ? ' agiu' : '') + (token.oculto ? ' oculto' : '')}>
           <span>{token.nome}{agiu ? ' · agiu' : ''}</span>
           {token.pvMax > 0 && <i><b style={{ width: Math.max(0, Math.min(100, (token.pv / token.pvMax) * 100)) + '%' }} /></i>}

@@ -104,7 +104,7 @@ export default function Arquivos({ bib, nuvemOk, userId, onPor, limparOrfao = ()
         mensagem: 'Essas imagens são variações do mesmo personagem (frente, costas, outra roupa…) ou cada uma é um personagem diferente?' });
     }
     setEnviando(true);
-    try { const novos = await itensDeArquivos(lista, { juntar, pasta: destino, nuvemOk, userId }); bib.adicionar(novos.map((n) => ({ ...n, classe: como, tipo: como === 'pj' ? 'pj' : 'npc' }))); } catch (e) { aviso(e); }
+    try { const novos = await itensDeArquivos(lista, { juntar, pasta: destino, nuvemOk, userId }); bib.adicionar(novos.map((n) => ({ ...n, classe: como, tipo: como === 'pj' ? 'pj' : como === 'objeto' ? 'objeto' : 'npc' }))); } catch (e) { aviso(e); }
     setEnviando(false);
   };
   const addVariacoes = async (id, arquivos) => {

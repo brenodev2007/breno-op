@@ -4,7 +4,10 @@ import { estadoDe, normalizar, nomeCompleto, clone, uid } from '../store.js';
 import { ATRS } from '../data.js';
 import { condicao } from '../regras.js';
 import { Avatar } from '../ui.jsx';
-import { useDialog } from '../components/Modal.jsx';
+import { useDialog, Modal } from '../components/Modal.jsx';
+import { usePrefsMesa, mudarPrefs, restaurarPrefs, lerPrefs as lerPrefsMesa } from '../grid/prefsMesa.js';
+import { volumeMesa } from '../som.js';
+import { preferenciaLeve, definirLeve } from '../grid/leve.js';
 import { useProgress } from '@react-three/drei';
 import Cena from '../grid/Cena.jsx';
 import Controles, { Aparencia, Lanterna } from '../grid/Controles.jsx';
@@ -98,7 +101,6 @@ function Tabuleiro(props) {
   const soltarRef = useRef(soltarTudo); soltarRef.current = soltarTudo;
   // Ctrl+Z / Ctrl+Y no mapa (antes do desfazer geral do app)
   useEffect(() => {
-    if (!euMestre) return undefined;
     const f = (e) => {
       if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox' || document.querySelector('.overlay,.sessao-gaveta')) return;
       const k = e.key.toLowerCase(), r = k === 'y' || (k === 'z' && e.shiftKey); if (k !== 'z' && !r) return;
@@ -125,7 +127,48 @@ function Tabuleiro(props) {
     if (!euMestre) return undefined;
     const f = (e) => { if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.overlay,.sessao-gaveta') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return; if (e.key.toLowerCase() === 'h') setCinema((v) => !v); else if (e.key === 'Escape') setCinema(false); };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
-  }, [euMestre]);
+  }, [euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
+  // preferências de cada pessoa (só neste aparelho)
+  const prefs = usePrefsMesa();
+  const [config, setConfig] = useState(false);
+  useEffect(() => { volumeMesa(prefs.volGeral * prefs.volEfeitos); return () => volumeMesa(1); }, [prefs.volGeral, prefs.volEfeitos]);
+  // direção de cena: o mestre no cinema leva a câmera dos jogadores junto
+  useEffect(() => { if (euMestre) aoVivo.enviar('cinema', { on: cinema }); }, [cinema, euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => aoVivo.ouvir('cinema', (c) => { if (!euMestre && lerPrefsMesa().seguirMestre) setCinema(!!c.on); }), [aoVivo.ouvir, euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => aoVivo.ouvir('camera', (c) => { if (!euMestre && lerPrefsMesa().seguirMestre && c.p) window.dispatchEvent(new CustomEvent('rpg:irPara', { detail: { p: c.p, a: c.a, dur: c.dur || 0.4 } })); }), [aoVivo.ouvir, euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
+  // planos de câmera do mestre: Shift+1..9 grava, 1..9 voa até ele (no modo cinema)
+  useEffect(() => {
+    if (!euMestre) return undefined;
+    const f = (e) => {
+      if (!cinema || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      const n = /^Digit([1-9])$/.exec(e.code); if (!n) return;
+      e.preventDefault();
+      if (e.shiftKey) { const ev = new CustomEvent('rpg:pose', { detail: {} }); window.dispatchEvent(ev); const pose = ev.detail.pose; if (pose) editar((t) => { t.planos = { ...(t.planos || {}), [n[1]]: pose }; }); setAvisoPlano('Plano ' + n[1] + ' gravado'); }
+      else { const pl = (tab.planos || {})[n[1]]; if (pl) { window.dispatchEvent(new CustomEvent('rpg:irPara', { detail: { ...pl, dur: 2.4 } })); setAvisoPlano('Plano ' + n[1]); } else setAvisoPlano('Plano ' + n[1] + ' vazio: Shift+' + n[1] + ' grava'); }
+    };
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
+  }, [euMestre, cinema, tab.planos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [avisoPlano, setAvisoPlano] = useState('');
+  // abertura de cena: a câmera passeia pelos planos com título e narração; todos veem juntos
+  const [abertura, setAbertura] = useState(null); // { titulo, texto, planos, seg, i }
+  useEffect(() => aoVivo.ouvir('abertura', (a) => { if (a.parar) { setAbertura(null); setCinema(false); return; } setAbertura({ ...a, i: 0, desde: Date.now() }); setCinema(true); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!abertura) return undefined;
+    const pl = abertura.planos[abertura.i];
+    if (!pl) { const t = setTimeout(() => { setAbertura(null); setCinema(false); }, 1200); return () => clearTimeout(t); }
+    window.dispatchEvent(new CustomEvent('rpg:irPara', { detail: { ...pl, dur: abertura.i === 0 ? 0.05 : abertura.seg * 0.85 } }));
+    const t = setTimeout(() => setAbertura((a) => (a ? { ...a, i: a.i + 1 } : a)), abertura.seg * 1000);
+    return () => clearTimeout(t);
+  }, [abertura && abertura.i, abertura && abertura.desde]); // eslint-disable-line react-hooks/exhaustive-deps
+  const iniciarAbertura = () => {
+    const cfg = tab.abertura || {}, planos = Object.keys(tab.planos || {}).sort().map((k) => tab.planos[k]);
+    if (!planos.length) { setAvisoPlano('Grave planos no modo cinema: Shift+1 a 9'); return; }
+    aoVivo.enviar('abertura', { titulo: cfg.titulo || nomeCenaAtiva(tab) || camp.nome || '', texto: cfg.texto || '', seg: Math.max(3, +cfg.seg || 6), planos });
+    setAba(null);
+  };
+  const pararAbertura = () => aoVivo.enviar('abertura', { parar: true });
+  const enviarPose = euMestre && cinema && !abertura ? (pose) => aoVivo.enviar('camera', pose) : null; // na abertura, cada um voa pelos planos sozinho
+  useEffect(() => { if (!avisoPlano) return undefined; const t = setTimeout(() => setAvisoPlano(''), 1800); return () => clearTimeout(t); }, [avisoPlano]);
   const bib = useBiblioteca(euMestre ? nuvem.user : null);
   const nuvemOk = !!(nuvem.user && supabase);
   const telaRef = useRef(null); // converte ponto da tela → casa do tabuleiro (para soltar arquivos)
@@ -502,7 +545,7 @@ function Tabuleiro(props) {
   const GRUPOS = euMestre ? [
     ['personagens', 'Personagens', ICONES.npcs, [['bonecos', 'No mapa'], comCampanha && ['inimigos', 'Inimigos'], comCampanha && ['npcs', 'NPCs'], ['lugares', 'Jogadores'], ['arquivos', 'Arquivos']].sort((a, b) => ORDEM_P.indexOf((a || [])[0]) - ORDEM_P.indexOf((b || [])[0]))],
     ['cenario', 'Cenário', ICONES.mapas, [['mapas', 'Mapas'], ['construir', 'Construir'], ['nevoa', 'Fumaça'], ['ambiente', 'Ambiente'], ['mapa', 'Ajustes']]],
-    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['horror', 'Horror'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
+    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['abertura', 'Abertura'], ['horror', 'Horror'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
     ['jogadores', 'Jogadores', ICONES.grupo, [['grupo', 'Grupo'], ['pedidos', 'Pedidos']]],
     ['codigo', 'Código', 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', [['codigos', 'Código']]]
   ] : [
@@ -523,6 +566,17 @@ function Tabuleiro(props) {
   return (
     <div className={'sessao tt' + (grupo && !cinema ? ' com-painel' : '') + (cinema ? ' cinema' : '')}>
       <div className={'tt-barras' + (cinema ? ' on' : '')} aria-hidden="true"><i /><i /></div>
+      {cinema && <div className="tt-cinema-tela" aria-hidden="true" />}
+      {avisoPlano && <div className="tt-plano" role="status">{avisoPlano}</div>}
+      {abertura && (
+        <div className="tt-abertura" key={abertura.desde}>
+          {abertura.titulo && <h2 className="disp tt-ab-titulo">{abertura.titulo}</h2>}
+          {abertura.texto && <p className="tt-ab-texto" style={{ '--dur': Math.max(4, abertura.planos.length * abertura.seg - 2) + 's' }}>{abertura.texto}</p>}
+          {euMestre && <button type="button" className="btn sm tt-ab-pular" onClick={pararAbertura}>Encerrar abertura</button>}
+        </div>
+      )}
+      {prefs.jogadores && !cinema && <NaMesa online={aoVivo.online} local={local} eu={eu} nomeEu={nuvem.user ? null : 'Você'} />}
+      {config && <ConfigMesa fechar={() => setConfig(false)} prefs={prefs} euMestre={euMestre} verNomes={verNomes} alternarNomes={alternarNomes} />}
       {cinema && <button type="button" className={'tt-sair-cinema' + (dica ? ' on' : '')} onClick={() => setCinema(false)}>Mostrar botões <kbd>H</kbd></button>}
       <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '') + (horror.tremor ? ' horror-tremor' : '')}
           onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}
@@ -540,7 +594,7 @@ function Tabuleiro(props) {
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
             limpo={cinema} espia={euMestre && !cinema} abertas={abertasL.join(' ')} marcos={euMestre && !cinema && aba === 'lugares' ? [...(tab.entrada ? [{ id: 'ent', x: tab.entrada[0], z: tab.entrada[1], nome: 'Chegada' }] : []), ...pessoas.filter((p) => (tab.lugares || {})[p.ref] && !tab.tokens.some((t) => t.ref === p.ref)).map((p) => ({ id: p.ref, ...tab.lugares[p.ref], nome: p.nome }))] : null}
             onGirar={girarT} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
-            ferramenta={euMestre || ferramenta === 'colocar' ? ferramenta : null} verCasas={verCasas} verNomes={verNomes} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
+            ferramenta={euMestre || ferramenta === 'colocar' ? ferramenta : null} verCasas={verCasas} verNomes={verNomes} onPose={enviarPose} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
             onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
             verNevoa={euMestre && !cinema ? 'mestre' : 'jogador'}
             onPing={(c) => pode('ping') && aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
@@ -592,11 +646,12 @@ function Tabuleiro(props) {
               <span>{g[0] === 'codigo' && !camp.virtual && codigoMesa(camp, nuvem.user) ? <b className="tt-cod">{codigoMesa(camp, nuvem.user)}</b> : g[1]}</span>{g[0] === 'jogadores' && pendentes > 0 && <i className="tt-n">{pendentes}</i>}
             </button>
           ))}
-          {euMestre && <button type="button" onClick={() => { setAba(null); setFerramenta(null); setPondo(null); setCinema(true); }} title="Modo cinema: esconde todos os botões (H)" aria-label="Modo cinema"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4" /></svg><span>Cinema</span></button>}
+          {<button type="button" onClick={() => { setAba(null); setFerramenta(null); setPondo(null); setCinema(true); }} title={euMestre ? 'Modo cinema: esconde todos os botões e dirige a câmera dos jogadores (H)' : 'Ocultar interface (H)'} aria-label={euMestre ? 'Modo cinema' : 'Ocultar interface'}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4" /></svg><span>Cinema</span></button>}
         </nav>
         <div className="tt-dir">
           {euMestre && (passos.volta > 0 || passos.ida > 0) && <><button type="button" disabled={!passos.volta} onClick={desfazer} title="Desfazer no mapa (Ctrl+Z)" aria-label="Desfazer no mapa"><Icone d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></button><button type="button" disabled={!passos.ida} onClick={refazer} title="Refazer no mapa (Ctrl+Y)" aria-label="Refazer no mapa"><Icone d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></button></>}
           {euMestre && !combate && <button type="button" onClick={() => editar((n) => { n.combate = { ativo: true, rodada: 1, fase: 0, agiram: [] }; })} title="Iniciar combate" aria-label="Iniciar combate"><Icone d={ICONES.combate} /></button>}
+          <button type="button" onClick={() => setConfig(true)} title="Configurações da mesa" aria-label="Configurações da mesa"><Icone d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></button>
           <button type="button" onClick={() => window.dispatchEvent(new Event('rpg:centro'))} title="Centralizar a câmera" aria-label="Centralizar a câmera"><Icone d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v4M12 18v4M2 12h4M18 12h4" /></button>
           <button type="button" className={verNomes ? 'on' : ''} aria-pressed={verNomes} onClick={alternarNomes} title={verNomes ? 'Esconder nomes e vida (N)' : 'Mostrar nomes e vida (N)'} aria-label={verNomes ? 'Esconder nomes e vida' : 'Mostrar nomes e vida'}><Icone d={'M3 8h18v8H3zM6 12h7' + (verNomes ? '' : 'M3 21L21 3')} /></button>
           <button type="button" className={verCasas ? 'on' : ''} aria-pressed={verCasas} onClick={alternarCasas} title={verCasas ? 'Esconder as casas ao andar (G)' : 'Mostrar as casas ao andar (G)'} aria-label={verCasas ? 'Esconder as casas ao andar' : 'Mostrar as casas ao andar'}><Icone d={'M4 4h16v16H4zM4 12h16M12 4v16' + (verCasas ? '' : 'M2 2l20 20')} /></button>
@@ -627,6 +682,16 @@ function Tabuleiro(props) {
             {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Inicie uma em Sessões e mapas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Inicie e encerre sessões em Sessões e mapas.</span><a className="btn" href="#mesas">Gerenciar sessões</a></section>}
             {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
             {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
+            {aba === 'abertura' && (
+              <section className="panel stack s">
+                <span className="plate">Abertura de cena</span>
+                <p className="muted small">A câmera de todos passeia pelos planos gravados ({Object.keys(tab.planos || {}).length} agora), com o título e a narração na tela. Para gravar planos: modo cinema (H) e Shift+1 a 9.</p>
+                <label className="lbl">Título<input className="field" value={(tab.abertura || {}).titulo || ''} placeholder={nomeCenaAtiva(tab) || 'Capítulo 1'} onChange={(e) => editar((t) => { t.abertura = { ...(t.abertura || {}), titulo: e.target.value }; })} /></label>
+                <label className="lbl">Narração<textarea className="field" rows={4} value={(tab.abertura || {}).texto || ''} placeholder="A chuva não parou desde que vocês chegaram à vila..." onChange={(e) => editar((t) => { t.abertura = { ...(t.abertura || {}), texto: e.target.value }; })} /></label>
+                <label className="lbl">Tempo em cada plano · {(tab.abertura || {}).seg || 6} s<input type="range" min="3" max="15" step="1" value={(tab.abertura || {}).seg || 6} onChange={(e) => editar((t) => { t.abertura = { ...(t.abertura || {}), seg: +e.target.value }; })} /></label>
+                <button type="button" className="btn solid" onClick={iniciarAbertura}>Começar a abertura</button>
+              </section>
+            )}
             {aba === 'horror' && (
               <section className="panel stack s">
                 <span className="plate">Efeitos de horror</span>
@@ -1153,5 +1218,58 @@ function Rolagens({ lista }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+// Quem está na mesa agora (canto inferior direito). A lista muda sozinha quando alguém entra ou sai.
+function NaMesa({ online, local, eu, nomeEu }) {
+  const lista = local ? [{ id: 'eu', nome: nomeEu || 'Você', papel: '' }] : [...online].sort((a, b) => (a.papel === 'mestre' ? -1 : b.papel === 'mestre' ? 1 : (a.nome || '').localeCompare(b.nome || '', 'pt-BR')));
+  if (!lista.length) return null;
+  return (
+    <aside className="tt-online" aria-label="Na mesa agora">
+      <span className="cap">Na mesa · {lista.length}</span>
+      <ul>{lista.map((o) => <li key={o.id}><i className="sessao-dot on" /><span>{o.nome || 'Jogador'}{o.id === eu ? ' (você)' : ''}</span>{o.papel === 'mestre' && <em>Mestre</em>}</li>)}</ul>
+    </aside>
+  );
+}
+
+// Configurações da mesa: valem só para quem está neste aparelho (não mudam a mesa dos outros)
+function ConfigMesa({ fechar, prefs, euMestre, verNomes, alternarNomes }) {
+  const [leve, setLeveP] = useState(preferenciaLeve);
+  const barra = (rot, k, min, max, pct = true) => (
+    <label className="lbl">{rot} · {pct ? Math.round(prefs[k] * 100) + '%' : prefs[k]}
+      <input type="range" min={min} max={max} step="0.05" value={prefs[k]} onChange={(e) => mudarPrefs({ [k]: +e.target.value })} />
+    </label>
+  );
+  const chave = (rot, k, desc) => (
+    <label className="cfg-chave"><input type="checkbox" checked={!!prefs[k]} onChange={(e) => mudarPrefs({ [k]: e.target.checked })} /><span><b>{rot}</b>{desc && <span className="muted small">{desc}</span>}</span></label>
+  );
+  return (
+    <Modal titulo="Configurações da mesa" onClose={fechar} largura={560} acoes={<><button type="button" className="btn" onClick={restaurarPrefs}>Restaurar padrão</button><button type="button" className="btn solid" onClick={fechar}>Pronto</button></>}>
+      <div className="stack s cfg-mesa">
+        <p className="muted small">Valem só para você, neste aparelho. Não mudam nada na tela dos outros.</p>
+        <span className="plate">Mouse e câmera</span>
+        {barra('Sensibilidade ao girar', 'girar', 0.2, 3)}
+        {barra('Velocidade do zoom', 'zoom', 0.2, 3)}
+        {barra('Velocidade ao deslizar o mapa', 'arrastar', 0.2, 3)}
+        {barra('Velocidade do WASD', 'velCam', 0.3, 3)}
+        {barra('Suavidade da câmera', 'suave', 0.3, 3)}
+        <span className="plate">Som</span>
+        {barra('Volume geral', 'volGeral', 0, 1)}
+        {barra('Efeitos (dados e horror)', 'volEfeitos', 0, 1)}
+        {barra('Som ambiente', 'volAmbiente', 0, 1)}
+        <span className="plate">Tela</span>
+        <label className="cfg-chave"><input type="checkbox" checked={verNomes} onChange={alternarNomes} /><span><b>Nomes e vida em cima dos bonecos</b><span className="muted small">Tecla N</span></span></label>
+        {chave('Lista de quem está na mesa', 'jogadores', 'Canto inferior direito')}
+        {!euMestre && chave('Acompanhar a câmera do mestre', 'seguirMestre', 'No modo cinema, sua câmera segue os planos que o mestre mostra')}
+        <div className="lbl">Qualidade dos gráficos
+          <div className="seg" role="radiogroup" aria-label="Qualidade dos gráficos">
+            {[['auto', 'Automático'], ['sim', 'Leve'], ['nao', 'Completo']].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={leve === k} className={leve === k ? 'on' : ''} onClick={() => { definirLeve(k); setLeveP(k); }}>{l}</button>)}
+          </div>
+          <span className="muted small">A troca vale ao abrir a mesa de novo.</span>
+        </div>
+        {euMestre && <><span className="plate">Modo cinema</span><p className="muted small">Tecla H liga e desliga. No cinema, os jogadores acompanham a sua câmera. Shift+1 a 9 grava um plano; 1 a 9 faz a câmera voar até ele.</p></>}
+      </div>
+    </Modal>
   );
 }

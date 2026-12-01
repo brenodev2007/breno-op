@@ -9,12 +9,19 @@ export const SONS = {
   pantano: 'Pântano (sapos, gotas e sussurros)'
 };
 
+import { lerPrefs } from './prefsMesa.js';
+
+let geral = null, efeitos = null;
+// volumes de cada pessoa (Configurações da mesa)
+export function aplicarVolumes() { if (!ctx) return; const p = lerPrefs(); geral.gain.setTargetAtTime(p.volGeral, ctx.currentTime, 0.1); efeitos.gain.setTargetAtTime(p.volEfeitos, ctx.currentTime, 0.1); }
+if (typeof window !== 'undefined') window.addEventListener('rpg:prefs', () => { aplicarVolumes(); if (ctx && atual && ultimoVol !== null) tocarAmbiente(atual, ultimoVol); });
+let ultimoVol = null;
 let ctx = null, saida = null, atual = null, timers = [], fontes = [];
 
 function contexto() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    ctx = new AC(); saida = ctx.createGain(); saida.gain.value = 0; saida.connect(ctx.destination);
+    ctx = new AC(); geral = ctx.createGain(); geral.connect(ctx.destination); efeitos = ctx.createGain(); efeitos.connect(geral); saida = ctx.createGain(); saida.gain.value = 0; saida.connect(geral); aplicarVolumes();
   }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx;
@@ -98,7 +105,8 @@ function parar() {
 // Toca (ou troca) o som ambiente. volume 0..1. Precisa de um clique do usuário antes (regra dos navegadores).
 export function tocarAmbiente(tipo, volume = 0.5) {
   if (!contexto()) return;
-  const v = tipo && tipo !== 'nenhum' ? Math.max(0, Math.min(1, volume)) * 0.6 : 0;
+  ultimoVol = volume;
+  const v = tipo && tipo !== 'nenhum' ? Math.max(0, Math.min(1, volume)) * 0.6 * lerPrefs().volAmbiente : 0;
   saida.gain.setTargetAtTime(v, ctx.currentTime, 0.4);
   if (tipo === atual) return;
   parar();
@@ -112,7 +120,7 @@ export function liberarAudio() { contexto(); }
 export function somHorror(tipo) {
   try { if (localStorage.getItem('rpgfichas:somMesa') === 'off') return; } catch { /* ok */ }
   const c = contexto(); if (!c) return;
-  const t = c.currentTime, g = c.createGain(); g.connect(c.destination);
+  const t = c.currentTime, g = c.createGain(); g.connect(efeitos);
   const chiado = (seg, freq, q, tipoF = 'bandpass') => { const b = c.createBuffer(1, c.sampleRate * seg, c.sampleRate), d = b.getChannelData(0); let u = 0; for (let i = 0; i < d.length; i++) { u = (u + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = tipoF === 'lowpass' ? u * 3.5 : Math.random() * 2 - 1; } const s = c.createBufferSource(); s.buffer = b; const f = c.createBiquadFilter(); f.type = tipoF; f.frequency.value = freq; f.Q.value = q; s.connect(f); s.start(t); return f; };
   const env = (pts) => { g.gain.setValueAtTime(0.0001, t); pts.forEach(([s, v]) => g.gain.linearRampToValueAtTime(Math.max(0.0001, v), t + s)); };
   if (tipo === 'tremor') { chiado(2.2, 120, 0.7, 'lowpass').connect(g); env([[0.15, 0.95], [1.2, 0.6], [2.1, 0]]); }

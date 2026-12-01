@@ -2,6 +2,8 @@
 let ctx = null;
 let ativo = true;
 let volume = 0.6;
+let fatorMesa = 1; // volume geral × efeitos da mesa (Configurações da mesa)
+export function volumeMesa(f) { fatorMesa = Math.max(0, f); }
 
 export function configurarSom({ som, volume: v }) { ativo = !!som; volume = Math.max(0, Math.min(1, (v ?? 60) / 100)); }
 
@@ -22,7 +24,7 @@ function toc(a, t, forca = 1, freq = 2200) {
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
   const src = a.createBufferSource(); src.buffer = buf;
   const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (0.8 + Math.random() * 0.5); f.Q.value = 3;
-  const g = a.createGain(); g.gain.value = volume * forca;
+  const g = a.createGain(); g.gain.value = volume * fatorMesa * forca;
   src.connect(f).connect(g).connect(a.destination);
   src.start(t);
 }
@@ -30,7 +32,7 @@ function toc(a, t, forca = 1, freq = 2200) {
 function nota(a, t, freq, dur, tipo = 'sine', ganho = 0.25) {
   const o = a.createOscillator(); o.type = tipo; o.frequency.setValueAtTime(freq, t);
   const g = a.createGain();
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(volume * ganho, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(volume * fatorMesa * ganho, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
 }
 

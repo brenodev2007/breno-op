@@ -36,7 +36,7 @@ export const visivelNaCasa = (tab, t, abertas) => { const c = casaDoBoneco(tab, 
 
 // ---- ligação com a aba Arquivos ----
 // Um arquivo marcado como inimigo ou NPC aparece sozinho no elenco da sessão e acompanha o que mudar no arquivo.
-export const CLASSES = { inimigo: 'Inimigo', npc: 'NPC', pj: 'Personagem' };
+export const CLASSES = { inimigo: 'Inimigo', npc: 'NPC', pj: 'Personagem', objeto: 'Objeto de cenário' };
 // devolve o elenco atualizado, ou null se não há nada a mudar
 export function elencoComArquivos(elenco, itens, novoId) {
   const por = new Map(itens.map((i) => [i.id, i])), iguais = (a, b) => JSON.stringify(a) === JSON.stringify(b); let mudou = false;

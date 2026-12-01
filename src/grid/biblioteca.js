@@ -34,6 +34,7 @@ export const modeloDe = (t, pasta) => {
 export const tokenDe = (m, id, x, z) => {
   const imgs = imagensDe(m);
   const t = { ...m, id, bib: m.id, pv: m.pvMax || 0, pvMax: m.pvMax || 0, x, z, olhar: 0 };
+  if (m.classe === 'objeto' || m.tipo === 'objeto') { t.tipo = 'objeto'; t.pv = 0; t.pvMax = 0; } // construção/objeto: não vira boneco nem personagem
   delete t.pasta; delete t.classe;
   if (imgs.length) { t.imagens = imgs; t.imagem = m.imagem || imgs[0]; }
   return t;

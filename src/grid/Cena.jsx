@@ -14,6 +14,7 @@ import { CLIMAS } from './clima.js';
 import Clima from './Clima.jsx';
 import { iniciarLeve, preferenciaLeve } from './leve.js';
 import { Vento } from './vento.js';
+import { usePrefsMesa, lerPrefs } from './prefsMesa.js';
 import { falhaLuz, forcaHorror } from './horror.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
 import { ReflexoCeu } from './Fogos.jsx';
@@ -142,6 +143,36 @@ function Projetor({ telaRef, cols, rows, H }) {
 const digitando = () => { const a = document.activeElement; return a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
 
 // Teclado no PC: W/A/S/D move a câmera, Q/E gira, Shift acelera
+// Direção de câmera: voos suaves entre planos e, no modo cinema, uma leve respiração da câmera.
+// onPose (mestre no cinema): manda a posição da câmera para os jogadores acompanharem.
+function Direcao({ onPose, cinema }) {
+  const { camera, controls } = useThree();
+  const voo = useRef(null), ult = useRef(''), quando = useRef(0), deriva = useRef(0);
+  useEffect(() => {
+    const f = (e) => { if (!controls) return; const d = e.detail || {}; if (!d.p || !d.a) return; voo.current = { p0: camera.position.clone(), a0: controls.target.clone(), p1: new THREE.Vector3(...d.p), a1: new THREE.Vector3(...d.a), t: 0, dur: Math.max(0.05, d.dur || 1.5) }; };
+    const pose = (e) => { if (!controls) return; e.detail.pose = { p: camera.position.toArray().map((v) => +v.toFixed(2)), a: controls.target.toArray().map((v) => +v.toFixed(2)) }; };
+    window.addEventListener('rpg:irPara', f); window.addEventListener('rpg:pose', pose);
+    return () => { window.removeEventListener('rpg:irPara', f); window.removeEventListener('rpg:pose', pose); };
+  }, [camera, controls]);
+  useFrame((st, dt) => {
+    if (!controls) return;
+    const v = voo.current;
+    if (v) {
+      v.t += dt / v.dur; const k = Math.min(1, v.t), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // acelera e freia
+      camera.position.lerpVectors(v.p0, v.p1, e); controls.target.lerpVectors(v.a0, v.a1, e); controls.update();
+      if (k >= 1) voo.current = null;
+    } else if (cinema) { // câmera "na mão": um balanço quase imperceptível
+      deriva.current += dt; const q = deriva.current;
+      camera.position.x += Math.cos(q * 0.31) * dt * 0.035; camera.position.y += Math.cos(q * 0.23 + 1) * dt * 0.02;
+    }
+    if (onPose && st.clock.elapsedTime - quando.current > 0.15) {
+      quando.current = st.clock.elapsedTime;
+      const p = camera.position.toArray().map((x) => +x.toFixed(2)), a = controls.target.toArray().map((x) => +x.toFixed(2)), k = p.join() + a.join();
+      if (k !== ult.current) { ult.current = k; onPose({ p, a }); }
+    }
+  });
+  return null;
+}
 function CameraTeclado({ limite, semAndar, onPasso }) {
   const { camera, controls } = useThree();
   const teclas = useRef(new Set());
@@ -161,7 +192,7 @@ function CameraTeclado({ limite, semAndar, onPasso }) {
   const espera = useRef(0);
   useFrame((_, dt) => {
     const t = teclas.current; if (!t.size || !controls) return;
-    const vel = (t.has('shift') ? 16 : 7) * dt;
+    const vel = (t.has('shift') ? 16 : 7) * dt * lerPrefs().velCam;
     camera.getWorldDirection(aux.f); aux.f.y = 0; aux.f.normalize();
     aux.d.crossVectors(aux.f, aux.up).normalize(); // direita
     const mov = new THREE.Vector3();
@@ -266,7 +297,8 @@ function Pings({ pings, cols, rows, chao }) {
 }
 
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, marcos, espia = false, abertas = '' }) {
+export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, marcos, espia = false, abertas = '' , onPose}) {
+  const prefs = usePrefsMesa();
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
   const [sombra, setSombra] = useState(2048); // cai para 1024 se o computador não aguentar
@@ -505,10 +537,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
           gravidade={tab.gravidade ?? GRAVIDADE_PADRAO} cairAoEntrar={Date.now() - montadaEm.current > 1200} />
       ))}
 
+      <Direcao onPose={onPose} cinema={!!limpo} />
       <CameraTeclado limite={maior * 0.75} semAndar={!!seguido} onPasso={passo} />
       <Seguir posRef={posSeguir} ativo={!!seguido} />
       <Projetor telaRef={telaRef} cols={cols} rows={rows} H={H} />
-      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping dampingFactor={0.12} />
+      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar} zoomSpeed={prefs.zoom} panSpeed={prefs.arrastar} dampingFactor={limpo ? 0.035 : Math.min(0.3, 0.12 / prefs.suave)} />
     </Canvas>
   );
 }
