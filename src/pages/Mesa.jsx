@@ -44,6 +44,30 @@ const VIDA = { teste_lesao: ['0 PV · Teste de Lesão', 'danger'], moribundo: ['
 const semTeclado = typeof matchMedia !== 'undefined' && matchMedia('(hover: none) and (pointer: coarse)').matches; // no celular não há atalho: o botão continua
 const MENTE = { teste_trauma: ['0 PD · Teste de Trauma', 'danger'], resistiu: ['Resistiu', 'warn'], colapso: ['Colapso', 'dead'] };
 
+// Modo cinema (mestre): revela as criaturas escondidas sem sair do cinema — uma a uma ou todas
+function RevelarCinema({ ocultos, revelar }) {
+  const [aberto, setAberto] = useState(false);
+  const nomeDe = (t) => (t.nome || '').replace(/ · escondido$/, '');
+  return (
+    <div className={'tt-revelar' + (aberto ? ' aberto' : '')} onPointerDown={(e) => e.stopPropagation()}>
+      {aberto && (
+        <div className="tt-revelar-lista" role="menu" aria-label="Criaturas escondidas">
+          {ocultos.map((t) => (
+            <button key={t.id} type="button" role="menuitem" onClick={() => { revelar([t.id]); if (ocultos.length === 1) setAberto(false); }}>
+              <span className="ellipsis">{nomeDe(t)}</span><b>Revelar</b>
+            </button>
+          ))}
+          {ocultos.length > 1 && <button type="button" role="menuitem" className="todos" onClick={() => { revelar(ocultos.map((t) => t.id)); setAberto(false); }}>Revelar todas ({ocultos.length})</button>}
+        </div>
+      )}
+      <button type="button" className="tt-revelar-botao" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} title="Criaturas escondidas neste mapa (só você vê este botão)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+        Revelar <span className="tt-revelar-n">{ocultos.length}</span>
+      </button>
+    </div>
+  );
+}
+
 // Porta da mesa: o mestre entra direto; o jogador precisa estar na sessão aberta (dois códigos)
 export default function Mesa(props) {
   const { camp, nuvem, modo, db, sessaoId } = props;
@@ -647,6 +671,7 @@ function Tabuleiro(props) {
       {prefs.jogadores && !cinema && <NaMesa online={aoVivo.online} local={local} eu={eu} nomeEu={nuvem.user ? null : 'Você'} corMao={corMao} pintar={euMestre && !local ? pintarMao : null} />}
       {config && <ConfigMesa fechar={() => setConfig(false)} prefs={prefs} euMestre={euMestre} verNomes={verNomes} alternarNomes={alternarNomes} verCasas={verCasas} alternarCasas={alternarCasas} ajuda={() => { setConfig(false); setGuia(true); }} />}
       {guia && !cinema && <Guia euMestre={euMestre} tecla={prefs.teclaApontar.toUpperCase()} fechar={() => { setGuia(false); try { localStorage.setItem('rpgfichas:guia', '1'); } catch { /* ok */ } }} />}
+      {cinema && euMestre && ocultos.length > 0 && <RevelarCinema ocultos={ocultos} revelar={(ids) => revelarElenco(ids.map((id) => id.slice(PREFIXO.length)))} />}
       {cinema && <button type="button" className={'tt-sair-cinema' + (dica ? ' on' : '')} onClick={() => setTela('')}>{filme ? 'Sair do cinema' : 'Mostrar os botões'} <kbd>{filme ? 'C' : 'H'}</kbd></button>}
       <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '') + (horror.tremor ? ' horror-tremor' : '')}
           onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}

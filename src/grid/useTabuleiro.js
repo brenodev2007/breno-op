@@ -25,6 +25,10 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   const fila = useRef([]);      // diferenças que o estado vindo do banco pode ainda não ter
   const seqBanco = useRef(0);
   const canal = useRef(null);
+  // ---- movimento rápido: o jogador transmite "andei/virei" no canal movs: na hora (o banco grava em paralelo) ----
+  const canalMov = useRef(null);
+  const movRecente = useRef({}); // boneco → { x, z, o, em }: vale por cima do banco até ele alcançar
+  const eu = nuvem.user && nuvem.user.id;
   const relogio = useRef(null);
   const gravando = useRef(false);
   const por = useCallback((x) => { const n = compartilhar(tabRef.current, x); tabRef.current = n; setTab(n); }, []);
@@ -46,7 +50,16 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     const agora = Date.now();
     fila.current = fila.current.filter((f) => f.seq > seq && (!f.salvo || agora - f.em < 15000));
     const falta = tabRef.current && enviado.current ? diferenca(enviado.current, tabRef.current) : null;
-    const n = abrir(reaplicar(dados, fila.current));
+    let n = abrir(reaplicar(dados, fila.current));
+    // movimentos que chegaram pelo canal rápido e o banco ainda não tem: não deixa o boneco "voltar"
+    const rec = movRecente.current, ids = Object.keys(rec);
+    if (ids.length) {
+      n = { ...n, tokens: n.tokens.map((k) => {
+        const m = rec[k.id]; if (!m) return k;
+        if (agora - m.em > 6000 || (k.x === m.x && k.z === m.z)) { delete rec[k.id]; return k; } // banco alcançou (ou desistiu)
+        return { ...k, x: m.x, z: m.z, olhar: m.o };
+      }) };
+    }
     enviado.current = n;
     por(falta ? aplicar(n, falta) : n);
   }, [por]);
@@ -115,10 +128,25 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
       if (!tabRef.current) return;
       enviado.current = aplicar(enviado.current, payload.p); por(aplicar(tabRef.current, payload.p));
     });
-    Promise.resolve(supabase.realtime.setAuth()).catch(() => {}).then(() => { if (vivo) cv.subscribe((s) => { canal.current = s === 'SUBSCRIBED' ? cv : null; }); });
+    // canal de movimentos: só aceita mexer num boneco cujo dono é quem mandou (o banco confere de novo ao gravar)
+    const cm = supabase.channel('movs:' + camp.nuvemId, { config: { private: true, broadcast: { self: false } } });
+    cm.on('broadcast', { event: 'mov' }, ({ payload: m }) => {
+      const a = tabRef.current; if (!a || !m || typeof m.t !== 'string' || !Number.isInteger(m.x) || !Number.isInteger(m.z)) return;
+      const tok = a.tokens.find((k) => k.id === m.t);
+      if (!tok || !tok.dono || tok.dono !== m.de || m.x < 0 || m.z < 0 || m.x >= a.cols || m.z >= a.rows) return;
+      const o = Number.isFinite(m.o) ? m.o : tok.olhar || 0;
+      movRecente.current[m.t] = { x: m.x, z: m.z, o, em: Date.now() };
+      if (tok.x === m.x && tok.z === m.z && (tok.olhar || 0) === o) return;
+      mudar((t) => { const n = copiaTokens(t); const k = n.tokens.find((x) => x.id === m.t); if (k) Object.assign(k, { x: m.x, z: m.z, olhar: o }); return n; });
+    });
+    Promise.resolve(supabase.realtime.setAuth()).catch(() => {}).then(() => {
+      if (!vivo) return;
+      cv.subscribe((s) => { canal.current = s === 'SUBSCRIBED' ? cv : null; });
+      cm.subscribe((s) => { canalMov.current = s === 'SUBSCRIBED' ? cm : null; });
+    });
     const voltou = () => { if (document.visibilityState === 'visible') buscar(); };
     document.addEventListener('visibilitychange', voltou);
-    return () => { clearTimeout(tentar); if (mestre) { clearTimeout(relogio.current); despachar(); } vivo = false; canal.current = null; document.removeEventListener('visibilitychange', voltou); supabase.removeChannel(ch); supabase.removeChannel(cv); };
+    return () => { clearTimeout(tentar); if (mestre) { clearTimeout(relogio.current); despachar(); } vivo = false; canal.current = null; canalMov.current = null; movRecente.current = {}; document.removeEventListener('visibilitychange', voltou); supabase.removeChannel(ch); supabase.removeChannel(cv); supabase.removeChannel(cm); };
   }, [naNuvem, camp.id, camp.nuvemId, mestre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // alterações estruturais (só mestre): adicionar/remover boneco, mapa, tamanho
@@ -155,6 +183,9 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
       return n;
     });
     if (!naNuvem) return;
+    // avisa os outros na hora; a gravação no banco corre em paralelo
+    const avisar = (p) => { movRecente.current[id] = { x: p.x, z: p.z, o: p.olhar, em: Date.now() }; if (canalMov.current) canalMov.current.send({ type: 'broadcast', event: 'mov', payload: { t: id, x: p.x, z: p.z, o: p.olhar, de: eu } }).catch(() => {}); };
+    avisar({ x, z, olhar: novoOlhar });
     let { error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: x, nz: z, nolhar: novoOlhar });
     // banco sem o 006: só andar ainda funciona (sem guardar para onde olha)
     const semFuncao = error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message));
@@ -163,8 +194,9 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     if (error) {
       setErro(/não é seu/i.test(error.message) ? 'Você só pode mexer no seu personagem.' : error.message);
       mudar((t) => { const n = copiaTokens(t); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, antes); return n; });
+      avisar(antes); // desfaz também na tela dos outros
     }
-  }, [naNuvem, mestre, editar, mudar, camp.id, camp.nuvemId]);
+  }, [naNuvem, mestre, editar, mudar, camp.id, camp.nuvemId, eu]);
 
   // girar no lugar (passo em radianos; positivo = sentido anti-horário visto de cima)
   const girar = useCallback((id, passo) => {

@@ -1368,7 +1368,12 @@ body.modo-leve .g-giro,body.modo-leve .tt-bandeja{backdrop-filter:none}
 .ms-joga b.disp{font-size:22px}
 .mais{position:relative}.mais summary{list-style:none;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line3);border-radius:6px;cursor:pointer;font-size:20px}.mais summary::-webkit-details-marker{display:none}
 .mais>div{position:absolute;right:0;top:44px;z-index:9;min-width:190px;display:flex;flex-direction:column;background:var(--panel2);border:1px solid var(--line3);border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
-.mais>div button{padding:11px 14px;background:none;border:0;color:var(--tx);font:inherit;text-align:left;cursor:pointer}.mais>div button:hover{background:var(--bg2)}.mais>div .perigo{color:var(--err)}
+.mais>div{padding:4px}
+.mais>div button{padding:10px 12px;background:none;border:0;border-radius:6px;color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:background .12s}
+.mais>div button:hover,.mais>div button:focus-visible{background:color-mix(in srgb,var(--tx) 9%,transparent);outline:none}
+.mais>div .perigo{color:var(--err);margin-top:4px;position:relative}
+.mais>div .perigo::before{content:'';position:absolute;left:-4px;right:-4px;top:-3px;border-top:1px solid var(--line3)}
+.mais>div .perigo:hover,.mais>div .perigo:focus-visible{background:color-mix(in srgb,var(--err) 14%,transparent)}
 .mais-pers summary{cursor:pointer;padding:8px 0}
 .passos-inicio{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0;padding:0;counter-reset:p}.passos-inicio li{counter-increment:p;list-style:none;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:20px;background:var(--panel);border:1px solid var(--line2);border-radius:10px}.passos-inicio li::before{content:counter(p);font:400 28px 'Special Elite',monospace;color:var(--gold)}
 @media (max-width:860px){.home-dupla,.passos-inicio{grid-template-columns:1fr}.cod-rapido{margin-left:0;flex-wrap:wrap}.home-agora-acoes{width:100%}.home-agora-acoes .btn{flex:1}.home-linha{flex-wrap:wrap}}
@@ -1387,6 +1392,17 @@ body.modo-leve .g-giro,body.modo-leve .tt-bandeja{backdrop-filter:none}
 .tt.cinema .tt-nada,.tt.cinema .tt-painel,.tt.cinema .tt-dados,.tt.cinema .tt-ajuda,.tt.cinema .g-giro,.tt.cinema .g-rotulo,.tt.cinema .g-marco,.tt.cinema .g-ping,.tt.cinema .g-regua,.tt.cinema .sessao-combate,.tt.cinema .sessao-ferramenta,.tt.cinema .sessao-entrar,.tt.cinema .undo-toast,.tt.cinema .tt-carga,.tt.cinema .tt-erro,.tt.cinema .horror-blackout span{display:none!important}
 .tt-sair-cinema{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;padding:10px 16px;border-radius:99px;border:1px solid rgba(255,255,255,.18);background:rgba(10,12,13,.78);color:#ece6d6;font:600 14px Barlow,sans-serif;opacity:0;pointer-events:none;transition:opacity .4s;cursor:pointer}
 .tt-sair-cinema.on,.tt-sair-cinema:focus-visible{opacity:1;pointer-events:auto}.tt-sair-cinema kbd{margin-left:8px;padding:1px 7px;border:1px solid rgba(255,255,255,.3);border-radius:4px;font:inherit}
+/* cinema do mestre: revelar criaturas escondidas (discreto até passar o mouse) */
+.tt-revelar{position:absolute;right:18px;bottom:18px;z-index:61;display:flex;flex-direction:column;align-items:flex-end;gap:8px;opacity:.55;transition:opacity .25s}
+.tt-revelar:hover,.tt-revelar.aberto,.tt-revelar:focus-within{opacity:1}
+.tt-revelar-botao{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:99px;border:1px solid rgba(183,140,255,.55);background:rgba(16,12,24,.82);color:#e6dcff;font:600 14px Barlow,sans-serif;cursor:pointer;backdrop-filter:blur(4px)}
+.tt-revelar-botao:hover{border-color:#b78cff}
+.tt-revelar-n{min-width:20px;padding:0 6px;border-radius:99px;background:#b78cff;color:#160f22;font-size:12px;line-height:20px;text-align:center}
+.tt-revelar-lista{display:flex;flex-direction:column;min-width:220px;max-width:min(320px,calc(100vw - 36px));max-height:50vh;overflow:auto;padding:6px;border-radius:12px;border:1px solid rgba(183,140,255,.4);background:rgba(16,12,24,.92);backdrop-filter:blur(6px)}
+.tt-revelar-lista button{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border:0;border-radius:8px;background:none;color:#ece6d6;font:500 14px Barlow,sans-serif;text-align:left;cursor:pointer}
+.tt-revelar-lista button:hover,.tt-revelar-lista button:focus-visible{background:rgba(183,140,255,.16)}
+.tt-revelar-lista button b{flex:none;font-size:12px;color:#b78cff}
+.tt-revelar-lista button.todos{margin-top:4px;justify-content:center;border-top:1px solid rgba(255,255,255,.1);border-radius:0 0 8px 8px;color:#b78cff;font-weight:600}
 @media (max-width:560px){.tt-menu{gap:4px}.tt-menu button{font-size:10.5px;letter-spacing:-.01em;overflow:hidden}.tt-menu .tt-cod{font-size:12px;letter-spacing:0}}
 
 /* efeitos de horror */

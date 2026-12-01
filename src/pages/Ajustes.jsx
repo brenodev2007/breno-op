@@ -5,11 +5,56 @@ import { usePWA, instalar, ehIOS } from '../pwa.js';
 import Conta from '../components/Conta.jsx';
 import InstalarApp from '../components/InstalarApp.jsx';
 import { useState } from 'react';
+import { procurar, resgatar } from '../resgate.js';
 import { preferenciaLeve, definirLeve, aparelhoFraco } from '../grid/leve.js';
 
 const TEMAS = [['escuro', 'Escuro'], ['claro', 'Claro'], ['auto', 'Automático']];
 const FONTES = [[90, 'A−'], [100, 'Normal'], [112, 'A+'], [125, 'A++']];
 const data = (t) => (t ? new Date(t).toLocaleString('pt-BR') : 'nunca');
+
+// Resgatar imagens e modelos 3D de um projeto Supabase antigo (usando o cache deste navegador)
+function Resgate({ db, setDb, uid }) {
+  const [achado, setAchado] = useState(null); // { links, fontes }
+  const [passo, setPasso] = useState(null);   // { i, n } enquanto resgata
+  const [fim, setFim] = useState(null);       // { salvas, faltou }
+  const [erro, setErro] = useState('');
+  const ocupado = !!passo;
+  const procurarAgora = async () => {
+    setErro(''); setFim(null); setPasso({ i: 0, n: 0 });
+    try { setAchado(await procurar(db, uid)); } catch (e) { setErro(e.message || String(e)); }
+    setPasso(null);
+  };
+  const resgatarAgora = async () => {
+    setErro('');
+    try { setFim(await resgatar(db, setDb, uid, achado, (i, n) => setPasso({ i, n }))); setAchado(null); } catch (e) { setErro(e.message || String(e)); }
+    setPasso(null);
+  };
+  const nomeArq = (u) => decodeURIComponent(u.split('/').pop().split('?')[0]);
+  return (
+    <section className="panel stack s wide">
+      <span className="plate">Resgatar imagens do servidor antigo</span>
+      <span className="muted small">Se você trocou de projeto no Supabase, imagens, tokens e modelos 3D ainda apontam para o servidor antigo e somem em outros aparelhos. Este navegador guardou cópias delas: o resgate envia essas cópias para o projeto atual e troca os links em mapas, biblioteca, fichas, NPCs e galeria. <b>Não limpe o cache deste navegador antes de resgatar.</b></span>
+      {erro && <p className="small" role="alert" style={{ color: 'var(--err)', margin: 0 }}>{erro}</p>}
+      {passo && passo.n > 0 && <span className="small">Resgatando {Math.min(passo.i + 1, passo.n)} de {passo.n}…</span>}
+      {achado && !ocupado && (achado.links.length
+        ? <span className="small">Encontrei <b>{achado.links.length}</b> {achado.links.length === 1 ? 'arquivo' : 'arquivos'} no servidor antigo.</span>
+        : <span className="small">Nenhum link para servidor antigo. Está tudo no projeto atual.</span>)}
+      {fim && (
+        <div className="stack s" style={{ gap: 4 }}>
+          <span className="small"><b>{fim.salvas}</b> {fim.salvas === 1 ? 'arquivo resgatado' : 'arquivos resgatados'}.{fim.faltou.length ? '' : ' Tudo certo!'}</span>
+          {fim.faltou.length > 0 && <>
+            <span className="small" style={{ color: 'var(--err)' }}>{fim.faltou.length} não {fim.faltou.length === 1 ? 'estava' : 'estavam'} no cache deste navegador. Tente também no navegador/aparelho de quem enviou, ou envie de novo à mão:</span>
+            <ul className="muted small" style={{ margin: 0, paddingLeft: 18, maxHeight: 140, overflow: 'auto' }}>{fim.faltou.map((u) => <li key={u}>{nomeArq(u)}</li>)}</ul>
+          </>}
+        </div>
+      )}
+      <div className="flex">
+        <button type="button" className="btn" onClick={procurarAgora} disabled={ocupado}>{ocupado && !achado ? 'Procurando…' : 'Procurar'}</button>
+        {achado && achado.links.length > 0 && <button type="button" className="btn solid" onClick={resgatarAgora} disabled={ocupado}>Resgatar {achado.links.length}</button>}
+      </div>
+    </section>
+  );
+}
 
 export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
   const dialog = useDialog();
@@ -43,6 +88,8 @@ export default function Ajustes({ db, setDb, config, exportar, nuvem }) {
           <span className="plate">Conta e nuvem</span>
           <Conta nuvem={nuvem} db={db} config={config} />
         </section>
+
+        {nuvem.user && <Resgate db={db} setDb={setDb} uid={nuvem.user.id} />}
 
         <section className="panel stack s">
           <span className="plate">Aparência</span>
