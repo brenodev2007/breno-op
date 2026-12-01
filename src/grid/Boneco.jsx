@@ -1,3 +1,4 @@
+import { emitirPasso } from './Rastros.jsx';
 import { Component, Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html, useGLTF, useTexture, useAnimations } from '@react-three/drei';
@@ -58,7 +59,8 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
     casa.current = { x: token.x, z: token.z };
   }, [token.x, token.z]); // eslint-disable-line react-hooks/exhaustive-deps
   const arrastou = useRef(false);
-  const vel = useRef(0); // velocidade de caminhada (acelera/desacelera)
+  const vel = useRef(0);
+  const andou = useRef(0), pe = useRef(1); // distância desde a última pisada / qual pé // velocidade de caminhada (acelera/desacelera)
   const vy = useRef(0); // velocidade vertical (queda)
   const impacto = useRef(0), mola = useRef();
   const inclina = useRef(), deita = useRef(), tombo = useRef(null); // deitado: 0 = em pé, 1 = no chão
@@ -119,6 +121,13 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       const passo = Math.min(dist, dt * Math.max(0.6, Math.min(vel.current, resto * 3)));
       r.position.x += (dx / dist) * passo;
       r.position.z += (dz / dist) * passo;
+      // pisadas: a cada meio passo, um pé (esquerdo e direito) marca o chão
+      andou.current += passo;
+      if (andou.current > 0.42 && token.tipo !== 'objeto' && !arrasto) {
+        andou.current = 0; pe.current = -pe.current;
+        const o = Math.atan2(dx, dz), lx = Math.cos(o) * 0.09 * pe.current, lz = -Math.sin(o) * 0.09 * pe.current;
+        emitirPasso({ x: r.position.x + lx, z: r.position.z + lz, olhar: o, seguido: !!posRef, corrida: vel.current > 3 && resto > 3 });
+      }
       let diff = Math.atan2(dx, dz) - r.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       r.rotation.y += diff * Math.min(1, dt * 12);

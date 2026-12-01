@@ -15,6 +15,7 @@ import Clima from './Clima.jsx';
 import { iniciarLeve, preferenciaLeve } from './leve.js';
 import { Vento } from './vento.js';
 import { MeuCursor, Cursores } from './Cursores.jsx';
+import { Rastros } from './Rastros.jsx';
 import { usePrefsMesa, lerPrefs } from './prefsMesa.js';
 import { falhaLuz, forcaHorror } from './horror.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
@@ -504,6 +505,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       <Marcas marcas={limpo ? null : tab.marcas} cols={cols} rows={rows} chao={chao} />
       <Pings pings={pings} cols={cols} rows={rows} chao={chao} />
       {onCursor && <MeuCursor onCursor={onCursor} />}
+      <Rastros tab={tab} H={H} cols={cols} rows={rows} chao={chao} leve={leve} />
       <Cursores lista={cursores} tokens={tab.tokens} cols={cols} rows={rows} chao={chao} />
       <Construcao tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.forca >= 2.9 && amb.forca < 3.1 ? 0.45 : amb.forca > 3.1 ? 0.8 : 1} />
       <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} escuro={escuro} amb={amb} leve={leve} />
