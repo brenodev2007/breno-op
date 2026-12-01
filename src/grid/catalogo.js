@@ -1,6 +1,15 @@
 // Elementos do construtor. Medidas em metros. luz: [cor, alcance, altura, fogo] · ger: gerado no app, sem arquivo · e: escala do modelo
 // temas: classificação (época/ambiente) · tipo: para que serve · solto: não bloqueia · alto: já nasce suspenso · ponte: dá para andar por cima
 export const CATALOGO = {
+  "wooden_candlestick": {"nome":"Castiçal de madeira","w":0.1,"h":0.22,"d":0.1,"y":0,"solto":1,"temas":["medieval"],"tipo":"iluminacao"},
+  "wooden_spoon": {"nome":"Colher de pau","w":0.09,"h":0.03,"d":0.28,"y":-0.02,"solto":1,"temas":["medieval"],"tipo":"objetos"},
+  "yellow_onion": {"nome":"Cebola","w":0.07,"h":0.09,"d":0.07,"y":0,"solto":1,"temas":["medieval"],"tipo":"objetos"},
+  "food_pears_asian_01": {"nome":"Peras","w":0.13,"h":0.07,"d":0.17,"y":0,"solto":1,"temas":["medieval"],"tipo":"objetos"},
+  "brass_vase_03": {"nome":"Vaso de latão","w":0.08,"h":0.2,"d":0.08,"y":0,"solto":1,"temas":["medieval"],"tipo":"objetos"},
+  "wooden_axe_03": {"nome":"Machado gasto","w":0.05,"h":0.63,"d":0.16,"y":-0.22,"solto":1,"temas":["medieval"],"tipo":"objetos"},
+  "handsaw_wood": {"nome":"Serrote","w":0.04,"h":0.17,"d":0.63,"y":-0.08,"solto":1,"temas":["medieval"],"tipo":"objetos"},
+  "planter_pot_clay": {"nome":"Vaso de barro","w":0.27,"h":0.22,"d":0.26,"y":0,"temas":["medieval"],"tipo":"objetos"},
+  "picke_dirty_01": {"nome":"Picareta","w":0.55,"h":1.12,"d":0.07,"y":-0.35,"solto":1,"temas":["medieval"],"tipo":"objetos"},
   "Barrel_01": {"nome":"Barril","w":0.56,"h":0.88,"d":0.56,"y":-0.01,"temas":["medieval"],"tipo":"objetos"},
   "wooden_barrels_01": {"nome":"Pilha de barris","w":4.44,"h":0.95,"d":3.34,"y":-0.04,"temas":["medieval"],"tipo":"objetos"},
   "WoodenTable_01": {"nome":"Mesa baixa","w":1.8,"h":0.55,"d":0.66,"y":0,"temas":["medieval"],"tipo":"moveis"},

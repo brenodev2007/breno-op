@@ -17,6 +17,8 @@ import { CINE, criarTrilho, suave } from './cinema.js';
 import { Vento } from './vento.js';
 import { MeuCursor, Cursores } from './Cursores.jsx';
 import { Apontador, Setas } from './Apontar.jsx';
+import { ACESAS } from './Fogos.jsx';
+import { somPerto } from './somAmbiente.js';
 import { Rastros } from './Rastros.jsx';
 import { usePrefsMesa, lerPrefs } from './prefsMesa.js';
 import { falhaLuz, forcaHorror } from './horror.js';
@@ -327,6 +329,19 @@ function Pings({ pings, cols, rows, chao }) {
   });
 }
 
+// o que se ouve de perto: o estalo do fogo, a água do rio e o abafado de estar dentro de casa
+function OuvidoPerto({ tab, internas, cols, rows }) {
+  const t = useRef(0), rios = useMemo(() => Object.entries(tab.agua || {}).filter(([, v]) => v === 'rio').map(([k]) => { const [x, z] = k.split(',').map(Number); return celulaParaMundo(x, z, cols, rows); }), [tab.agua, cols, rows]);
+  useFrame(({ camera, controls }, dt) => {
+    t.current -= dt; if (t.current > 0 || !controls) return; t.current = 0.35;
+    const a = controls.target, cam = camera.position, zoom = cam.distanceTo(a), k = 1 / (1 + (zoom / 9) ** 2); let f = 0, r = 999;
+    ACESAS.forEach((l) => { if (l.forca > 1) { const d = Math.min(l.v.distanceTo(cam), l.v.distanceTo(a) + zoom * 0.35); f = Math.max(f, Math.min(1, l.forca / 22) / (1 + (d / 3.2) ** 2)); } });
+    for (const [x, z] of rios) { const d = Math.hypot(x - a.x, z - a.z); if (d < r) r = d; }
+    somPerto({ fogo: Math.min(1, f * 2.2), rio: r < 22 ? k / (1 + (r / 5) ** 2) : 0, dentro: zoom < 12 && internas.has(Math.floor(a.x + cols / 2) + ',' + Math.floor(a.z + rows / 2)) });
+  });
+  return null;
+}
+
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
 export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose, onCursor, cursores = null, corMao}) {
   const prefs = usePrefsMesa();
@@ -514,6 +529,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       {!leve && <SombrasLeves />}
       <Centralizar maior={maior} rows={rows} alvo={sel ? [celulaParaMundo(sel.x, sel.z, cols, rows)[0], chao(...celulaParaMundo(sel.x, sel.z, cols, rows)) + 1, celulaParaMundo(sel.x, sel.z, cols, rows)[1]] : null} />
       <CameraNoChao H={H} />
+      <OuvidoPerto tab={tab} internas={internas} cols={cols} rows={rows} />
       <Abalo />
       <hemisphereLight args={[amb.hemi || '#d8d2c2', amb.hemiBaixo || '#3a3128', amb.ceu * brilho * cl.ceu]} />
       <directionalLight castShadow position={amb.solPos.map((v) => v * maior)} intensity={amb.forca * brilho * cl.sol} color={amb.sol}

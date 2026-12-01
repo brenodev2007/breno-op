@@ -284,13 +284,14 @@ function Tabuleiro(props) {
   // som ambiente do mapa (cada um pode silenciar só para si)
   const somTipo = tab ? tab.som || 'nenhum' : 'nenhum';
   const somVol = tab ? tab.somVol ?? 0.5 : 0.5;
-  useEffect(() => { if (somLigado) tocarAmbiente(somTipo, somVol); else pararAmbiente(); }, [somTipo, somVol, somLigado]);
+  const somClima = (tab && tab.clima) || '';
+  useEffect(() => { if (somLigado) tocarAmbiente(somTipo, somVol, somClima); else pararAmbiente(); }, [somTipo, somVol, somClima, somLigado]);
   useEffect(() => () => pararAmbiente(), []);
   useEffect(() => {
-    const liberar = () => { liberarAudio(); if (somLigado) tocarAmbiente(somTipo, somVol); };
+    const liberar = () => { liberarAudio(); if (somLigado) tocarAmbiente(somTipo, somVol, somClima); };
     window.addEventListener('pointerdown', liberar, { once: true });
     return () => window.removeEventListener('pointerdown', liberar);
-  }, [somLigado, somTipo, somVol]);
+  }, [somLigado, somTipo, somVol, somClima]);
   const alternarSom = () => { const v = !somLigado; setSomLigado(v); try { localStorage.setItem('rpgfichas:somMesa', v ? 'on' : 'off'); } catch { /* ok */ } liberarAudio(); };
   const [ferramenta, setFerramenta] = useState(null); // 'luz' = pôr tochas
   const [cheia, setCheia] = useState(false);

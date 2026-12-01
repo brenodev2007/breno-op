@@ -36,7 +36,7 @@ export default function Espera({ camp, nuvem, ativo, sessao, local, ver }) {
   useEffect(() => ouvir('sessao', () => ver()), [ouvir, ver]);
   useEffect(() => { document.body.classList.add('na-mesa'); return () => document.body.classList.remove('na-mesa'); }, []);
   const [som, setSom] = useState(false);
-  const alternarSom = () => { const v = !som; setSom(v); liberarAudio(); if (v) tocarAmbiente('vento', 0.5); else pararAmbiente(); };
+  const alternarSom = () => { const v = !som; setSom(v); liberarAudio(); if (v) tocarAmbiente('noite', 0.5, ''); else pararAmbiente(); };
   useEffect(() => () => pararAmbiente(), []);
   return (
     <div className="esp">

@@ -2,7 +2,7 @@
 // - Página (navegação): rede primeiro, cópia em cache se estiver offline.
 // - Arquivos do app (js/css/ícones) e fontes do Google: cache primeiro.
 const VERSAO = 'rpg-fichas-v3';
-const MIDIA = 'rpg-fichas-midia-v1'; // modelos, texturas e fotos: mude o número se trocar um arquivo mantendo o nome
+const MIDIA = 'rpg-fichas-midia-v2'; // modelos, texturas e fotos: mude o número se trocar um arquivo mantendo o nome
 const BASE = new URL('./', self.location).href;
 const ESSENCIAIS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
@@ -42,7 +42,7 @@ self.addEventListener('fetch', (e) => {
   if (!fonte && !doApp) return;
 
   // Arquivos pesados: uma vez baixados, vêm sempre do cache
-  if (doApp && /\/(pecas|texturas|panoramas)\//.test(url.pathname)) {
+  if (doApp && /\/(pecas|texturas|panoramas|sons)\//.test(url.pathname)) {
     e.respondWith(caches.open(MIDIA).then((c) => c.match(req).then((r) => r || fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }))));
     return;
   }

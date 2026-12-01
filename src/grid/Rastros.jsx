@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { somPasso } from './somAmbiente.js';
+import { casasInternas } from './construcao.js';
 
 // Movimento com peso: cada passo dos bonecos levanta poeira, espirra água, deixa pegada
 // que some aos poucos e, no boneco que a câmera segue, dá um leve tranco na câmera.
@@ -43,7 +45,7 @@ export function Rastros({ tab, H, cols, rows, chao, leve }) {
     return { g, m, pos, cor, tam, v: Array.from({ length: MAX_PART }, () => ({ vida: 0, vx: 0, vy: 0, vz: 0, t0: 0 })), prox: 0 };
   }, []);
   useEffect(() => () => { pegGeo.dispose(); pegMat.dispose(); part.g.dispose(); part.m.dispose(); }, [pegGeo, pegMat, part]);
-  const tranco = useRef(0), aux = useMemo(() => ({ o: new THREE.Object3D(), c: new THREE.Color() }), []);
+  const tranco = useRef(0), aux = useMemo(() => ({ o: new THREE.Object3D(), c: new THREE.Color(), d: new THREE.Vector3() }), []);
 
   useFrame((st, dt) => {
     dt = Math.min(dt, 0.05);
@@ -52,6 +54,8 @@ export function Rastros({ tab, H, cols, rows, chao, leve }) {
     while (passos.length) {
       const p = passos.shift(), tipo = tipoChao(tab, H, cols, rows, p.x, p.z), e = ESTILO[tipo];
       if (p.seguido) tranco.current = Math.min(1, tranco.current + (p.corrida ? 0.55 : 0.25));
+      // som do passo, conforme o chão e a distância da câmera
+      { const k = Math.floor(p.x + cols / 2) + ',' + Math.floor(p.z + rows / 2), piso = casasInternas(tab).has(k) ? 'madeira' : (tab.pisos || {})[k] || tab.piso || ''; aux.d.set(p.x, chao(p.x, p.z) + 1, p.z); const dist = st.camera.position.distanceTo(aux.d); aux.d.project(st.camera); somPasso(/pedra|ladrilho|azulejo|marmore|concreto|asfalto|penedo|rocha|tijolo/.test(piso) ? 'pedra' : piso === 'cascalho' ? 'cascalho' : /tabuas|madeira/.test(piso) ? 'madeira' : tipo, dist, Math.max(-0.8, Math.min(0.8, aux.d.x * 0.7)), p.corrida); }
       if (!e) continue;
       const y = chao(p.x, p.z);
       if (e.peg) { peg.current.push({ x: p.x, y: y + 0.015, z: p.z, r: p.olhar, nasc: agora, cor: e.peg, op: e.pegOp }); if (peg.current.length > MAX_PEG) peg.current.shift(); }

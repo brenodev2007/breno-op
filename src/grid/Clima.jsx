@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { somRaio } from './somAmbiente.js';
 import { sorteio } from './mapas.js';
 
 // Partículas do clima. Ficam numa caixa que acompanha a câmera e são animadas na placa de vídeo.
@@ -30,7 +31,7 @@ function Respingos({ H, cols, rows, n }) {
 }
 function Relampagos() {
   const l = useRef(), prox = useRef(3), f = useRef(0);
-  useFrame((_, dt) => { prox.current -= dt; if (prox.current < 0) { prox.current = 4 + Math.random() * 9; f.current = 1; } f.current = Math.max(0, f.current - dt * 2.4); if (l.current) l.current.intensity = f.current > 0 ? f.current * (Math.random() > 0.45 ? 5 : 1) : 0; });
+  useFrame((_, dt) => { prox.current -= dt; if (prox.current < 0) { prox.current = 4 + Math.random() * 9; f.current = 1; if (Math.random() < 0.6) somRaio(0.2 + Math.random() * 0.7); } f.current = Math.max(0, f.current - dt * 2.4); if (l.current) l.current.intensity = f.current > 0 ? f.current * (Math.random() > 0.45 ? 5 : 1) : 0; });
   return <directionalLight ref={l} position={[30, 60, -40]} color="#cfdcff" intensity={0} />;
 }
 export default function Clima({ tipo, H, cols, rows, escuro, leve }) {
