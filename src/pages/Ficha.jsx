@@ -5,7 +5,6 @@ import {
   REGRAS, FASES, MANOBRAS, CONDICOES, BENEFICIO_REL, rolarTeste, baseDaPericia, infoArma,
   lesaoD20, traumaD20, pavorMais, pavorMenos, ajustePassos, condicao
 } from '../regras.js';
-import { prepararImagemToken } from '../grid/uploads.js';
 import { Die, Stepper, SemPersonagem, Avatar } from '../ui.jsx';
 import DiceOverlay from '../components/DiceOverlay.jsx';
 import TestModal from '../components/TestModal.jsx';
@@ -33,31 +32,6 @@ function Recurso({ k, nome, max, atual, mudar }) {
         {range(max).map((i) => <button key={i} type="button" aria-label={`${nome} ${i}`} className={`pip ${k}${i <= atual ? ' on' : ''}`}
           onClick={() => mudar((p, s) => { s[k] = s[k] === i ? i - 1 : i; })} />)}
       </div>
-    </div>
-  );
-}
-
-// Token do personagem na mesa: prévia + trocar imagem (vai junto para o boneco)
-function TokenFicha({ c, setDb, nuvem }) {
-  const [ocupado, setOcupado] = useState(false), [erro, setErro] = useState('');
-  const trocar = async (arq) => {
-    if (!arq) return; setOcupado(true); setErro('');
-    try {
-      const url = await prepararImagemToken(arq, !!(nuvem && nuvem.user), nuvem && nuvem.user && nuvem.user.id);
-      setDb((d) => ({ ...d, lista: d.lista.map((x) => (x.id === c.id ? { ...x, imagemToken: url, imagensToken: [url, ...(x.imagensToken || []).filter((u) => u !== url)] } : x)) }));
-    } catch (e) { setErro(e.message || 'Não deu para usar essa imagem.'); }
-    setOcupado(false);
-  };
-  const tirar = () => setDb((d) => ({ ...d, lista: d.lista.map((x) => (x.id === c.id ? { ...x, imagemToken: null, imagensToken: (x.imagensToken || []).filter((u) => u !== c.imagemToken) } : x)) }));
-  return (
-    <div className="ficha-token">
-      <div className="ficha-token-prev" aria-label="Prévia do token na mesa">{c.imagemToken ? <img src={c.imagemToken} alt="" /> : <span className="muted small">Boneco padrão</span>}</div>
-      <span className="cap muted small">Token na mesa</span>
-      <label className="btn sm">{ocupado ? 'Enviando…' : c.imagemToken ? 'Trocar imagem' : 'Escolher imagem'}
-        <input type="file" accept="image/png,image/webp,image/jpeg" className="sr" disabled={ocupado} onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; trocar(f); }} />
-      </label>
-      {c.imagemToken && <button type="button" className="btn sm" onClick={tirar}>Usar boneco padrão</button>}
-      {erro && <span className="small" role="alert" style={{ color: 'var(--danger, #d66)' }}>{erro}</span>}
     </div>
   );
 }
@@ -252,7 +226,7 @@ export default function Ficha({ ativo: c, mudar, salvar, setDb, nuvem }) {
             {e.condicoes.map((id) => condicao(id) && <span key={id} className="badge cond">{condicao(id).nome}</span>)}
           </div>
         </div>
-        <TokenFicha c={c} setDb={setDb} nuvem={nuvem} />
+        <a className="ficha-token" href="#token" title="Abrir a aba Token"><span className="ficha-token-prev">{c.imagemToken ? <img src={c.imagemToken} alt="" /> : <span className="muted small">Boneco padrão</span>}</span><span className="cap muted small">Token · {(c.imagensToken || []).length || (c.imagemToken ? 1 : 0)} formas</span></a>
         <div className="hero-stats">
           <div className="mini"><span className="cap">PV</span><b>{e.pv}<small>/{c.pv}</small></b><span className="bar"><span className="bar-fill pv" style={{ width: (c.pv ? e.pv / c.pv * 100 : 0) + '%' }} /></span></div>
           <div className="mini"><span className="cap">PD</span><b>{e.pd}<small>/{c.pd}</small></b><span className="bar"><span className="bar-fill pd" style={{ width: (c.pd ? e.pd / c.pd * 100 : 0) + '%' }} /></span></div>

@@ -15,6 +15,7 @@ import { useNuvem } from './nuvem.js';
 // cada página só é baixada quando é aberta
 const Personagens = lazy(() => import('./pages/Personagens.jsx'));
 const Ficha = lazy(() => import('./pages/Ficha.jsx'));
+const Token = lazy(() => import('./pages/Token.jsx'));
 const Inventario = lazy(() => import('./pages/Inventario.jsx'));
 const Anotacoes = lazy(() => import('./pages/Anotacoes.jsx'));
 const Sessoes = lazy(() => import('./pages/Sessoes.jsx'));
@@ -34,6 +35,7 @@ const ABAS = [
   ['campanha', 'Campanha', 'M4 4h12l4 4v12H4zM8 10h8M8 14h8M8 18h5'],
   ['personagens', 'Personagens', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   ['ficha', 'Ficha', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'],
+  ['token', 'Token', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2'],
   ['inventario', 'Inventário', 'M20 7H4v13h16zM16 7V4H8v3M4 12h16'],
   ['anotacoes', 'Anotações', 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
   ['sessoes', 'Diário', 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18M8 15h8'],
@@ -41,7 +43,7 @@ const ABAS = [
 ];
 const ENGRENAGEM = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
 const SEM_CAMPANHA = { id: null, nome: 'Sem campanha', sistema: 'op2', virtual: true };
-const DO_PERS = ['ficha', 'inventario', 'anotacoes', 'sessoes'];
+const DO_PERS = ['ficha', 'token', 'inventario', 'anotacoes', 'sessoes'];
 const DIA = 86400000;
 const MAX_DESFAZER = 30;
 
@@ -276,6 +278,7 @@ export default function App() {
         {rota === 'escudo' && <Escudo {...props} />}
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}
         {rota === 'ficha' && <Ficha {...props} />}
+        {rota === 'token' && <Token {...props} />}
         {rota === 'inventario' && <Inventario {...props} />}
         {rota === 'anotacoes' && <Anotacoes {...props} />}
         {rota === 'sessoes' && <Sessoes {...props} />}
