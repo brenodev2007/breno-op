@@ -1,7 +1,7 @@
 // Climas (sem 3D). neb: densidade da neblina ao longe · sat: saturação · tom: cor geral
 // neve: quanto o chão fica branco · molhado: quanto o chão brilha · sol/ceu: multiplicam a luz
 export const CLIMAS = {
-  limpo: { nome: 'Limpo', desc: 'Céu aberto', neb: 0.003, sat: 1, tom: [1, 1, 1], neve: 0, molhado: 0, sol: 1, ceu: 1 },
+  limpo: { nome: 'Limpo', desc: 'Céu aberto', neb: 0.0019, sat: 1, tom: [1, 1, 1], neve: 0, molhado: 0, sol: 1, ceu: 1 },
   chuvoso: { nome: 'Chuvoso', desc: 'Chuva constante', neb: 0.011, sat: 0.72, tom: [0.9, 0.97, 1.06], neve: 0, molhado: 0.75, sol: 0.45, ceu: 0.9, som: 'chuva' },
   tempestade: { nome: 'Tempestade', desc: 'Chuva forte e relâmpagos', neb: 0.016, sat: 0.58, tom: [0.82, 0.92, 1.08], neve: 0, molhado: 1, sol: 0.28, ceu: 0.75, som: 'chuva' },
   neblina: { nome: 'Neblina', desc: 'Densa, engole o horizonte', neb: 0.0105, sat: 0.62, tom: [0.96, 1, 1], neve: 0, molhado: 0.3, sol: 0.5, ceu: 1.05, som: 'vento' },

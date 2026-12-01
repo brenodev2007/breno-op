@@ -27,8 +27,10 @@ describe('arquivo classificado vai para a aba certa', () => {
   it('o boneco não leva a classe', () => expect(tokenDe(arq({ classe: 'pj', tipo: 'pj' }), 't', 1, 1).classe).toBeUndefined());
 });
 describe('animais', () => {
-  const t = aplicarPreset({ tokens: [] }, 'vila'), bichos = t.pecas.filter((p) => ANIMAIS[p.k]), b = bloqueios(t), d = casasInternas(t);
-  it('há vacas, bois, cavalos, cachorros e gatos, no catálogo e na vila', () => ['vaca', 'boi', 'cavalo', 'cachorro', 'gato'].forEach((k) => { expect(CATALOGO[k].tipo).toBe('animais'); expect(bichos.some((p) => p.k === k), k).toBe(true); }));
+  const t = aplicarPreset({ tokens: [] }, 'vila'); const semBichos = t.pecas.every((p) => !ANIMAIS[p.k]);
+  ['vaca', 'boi', 'cavalo', 'cachorro', 'gato'].forEach((k, i) => t.pecas.push({ id: 'an' + i, k, x: 45 + (i % 3), z: 45 + i * 2, r: i, s: 1 }));
+  const bichos = t.pecas.filter((p) => ANIMAIS[p.k]), b = bloqueios(t), d = casasInternas(t);
+  it('continuam no Construir, mas a vila vem sem nenhum', () => { expect(semBichos).toBe(true); ['vaca', 'boi', 'cavalo', 'cachorro', 'gato'].forEach((k) => { expect(CATALOGO[k].tipo).toBe('animais'); }); });
   it('nascem em lugar livre', () => bichos.forEach((p) => expect(b.has(p.x + ',' + p.z) || d.has(p.x + ',' + p.z), p.k + p.x + ',' + p.z).toBe(false)));
   it('andam sem entrar em paredes, casas ou água, sem saltos, e voltam a descansar', () => bichos.forEach((p) => {
     const r = passeio(p, ANIMAIS[p.k], t); let ant = null, andou = 0, parou = 0;

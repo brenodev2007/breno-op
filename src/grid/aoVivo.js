@@ -4,12 +4,13 @@ import { supabase } from '../nuvem.js';
 // Canal ao vivo da sessão (Supabase Realtime, sem gravar no banco):
 // presença (quem está online), rolagens para a mesa, pings no mapa e documentos mostrados a todos.
 // Sem nuvem (mesa de teste), os eventos voltam só para este aparelho.
-export function useAoVivo({ cid, sala, user, nome, papel }) {
+// extra: o que mais os outros veem de mim (ex.: { espera, pers, foto } na sala de espera)
+export function useAoVivo({ cid, sala, user, nome, papel, extra }) {
   const [online, setOnline] = useState([]);
   const [rolagens, setRolagens] = useState([]);
   const ouvintes = useRef({});
   const canal = useRef(null);
-  const eu = user && user.id;
+  const eu = user && user.id, ficha = extra ? JSON.stringify(extra) : '';
 
   const receber = useCallback((tipo, dados) => {
     if (tipo === 'rolagem') setRolagens((r) => [dados, ...r].slice(0, 60));
@@ -23,19 +24,24 @@ export function useAoVivo({ cid, sala, user, nome, papel }) {
       const st = ch.presenceState();
       setOnline(Object.values(st).map((l) => l[0]).filter(Boolean));
     });
-    ['rolagem', 'ping', 'doc', 'som', 'horror', 'cinema', 'camera', 'abertura', 'cursor'].forEach((t) => ch.on('broadcast', { event: t }, (m) => receber(t, m.payload)));
-    ch.subscribe(async (s) => { if (s === 'SUBSCRIBED') await ch.track({ id: eu, nome, papel, desde: Date.now() }); });
+    ['rolagem', 'ping', 'doc', 'som', 'horror', 'cinema', 'camera', 'abertura', 'cursor', 'apontar', 'sessao'].forEach((t) => ch.on('broadcast', { event: t }, (m) => receber(t, m.payload)));
+    ch.subscribe(async (s) => { if (s === 'SUBSCRIBED') await ch.track({ id: eu, nome, papel, desde: Date.now(), ...(ficha ? JSON.parse(ficha) : {}) }); });
     canal.current = ch;
     return () => { canal.current = null; supabase.removeChannel(ch); };
-  }, [cid, eu, nome, papel, receber]);
+  }, [cid, eu, nome, papel, ficha, receber]);
 
   // sem conta: as outras abas deste navegador (mestre numa, jogador noutra) também recebem
   const abas = useRef(null);
   useEffect(() => {
     if ((cid && supabase) || !sala || typeof BroadcastChannel === 'undefined') return undefined;
-    const c = new BroadcastChannel('rpgfichas-mesa:' + sala); c.onmessage = ({ data }) => receber(data.tipo, data.pacote); abas.current = c;
-    return () => { abas.current = null; c.close(); };
-  }, [cid, sala, receber]);
+    const c = new BroadcastChannel('rpgfichas-mesa:' + sala); abas.current = c;
+    // quem está nas outras abas: cada uma avisa de tempos em tempos
+    const mais = ficha ? JSON.parse(ficha) : {}, meu = { id: 'aba' + Math.random().toString(36).slice(2), nome, papel, ...mais }, vistos = new Map();
+    const lista = () => { const l = [...vistos.values()].filter((v) => Date.now() - v.em < 5000); setOnline((a) => { const n = [{ id: eu, nome, papel, ...mais }, ...l.map((v) => v.p)]; return JSON.stringify(a) === JSON.stringify(n) ? a : n; }); };
+    c.onmessage = ({ data }) => { if (data.tipo === '_eu') { vistos.set(data.pacote.id, { p: data.pacote, em: Date.now() }); lista(); return; } if (data.tipo === '_sai') { vistos.delete(data.pacote); lista(); return; } receber(data.tipo, data.pacote); };
+    const bate = () => { c.postMessage({ tipo: '_eu', pacote: meu }); lista(); }; bate(); const rel = setInterval(bate, 1500); const tchau = () => c.postMessage({ tipo: '_sai', pacote: meu.id }); window.addEventListener('pagehide', tchau);
+    return () => { clearInterval(rel); window.removeEventListener('pagehide', tchau); abas.current = null; c.postMessage({ tipo: '_sai', pacote: meu.id }); c.close(); };
+  }, [cid, sala, eu, nome, papel, ficha, receber]);
 
   // envia para todos (e mostra aqui também)
   const enviar = useCallback((tipo, dados) => {

@@ -139,7 +139,7 @@ function Piso({ nome, casas, j, cols, rows, H, clima }) {
   const m = useMemo(() => {
     const x = materialChao(nome, {}); if (!mole) return x;
     x.transparent = true; x.depthWrite = false; const antes = x.onBeforeCompile; x.userData.m = { tM: { value: null }, tR: { value: foto('penedo', 'c', 1, 1) }, tam: { value: new THREE.Vector2(cols, rows) } };
-    x.onBeforeCompile = (s) => { antes(s); Object.assign(s.uniforms, x.userData.m); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tM, tR; uniform vec2 tam;').replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nfloat am = texture2D(tM, vec2(vW.x+tam.x*.5+1., vW.z+tam.y*.5+1.)/(tam+2.)).r + (texture2D(tR, vW.xz*.13).r-.35)*.75 + (texture2D(tR, vW.xz*.6).r-.35)*.35; diffuseColor.a *= smoothstep(.36,.64,am);'); };
+    x.onBeforeCompile = (s) => { antes(s); Object.assign(s.uniforms, x.userData.m); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tM, tR; uniform vec2 tam;').replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nfloat am = texture2D(tM, vec2(vW.x+tam.x*.5+1., vW.z+tam.y*.5+1.)/(tam+2.)).r + (texture2D(tR, vW.xz*.13).r-.35)*.75 + (texture2D(tR, vW.xz*.6).r-.35)*.35; diffuseColor.a *= smoothstep(.2,.5,am);'); };
     x.customProgramCacheKey = () => 'pisomole'; return x;
   }, [nome, mole, cols, rows]);
   useEffect(() => { if (!mole) return undefined; const t = mascPiso(casas, cols, rows); m.userData.m.tM.value = t; return () => t.dispose(); }, [casas, cols, rows, m, mole]);

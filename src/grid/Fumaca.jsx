@@ -38,7 +38,7 @@ void main(){
     float so = max(dot(dir, solDir), 0.);
     cor.rgb = mix(cor.rgb, nebC + solCor*(pow(so, 6.)*.13 + pow(so, 40.)*.3), clamp(f, 0., 1.));
     // o ar em volta do fogo acende: quanto mais névoa, maior o halo. Some atrás do que estiver na frente
-    for (int k=0;k<7;k++){ if (fogo[k].w <= 0.) continue; vec3 v = fogo[k].xyz - cam; float b = dot(v, dir), hh = sqrt(max(dot(v,v)-b*b, .0)+.05), rr = max(0., 1.-hh/(2.2+fogo[k].w*.11)); cor.rgb += fogoCor[k]*fogo[k].w*(atan((L-b)/hh)+atan(b/hh))/hh*rr*rr*(.0009 + nebP.x*.13)*smoothstep(90., 25., length(v)); }
+    for (int k=0;k<7;k++){ if (fogo[k].w <= 0.) continue; vec3 v = fogo[k].xyz - cam; float b = dot(v, dir), hh = sqrt(max(dot(v,v)-b*b, .0)+.05), rr = max(0., 1.-hh/(5.5+fogo[k].w*.2)), hs = hh + .35; cor.rgb += fogoCor[k]*fogo[k].w*(atan((L-b)/hs)+atan(b/hs))/hs*rr*rr*rr*(.0008 + nebP.x*.1)*smoothstep(90., 25., length(v)); }
     // abismo: abaixo da borda, tudo some num escuro com bruma
     if (abismo > 0. && d < 1.) { float q = smoothstep(-.8, -13., fim.y); float nb = rn(vec3(fim.x*.011+t*.004, .4, fim.z*.011-t*.003))*.65 + rn(vec3(fim.x*.037-t*.006, .4, fim.z*.037+t*.004))*.35; cor.rgb = mix(cor.rgb, mix(nebC*.13, nebC*.62, smoothstep(.2,.85,nb)*smoothstep(-22.,-2.,fim.y)), q*(1.-clamp(f,0.,1.)*.55)); } }
   if (temF > 0.) {
@@ -97,7 +97,7 @@ const ruido = () => { // ruído que repete sem emenda
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 };
 
-const NEBC = { dia: '#b3bcc1', interior: '#1a140f', entardecer: '#a08d80', noite: '#161e27', masmorra: '#060606', sobrenatural: '#271838', pantano: '#3d8f8d' };
+const NEBC = { dia: '#b3bcc1', interior: '#1a140f', entardecer: '#a89a90', noite: '#161e27', masmorra: '#060606', sobrenatural: '#271838', pantano: '#3d8f8d' };
 const NIVEIS = 5;
 export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
   const { gl, scene, camera, size, viewport } = useThree();
@@ -165,7 +165,7 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
     gl.setRenderTarget(alvo); gl.render(scene, camera); gl.setRenderTarget(null);
     if (!leve) { const auto = gl.autoClear; gl.autoClear = false; brilhar(); gl.autoClear = auto; u.tBri.value = B.u[0].texture; } u.bri.value = leve ? 0 : 0.11;
     ACESAS.forEach((a, i) => { u.fogo.value[i].set(a.v.x, a.v.y, a.v.z, a.ar ? a.forca : 0); u.fogoCor.value[i].copy(a.cor); });
-    if (ceu) { u.solDir.value.set(...ceu.solPos).normalize(); u.solCor.value.set(ceu.sol).multiplyScalar(Math.min(1.2, ceu.forca * 0.4) * (CLIMAS[tab.clima] || CLIMAS.limpo).sol); }
+    if (ceu) { u.solDir.value.set(...ceu.solPos).normalize(); u.solCor.value.set(ceu.sol).multiplyScalar(Math.min(1.2, ceu.forca * 0.28) * (CLIMAS[tab.clima] || CLIMAS.limpo).sol); }
     u.tCor.value = alvo.texture; u.tProf.value = alvo.depthTexture; u.tMasc.value = masc.t; u.invProj.value.copy(camera.projectionMatrixInverse); u.mundo.value.copy(camera.matrixWorld); u.cam.value.setFromMatrixPosition(camera.matrixWorld);
     u.corF.value.set(escuro ? '#5b636f' : '#b9bcc0'); u.tam.value.set(cols, rows); u.px.value.set(size.width, size.height); u.t.value = s.clock.elapsedTime; u.opac.value = mestre ? 0.62 : 1; u.mestre.value = mestre ? 1 : 0; u.temF.value = algum;
     const c = CLIMAS[tab.clima] || CLIMAS.limpo, amb = tab.ambiente || 'dia', dentro = amb === 'interior' || amb === 'masmorra';

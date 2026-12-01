@@ -29,14 +29,14 @@ describe('casas em que se entra', () => {
   });
   it('nada fica atravessado nas paredes', () => { const d = casasInternas(t); t.pecas.filter((p) => !(CATALOGO[p.k] || {}).oco).forEach((p) => casasDaPeca(p).forEach(([x, z]) => expect(d.has(x + ',' + z), p.k).toBe(false))); });
   it('o jogador só vê quem está na casa se também estiver nela', () => {
-    const livre = (p) => [...casasInternas(t)].find(([k, q]) => q === p && !b.has(k))[0].split(',').map(Number), [ax, az] = livre(casas[0]), [bx, bz] = livre(casas[1]), eu = { x: ax, z: az }, longe = { x: bx, z: bz }, fora = { x: 24, z: 33 };
+    const livre = (p) => [...casasInternas(t)].find(([k, q]) => q === p && !b.has(k))[0].split(',').map(Number), [ax, az] = livre(casas[0]), [bx, bz] = livre(casas[1]), eu = { x: ax, z: az }, longe = { x: bx, z: bz }, fora = { x: 46, z: 66 };
     expect(casaDoBoneco(t, fora)).toBeNull(); expect(visivelNaCasa(t, longe, casasAbertas(t, [fora]))).toBe(false); expect(visivelNaCasa(t, longe, casasAbertas(t, [longe]))).toBe(true); expect(visivelNaCasa(t, longe, casasAbertas(t, [eu]))).toBe(false); expect(visivelNaCasa(t, fora, [])).toBe(true);
   });
 });
 describe('lugar dos jogadores e placa', () => {
   it('ao chegar no mapa, cada um vai para o lugar definido pelo mestre', () => {
-    const m = { tokens: [{ id: 'a', tipo: 'pj', ref: 'A', x: 0, z: 0 }, { id: 'b', tipo: 'pj', ref: 'B', x: 1, z: 0 }], cols: 40, rows: 28, vMapa: 2 }; novaCena(m, 'X'); aplicarPreset(m, 'vila'); m.lugares = { B: { x: 25, z: 31 } }; const id = m.cenaAtiva; novaCena(m, 'Y'); expect(m.lugares).toBeUndefined(); trocarCena(m, id);
-    expect(m.tokens.find((t) => t.ref === 'B')).toMatchObject({ x: 25, z: 31 }); expect(m.tokens.find((t) => t.ref === 'A').z).toBeGreaterThan(28);
+    const m = { tokens: [{ id: 'a', tipo: 'pj', ref: 'A', x: 0, z: 0 }, { id: 'b', tipo: 'pj', ref: 'B', x: 1, z: 0 }], cols: 40, rows: 28, vMapa: 2 }; novaCena(m, 'X'); aplicarPreset(m, 'vila'); m.lugares = { B: { x: 45, z: 60 } }; const id = m.cenaAtiva; novaCena(m, 'Y'); expect(m.lugares).toBeUndefined(); trocarCena(m, id);
+    expect(m.tokens.find((t) => t.ref === 'B')).toMatchObject({ x: 45, z: 60 }); expect(m.tokens.find((t) => t.ref === 'A').z).toBeGreaterThan(62);
   });
   it('a placa do pântano já vem escrita e o mestre pode mudar', () => { expect(textoDaPlaca({ k: 'placa' }, { entorno: 'pantano' })).toBe('Pântano de Väinö'); expect(textoDaPlaca({ k: 'placa' }, {})).toBe(''); expect(textoDaPlaca({ k: 'placa', texto: '' }, { entorno: 'pantano' })).toBe(''); expect(aplicarPreset({ tokens: [] }, 'afogados').pecas.some((p) => p.texto === 'Pântano de Väinö')).toBe(true); });
   it('nomes do Início batem com os mapas', () => expect(NOMES_MAPAS).toEqual(Object.fromEntries(Object.entries(MAPAS).map(([k, m]) => [k, m.nome]))));

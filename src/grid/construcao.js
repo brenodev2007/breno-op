@@ -189,42 +189,93 @@ export const BASES = {
     return o.t;
   },
   vila: () => {
-    const o = obra(); Object.assign(o.t, { piso: 'mata', entorno: 'montanhas', entAlt: 0.75, mataDens: 1.5, vegeta: 1.3, clima: 'limpo' });
-    const W = 48, D = 38;
-    // encostas ao norte e a leste, com a trilha subindo
-    for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
-      const n = Math.max(0, 8 - z), l = Math.max(0, x - 41), s = Math.sin(x * 0.5) * 0.6 + Math.cos(z * 0.6 + x * 0.2) * 0.5;
-      const h = Math.max(0, n * 0.42 + l * 0.5 + (n || l ? s * 0.5 : 0)); if (h > 0.2) o.t.relevo[x + ',' + z] = Math.round(h * 4) / 4;
+    const o = obra(); Object.assign(o.t, { piso: 'terra', entorno: 'montanhas', entAlt: 0.75, mataDens: 1.6, vegeta: 1.5, clima: 'limpo' });
+    const W = 92, D = 72, CX = 46, CZ = 40;
+    let semente = 77; const r = () => { semente = (semente * 16807) % 2147483647; return (semente - 1) / 2147483646; }, um = (l) => l[Math.floor(r() * l.length)], K = (x, z) => x + ',' + z;
+    const cada = (x0, z0, x1, z1, f) => { for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) for (let z = Math.max(0, z0); z <= Math.min(D - 1, z1); z++) f(x, z); };
+    // ---- caminhos: a estrada do sul, a rua de cima, a do leste, a da ponte e os becos
+    const estradas = [
+      [[46, 71], [47, 64], [44, 57], [45, 50], [46, 44]], [[46, 37], [47, 31], [45, 25], [46, 18]], [[50, 41], [58, 43], [66, 40], [75, 42], [84, 39], [91, 41]],
+      [[42, 40], [34, 41], [26, 39], [20, 40], [12, 40], [6, 37], [0, 38]], [[58, 43], [62, 49], [61, 56], [66, 62]], [[34, 41], [31, 48], [32, 55]], [[47, 31], [55, 28], [64, 29], [70, 24]], [[46, 30], [38, 29], [31, 26], [29, 19]]
+    ];
+    const larg = [1.55, 1.5, 1.45, 1.35, 0.95, 0.9, 0.95, 0.95];
+    const distSeg = (x, z, [a, b], [c, d]) => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); return Math.hypot(x - a - u * t, z - b - v * t); };
+    const daVia = (x, z) => { let m = 99; estradas.forEach((l, i) => { for (let j = 1; j < l.length; j++) m = Math.min(m, distSeg(x, z, l[j - 1], l[j]) - larg[i]); }); return m; };
+    const praca = (x, z) => Math.hypot((x - CX) / 1.15, z - CZ) - 6.6 - Math.sin(Math.atan2(z - CZ, x - CX) * 5) * 0.55;
+    // ---- rio a oeste, com margem rasa, e o brejo onde ele se alarga
+    const rio = (z) => 16 + Math.sin(z * 0.11 + 0.6) * 2.6 + Math.sin(z * 0.29) * 0.7;
+    for (let z = 0; z < D; z++) { const c = Math.round(rio(z)); for (let d = -1; d <= 1; d++) o.t.agua[K(c + d, z)] = 'rio'; }
+    cada(3, 54, 15, 70, (x, z) => { if (Math.hypot((x - 9) / 1.15, z - 62) + Math.sin(x * 1.3 + z) * 0.35 < 5.2 && !o.t.agua[K(x, z)]) o.t.agua[K(x, z)] = 'pantano'; });
+    // ---- relevo: terreno ondulado, encosta ao norte e a leste, colina da casa comunal
+    const alto = (x, z) => { const n = Math.max(0, 15 - z), l = Math.max(0, x - 80), a = Math.max(0, Math.abs(x - rio(z)) - 3); let h = 0.22 * (Math.sin(x * 0.16 + 1) * Math.cos(z * 0.14) + 1) + Math.sin(x * 0.31 + z * 0.22) * 0.12 + n * 0.3 + l * 0.34 + (n || l ? (Math.sin(x * 0.45) + Math.cos(z * 0.5 + x * 0.2)) * 0.28 : 0); h += 1.1 * Math.max(0, 1 - Math.hypot((x - 46) / 13, (z - 17) / 10)); return Math.max(0, h * Math.min(1, a / 5) * Math.min(1, Math.max(0, praca(x, z) + 1) / 5)); };
+    cada(0, 0, W, D, (x, z) => { const k = K(x, z); if (o.t.agua[k]) return; const v = daVia(x, z), h = Math.round(Math.min(5, alto(x, z) * (v < 1.5 ? 0.9 : 1)) * 8) / 8; if (h > 0.1) o.t.relevo[k] = h; });
+    // ---- chão: terra batida nas ruas, lama onde passam as carroças, pedra na praça, musgo e folhas na beira da mata
+    cada(0, 0, W, D, (x, z) => {
+      const k = K(x, z); if (o.t.agua[k]) return; const v = daVia(x, z), p = praca(x, z), b = Math.min(x, z + 2, W - 1 - x, D - 1 - z), m = Math.sin(x * 0.33 + 2) * Math.cos(z * 0.37 + x * 0.11);
+      if (p < -3.6) o.t.pisos[k] = 'pedra'; else if (p < -0.4) o.t.pisos[k] = r() < 0.16 ? 'lama' : 'cascalho'; else if (p < 0.5) o.t.pisos[k] = 'lama';
+      else if (v < 0) o.t.pisos[k] = Math.sin(x * 0.7) * Math.cos(z * 0.6) > 0.55 ? 'folhas' : 'lama'; else if (Math.abs(x - rio(z)) < 3.2) o.t.pisos[k] = m > 0 ? 'lama' : 'cascalho'; else if (b + m * 3 < 7) o.t.pisos[k] = 'mata'; else if (m > -0.38) o.t.pisos[k] = 'grama';
+    });
+    const bordo = new Set(), tapado = new Set();
+    // ---- construções. O terreno em volta fica plano, na altura do meio
+    const ocupa = (p, folga) => { const l = area(p, CATALOGO[p.k]), X = l.map((c) => c[0]), Z = l.map((c) => c[1]), q = [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)]; cada(q[0] - folga, q[1] - folga, q[2] + folga, q[3] + folga, (x, z) => bordo.add(K(x, z))); return q; };
+    const casa = (k, x, z, g = 0) => {
+      o.por(k, x, z, g); const p = o.t.pecas[o.t.pecas.length - 1], q = ocupa(p, 1), h = Math.round(alto(Math.round((q[0] + q[2]) / 2), Math.round((q[1] + q[3]) / 2)) * 4) / 4;
+      cada(q[0] - 3, q[1] - 3, q[2] + 3, q[3] + 3, (a, b) => { const kk = K(a, b); if (o.t.agua[kk]) return; const d = Math.max(q[0] - a, a - q[2], q[1] - b, b - q[3], 0), w = d <= 1 ? 1 : d === 2 ? 0.67 : 0.33, v = Math.round(((o.t.relevo[kk] || 0) * (1 - w) + h * w) * 8) / 8; if (v > 0.05) o.t.relevo[kk] = v; else delete o.t.relevo[kk]; if (d <= 1 && o.t.pisos[kk] !== 'cascalho' && (d === 0 || r() < 0.75)) o.t.pisos[kk] = 'lama'; });
+      // trilha da porta até a rua
+      const dx = Math.round(Math.sin((g * Math.PI) / 180)), dz = Math.round(Math.cos((g * Math.PI) / 180)); let cx = Math.round((q[0] + q[2]) / 2), cz = Math.round((q[1] + q[3]) / 2); for (let i = 0; i < 16; i++) { cx += dx; cz += dz; if (cx < 0 || cz < 0 || cx >= W || cz >= D || o.t.agua[K(cx, cz)] || (daVia(cx, cz) < 0 && i > 4)) break; if (i > 2) { o.t.pisos[K(cx, cz)] = 'lama'; tapado.add(K(cx, cz)); } }
+      return { q, g };
+    };
+    const C = [
+      casa('casarao_int', 46, 14), // casa comunal, no alto da rua
+      casa('casa_int', 56, 35, 180), casa('casa_int', 35, 36, 90), casa('casa_int', 55, 48, -90), casa('cabana_int', 37, 47, 90), casa('casa_palha', 64, 35), casa('casa_grande', 75, 36), casa('cabana_int', 69, 46, 180), casa('cabana', 79, 47, 180), casa('casa_palha', 25, 33), casa('cabana_int', 27, 45, 180),
+      casa('cabana', 38, 54, 90), casa('cabana_int', 52, 57, -90), casa('casa_palha', 38, 62, 90), casa('cabana', 54, 65, -90), casa('celeiro', 69, 56), casa('cabana_int', 39, 22, 90), casa('cabana', 54, 22, -90), casa('casa_palha', 63, 24), casa('cabana', 26, 22, 90), casa('cabana_int', 9, 31), casa('celeiro', 8, 45, 180), casa('cabana', 73, 20, -90), casa('torre', 60, 13), casa('cabana', 26, 55, 90)
+    ];
+    o.por('ponte', Math.round(rio(40)), 40); ocupa(o.t.pecas[o.t.pecas.length - 1], 2);
+    const livre = (x, z, f = 0) => { for (let a = -f; a <= f; a++) for (let b = -f; b <= f; b++) { const k = K(x + a, z + b); if (x + a < 0 || z + b < 0 || x + a >= W || z + b >= D || bordo.has(k) || tapado.has(k) || o.t.agua[k]) return false; } return true; };
+    // põe só se couber; "via" deixa pôr na rua ou na praça
+    const poe = (k, x, z, g = 0, e = {}, via = false) => {
+      const c = CATALOGO[k], p = { k, x, z, r: (g * Math.PI) / 180, s: e.s || 1 }, l = casasDaPeca(p); if (!livre(x, z) || l.some(([a, b]) => !livre(a, b))) return false;
+      if (!via && (daVia(x, z) < (c.solto ? 0.15 : 0.7) || l.some(([a, b]) => daVia(a, b) < 0.2 || praca(a, b) < 0.3))) return false;
+      o.por(k, x, z, g, e); if (!c.solto) l.concat([[x, z]]).forEach(([a, b]) => tapado.add(K(a, b))); return true;
+    };
+    // ---- praça: poço no meio, feira em volta, forja na saída leste
+    const P = (k, x, z, g, e) => poe(k, x, z, g, e, true);
+    P('poco', CX, CZ); P('barraca', 41, 37, 60); P('barraca', 41, 43, 110); P('barraca', 51, 44, -120); P('carroca', 51, 37, 35); P('wooden_table_02', 43, 36, 15); P('painted_wooden_bench', 47, 44, 180); P('painted_wooden_bench', 43, 41, 90);
+    [['wine_barrel_01', 40, 39], ['wine_barrel_01', 42, 44], ['wooden_crate_01', 40, 41, 20], ['wooden_crate_02', 50, 46, 70], ['wooden_crate_01', 52, 39, 40], ['wicker_basket_01', 42, 38, 0, { s: 1.4 }], ['wicker_basket_01', 43, 44, 60, { s: 1.4 }], ['wooden_bucket_02', 48, 41], ['ceramic_pot', 50, 43, 30], ['pote_barro', 42, 42], ['feno', 53, 41, 20], ['corda', 47, 42]].forEach((a) => P(...a));
+    P('forja', 62, 39, 200); P('lenha', 60, 37, 10); P('sledgehammer_01', 63, 40, 40); P('wine_barrel_01', 64, 40); P('wooden_axe', 61, 38, 0, { y: 0.3 }); P('roda_quebrada', 65, 39, 30); P('carroca', 70, 43, 100);
+    // ---- luz: postes nas ruas, braseiros na praça e na casa comunal, tochas nos becos
+    [[42, 34], [50, 35], [49, 47], [42, 47], [48, 60], [43, 54], [49, 27], [44, 22], [59, 40], [67, 43], [77, 39], [86, 42], [31, 43], [23, 37], [12, 43], [63, 52], [57, 30]].forEach(([x, z], i) => { for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0]]) if (P('poste_medieval', x + a, z + b, i * 70)) break; });
+    P('braseiro', 44, 37); P('braseiro', 49, 38); P('braseiro', 43, 20); P('braseiro', 50, 20); [[21, 42], [19, 38], [34, 52], [66, 30], [33, 30]].forEach(([x, z]) => poe('tocha_chao', x, z, 0, {}, true)); P('stone_fire_pit', 66, 52); P('wooden_stool_01', 65, 54); P('tree_stump_01', 68, 52);
+    // ---- cercas: pastos e quintais
+    const cercado = (k, x0, z0, x1, z1, vao) => { for (let x = x0 + 1; x <= x1; x += 2) { if (x !== vao) poe(k, x, z0); poe(k, x, z1); } for (let z = z0 + 1; z <= z1; z += 2) { poe(k, x0, z, 90); poe(k, x1 + 1, z, 90); } };
+    cercado('cerca', 71, 49, 85, 61, 76); cercado('cerca_vime', 28, 58, 35, 66, 30); cercado('cerca_vime', 3, 47, 12, 52, 6); cercado('cerca_vime', 66, 18, 70, 22, 67);
+    // ---- roças: canteiros em fileiras, com a terra revolvida
+    const roca = (x0, z0, x1, z1, plantas, passo = 2) => { cada(x0, z0, x1, z1, (x, z) => { const k = K(x, z); if (!livre(x, z) || daVia(x, z) < 0.6) return; bordo.add(k); o.t.pisos[k] = (z - z0) % passo ? 'folhas' : 'mata'; if ((z - z0) % passo === 0 && r() < 0.86) o.por(um(plantas), x, z, r() * 360, { s: 0.85 + r() * 0.4 }); }); };
+    poe('espantalho', 79, 56, 30); poe('espantalho', 31, 62, 200); roca(73, 51, 84, 59, ['urtiga', 'capim', 'celandina']); roca(29, 59, 34, 65, ['arbusto2', 'urtiga', 'vinca']); roca(4, 48, 11, 51, ['capim_alto', 'capim']); roca(22, 60, 26, 66, ['dente_leao', 'celandina', 'urtiga']); poe('carroca', 87, 55, 60); [[70, 60], [72, 63], [66, 59], [6, 42], [12, 46]].forEach(([x, z], i) => poe('feno', x, z, i * 50)); poe('wooden_ladder', 73, 57, 90); poe('rusted_spade_01', 72, 52);
+    // ---- cemitério na subida, com a cruz velha
+    for (let i = 0; i < 14; i++) poe(i % 4 === 3 ? 'cruz' : 'lapide', 28 + (i % 5) * 2 + Math.round(r()), 10 + Math.floor(i / 5) * 2, r() * 24 - 12); poe('arvore_seca', 27, 13); poe('arvore_seca', 38, 9, 80); poe('cova_rasa', 36, 15, 10); poe('velas', 31, 12); for (let x = 26; x < 40; x += 2) poe('cerca', x, 17); poe('monolito', 24, 14); poe('corvo', 30, 15, 60);
+    // ---- margem do rio e brejo
+    for (let z = 1; z < D; z += 2) for (const s of [-1, 1]) { const x = Math.round(rio(z)) + s * (2 + Math.floor(r() * 2)); if (Math.abs(z - 40) < 4) continue; const q = r(); if (q < 0.3) poe('capim_alto', x, z, r() * 360); else if (q < 0.5) o.por('juncos', x - s, z, r() * 360, { s: 0.9 + r() * 0.5 }); else if (q < 0.62) poe('matacao2', x, z, r() * 360, { s: 0.6 + r() * 0.4 }); else if (q < 0.7) poe('boulder_01', x, z, r() * 360, { s: 0.6 }); else if (q < 0.82) poe('fern_02', x, z, r() * 360); }
+    [[6, 59], [12, 60], [7, 65], [12, 65], [9, 58], [10, 67], [5, 62]].forEach(([x, z], i) => o.por('juncos', x, z, i * 70, { s: 1.3 })); o.por('vitoria_regia', 8, 62); o.por('vitoria_regia', 10, 64, 80); o.por('nevoa_baixa', 9, 62); o.por('fogo_fatuo', 8, 60); o.por('fogo_fatuo', 11, 64); poe('arvore_musgo', 3, 58); poe('arvore_musgo', 4, 67, 90); poe('arvore_torta', 15, 57, 40); poe('barco', 20, 50, 15); poe('estaca', 14, 54);
+    // ---- o que se junta em volta das casas: lenha, barris, baldes, flores e mato nas paredes
+    C.forEach(({ q, g }, i) => {
+      const frente = Math.round(((g % 360) + 360) % 360 / 90) % 4, volta = []; for (let x = q[0] - 2; x <= q[2] + 2; x++) { volta.push([x, q[1] - 2, 2], [x, q[3] + 2, 0]); } for (let z = q[1] - 2; z <= q[3] + 2; z++) { volta.push([q[0] - 2, z, 3], [q[2] + 2, z, 1]); }
+      volta.forEach(([x, z, lado]) => { const v = r(); if (lado === frente) { if (v < 0.1) poe('flores', x, z, r() * 360); return; } if (v < 0.055) poe('lenha', x, z, lado % 2 ? 90 : 0); else if (v < 0.11) poe(um(['wine_barrel_01', 'wine_barrel_01', 'wooden_bucket_02', 'wooden_crate_01', 'ceramic_pot']), x, z, r() * 360); else if (v < 0.4) poe(um(['arbusto2', 'fern_02', 'urtiga', 'mato', 'flores', 'vinca']), x, z, r() * 360, { s: 0.8 + r() * 0.5 }); else if (v < 0.45) poe(um(['feno', 'arbusto_claro', 'moita_grande']), x, z, r() * 360); });
+      if (i % 4 === 1) poe('spinning_wheel_01', q[0] - 2, q[1] + 1, 40);
+    });
+    // ---- mata: fecha nas bordas e rareia perto das casas. Coníferas no alto, frondosas na baixada
+    for (let i = 0; i < 1500; i++) {
+      const x = Math.floor(r() * W), z = Math.floor(r() * D), b = Math.min(x, z, W - 1 - x, D - 1 - z), mancha = Math.sin(x * 0.21 + 3) * Math.cos(z * 0.24 + 1); if (daVia(x, z) < 2 || praca(x, z) < 4 || !livre(x, z, 1)) continue;
+      const dens = b < 5 ? 0.6 : b < 11 ? 0.3 : mancha > 0.55 ? 0.2 : 0.035; if (r() > dens) continue;
+      if (z < 22 || x > 82 || r() < 0.4) poe(um(['conifera', 'conifera_esguia', 'conifera_alta', 'conifera', 'conifera_jovem']), x, z, r() * 360, { s: 0.75 + r() * 0.6 }); else poe(um(['conifera', 'conifera_alta', 'conifera_jovem', 'moita_grande', 'arbusto2']), x, z, r() * 360, { s: 0.8 + r() * 0.5 });
     }
-    for (let z = 0; z < 8; z++) for (let x = 21; x <= 25; x++) o.t.relevo[x + ',' + z] = Math.round((8 - z) * 0.42 * 4) / 4;
-    // trilha de terra, praça e caminhos
-    for (let z = 0; z < D; z++) { const c = Math.round(23 + Math.sin(z * 0.23) * 1.6); o.piso('folhas', c - 1, z, c + 1, z); }
-    for (let x = 6; x < 42; x++) { const c = Math.round(19 + Math.sin(x * 0.3) * 1.1); o.piso('folhas', x, c - 1, x, c + 1); }
-    o.piso('lama', 19, 16, 28, 22); o.piso('cascalho', 21, 17, 26, 21);
-    // riacho no oeste, com brejo onde se alarga
-    for (let z = 0; z < D; z++) { const c = Math.round(7 + Math.sin(z * 0.21 + 1) * 2.2); for (let d = -1; d <= 1; d++) { o.t.agua[(c + d) + ',' + z] = 'rio'; delete o.t.pisos[(c + d) + ',' + z]; delete o.t.relevo[(c + d) + ',' + z]; } }
-    for (let x = 1; x < 8; x++) for (let z = 27; z < 36; z++) if (Math.hypot(x - 4, z - 31) < 4 && !o.t.agua[x + ',' + z]) o.t.agua[x + ',' + z] = 'pantano';
-    o.por('ponte', 9, 19);
-    // casas
-    o.por('casarao_int', 34, 11); o.por('casa_int', 15, 11); o.por('casa_int', 35, 29, 180); o.por('cabana_int', 15, 26, 90); o.por('cabana_int', 32, 20, -90); o.por('celeiro', 15, 33, 0); o.por('cabana', 38, 33, 0); o.por('torre', 30, 6);
-    // praça: poço, feira, forja
-    o.por('poco', 24, 24); o.por('barraca', 20, 22, 90); o.por('barraca', 28, 23, -90); o.por('forja', 37, 18); o.por('carroca', 20, 15, 30); o.por('feno', 11, 29); o.por('feno', 19, 34); o.por('lenha', 37, 15); o.por('lenha', 12, 15, 90); o.por('monolito', 27, 15); o.por('degraus', 23, 5); o.por('degraus', 23, 1);
-    o.por('wine_barrel_01', 18, 15); o.por('wine_barrel_01', 29, 14); o.por('Barrel_01', 35, 21); o.por('wooden_crate_01', 20, 24, 20); o.por('wooden_crate_02', 29, 24, 70); o.por('wooden_bucket_01', 25, 23); o.por('wicker_basket_01', 27, 24, 0, { s: 1.5 }); o.por('spinning_wheel_01', 19, 28, 40); o.por('painted_wooden_bench', 27, 20, -90); o.por('wooden_axe', 36, 15, 0, { y: 0.3 }); o.por('wooden_ladder', 12, 12, 90);
-    // luzes
-    [[20, 18], [27, 18], [22, 10], [24, 30], [11, 18], [32, 17]].forEach(([x, z], i) => o.por('poste_medieval', x, z, i * 70)); o.por('braseiro', 26, 22); o.por('braseiro', 21, 25); o.por('tocha_chao', 28, 10); o.por('tocha_chao', 20, 10); o.por('stone_fire_pit', 29, 33); o.por('fogo_fatuo', 4, 31); o.por('fogo_fatuo', 3, 34);
-    // cercas
-    for (let i = 0; i < 4; i++) o.por('cerca', 11 + i * 2, 9); for (let i = 0; i < 3; i++) o.por('cerca_vime', 32 + i * 2, 24); for (let i = 0; i < 3; i++) o.por('cerca', 40, 24 + i * 2, 90);
-    // brejo
-    [[2, 29], [6, 29], [2, 33], [6, 34], [4, 28]].forEach(([x, z], i) => o.por('juncos', x, z, i * 70, { s: 1.3 })); o.por('vitoria_regia', 4, 30); o.por('arvore_musgo', 1, 31); o.por('arvore_torta', 8, 34, 40); o.por('root_cluster_01', 2, 26); o.por('nevoa_baixa', 4, 31); o.por('barco', 5, 33, 30); o.por('estaca', 8, 28);
-    // árvores, pedras e mato
-    [[1, 1], [3, 5], [1, 10], [2, 15], [1, 21], [3, 24], [12, 3], [16, 5], [18, 1], [28, 2], [33, 3], [37, 5], [41, 2], [45, 4], [43, 9], [46, 13], [42, 14], [45, 19], [43, 23], [46, 28], [42, 30], [45, 34], [41, 36], [33, 36], [27, 36], [21, 37], [10, 36], [1, 36], [12, 23], [40, 20]].forEach(([x, z], i) => o.por(['conifera', 'conifera_esguia', 'conifera_alta', 'arvore_frondosa', 'conifera_jovem'][i % 5], x, z, i * 47, { s: 0.85 + (i % 4) * 0.15 }));
-    [[14, 1], [35, 1], [44, 7], [39, 8]].forEach(([x, z], i) => o.por('rock_face_01', x, z, i * 80, { s: 0.8 })); o.por('penhasco', 8, 1, 20, { s: 0.6 }); [[11, 6], [26, 8], [40, 12], [10, 33], [30, 30]].forEach(([x, z], i) => o.por(i % 2 ? 'matacao2' : 'boulder_01', x, z, i * 65)); o.por('rock_moss_set_01', 10, 24, 0, { s: 0.35 }); o.por('rock_moss_set_02', 11, 14, 90, { s: 0.3 });
-    [[13, 18], [18, 22], [29, 26], [30, 35], [25, 13], [33, 22], [39, 16], [13, 24], [22, 34], [36, 24], [28, 29], [17, 18], [41, 18], [11, 21], [26, 33]].forEach(([x, z], i) => o.por(['arbusto2', 'fern_02', 'mato', 'arbusto4', 'urtiga', 'flores', 'arbusto_seco'][i % 7], x, z, i * 53)); o.por('tree_stump_01', 30, 31); o.por('dead_tree_trunk', 32, 34, 50); o.por('moita_grande', 13, 37 - 1); o.por('moita_seca', 40, 28);
-    o.por('vaca', 19, 31, 60); o.por('vaca', 12, 30, 200); o.por('boi', 21, 35, 120); o.por('cavalo', 27, 33, 40); o.por('cavalo', 40, 23, 250); o.por('cachorro', 24, 20, 90); o.por('cachorro', 28, 28, 10); o.por('gato', 20, 20, 0); o.por('gato', 31, 25, 130);
-    // as casas com interior: chão plano, porta desimpedida e nada atravessando as paredes
-    const dentro = new Set(), porta = new Set(); casasInternas(o.t).forEach((p, k) => { dentro.add(k); delete o.t.relevo[k]; delete o.t.agua[k]; o.t.pisos[k] = 'folhas'; });
-    dentro.forEach((k) => { const [x, z] = k.split(',').map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (x + a) + ',' + (z + b); if (!dentro.has(q)) porta.add(q); } });
-    o.t.pecas = o.t.pecas.filter((p) => (CATALOGO[p.k] || {}).oco || ![[p.x, p.z], ...casasDaPeca(p)].some(([x, z]) => dentro.has(x + ',' + z) || (porta.has(x + ',' + z) && (CATALOGO[p.k] || {}).tipo !== 'animais' && !['casa_grande', 'cabana', 'celeiro', 'ponte'].includes(p.k))));
+    for (let i = 0; i < 560; i++) { const x = Math.floor(r() * W), z = Math.floor(r() * D), b = Math.min(x, z, W - 1 - x, D - 1 - z); if (b > 13 && r() < 0.55) continue; const v = r(); if (v < 0.07) poe(um(['boulder_01', 'matacao2', 'matacao']), x, z, r() * 360, { s: 0.6 + r() * 0.5 }); else if (v < 0.1) poe(um(['tree_stump_01', 'dead_tree_trunk', 'root_cluster_01']), x, z, r() * 360); else if (v < 0.17) poe(um(['moita_grande', 'arbusto_seco', 'arbusto4']), x, z, r() * 360); else poe(um(['fern_02', 'mato', 'flores', 'arbusto2', 'dente_leao', 'capim_alto']), x, z, r() * 360, { s: 0.75 + r() * 0.5 }); }
+    [[4, 3], [20, 2], [66, 3], [84, 6], [88, 18], [89, 64]].forEach(([x, z], i) => poe(i % 2 ? 'rock_face_01' : 'penhasco', x, z, i * 80, { s: 0.7 }));
+    poe('placa', 43, 68, 20, { texto: 'Vila' }); poe('barco', 11, 56, 100);
+    // ---- as casas com interior: chão plano, porta desimpedida e nada atravessando as paredes
+    const dentro = new Set(), porta = new Set(); casasInternas(o.t).forEach((p, k) => { dentro.add(k); delete o.t.agua[k]; o.t.pisos[k] = 'folhas'; });
+    dentro.forEach((k) => { const [x, z] = k.split(',').map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = K(x + a, z + b); if (!dentro.has(q)) porta.add(q); } });
+    o.t.pecas = o.t.pecas.filter((p) => { const c = CATALOGO[p.k], l = [[p.x, p.z], ...casasDaPeca(p)]; return l.every(([x, z]) => x >= 0 && z >= 0 && x < W && z < D) && (c.oco || !l.some(([x, z]) => dentro.has(K(x, z)) || (porta.has(K(x, z)) && c.tipo !== 'casas' && !c.ponte))); });
     Object.keys(o.t.relevo).forEach((k) => { if (o.t.agua[k]) delete o.t.relevo[k]; });
     return o.t;
   },

@@ -105,8 +105,9 @@ function montar(k, v) {
 
 // lugar do bicho num instante: anda de um ponto a outro e descansa. Determinístico pelo id e pela hora
 export function passeio(p, A, tab) {
+  const T = 13000 + (hash(p.id) % 9000); // só destinos em que dá tempo de chegar: senão o bicho saltaria no fim
   const agua = tab.agua || {}, dentro = casasInternas(tab), base = { cols: tab.cols, rows: tab.rows, preset: tab.preset, muros: tab.muros, agua: tab.agua, pecas: tab.pecas, aguaAndar: tab.aguaAndar, relevo: tab.relevo, tokens: [] }, de = { x: p.x, z: p.z };
-  const l = [de, ...alcance(base, { ...de, id: '' }, A.raio).filter((c) => !agua[c.x + ',' + c.z] && !dentro.has(c.x + ',' + c.z)).sort((a, b) => a.x - b.x || a.z - b.z)], T = 13000 + (hash(p.id) % 9000), memo = new Map();
+  const l = [de, ...alcance(base, { ...de, id: '' }, A.raio).filter((c) => !agua[c.x + ',' + c.z] && !dentro.has(c.x + ',' + c.z)).sort((a, b) => a.x - b.x || a.z - b.z)].filter((c, i) => { if (!i) return true; const r = caminho(base, c, de); return r && r.length * 1.42 < (T / 1000) * A.passo * 0.46; }), memo = new Map();
   const ponto = (n) => l[hash(p.id + ':' + n) % l.length];
   const trecho = (n) => { if (!memo.has(n)) { if (memo.size > 6) memo.clear(); const a = ponto(n), b = ponto(n + 1); memo.set(n, [a, ...(a === b ? [] : caminho(base, a, b) || [])]); } return memo.get(n); };
   return (ms) => {

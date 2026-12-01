@@ -9,6 +9,7 @@ import Login from './pages/Login.jsx';
 import Bandeja from './components/Bandeja.jsx';
 import EscolhaModo from './pages/EscolhaModo.jsx';
 import { Avatar } from './ui.jsx';
+import Barreira from './components/Barreira.jsx';
 import { Simbolo } from './components/Logo.jsx';
 import { usePWA, atualizar } from './pwa.js';
 import { useNuvem } from './nuvem.js';
@@ -270,10 +271,11 @@ export default function App() {
 
       <main key={rota + camp.id} className="wrap page page-in">
         <Suspense fallback={<p className="muted">Abrindo…</p>}>
+        <Barreira>
         {rota === 'inicio' && <Inicio {...props} />}
         {rota === 'dados' && <div className="narrow stack"><a className="btn voltar" href="#inicio">← Voltar</a><section className="head" style={{ marginBottom: 0 }}><h1 className="disp">Rolador de dados</h1></section><section className="panel"><Bandeja /></section></div>}
         {rota === 'mesas' && <Mesas {...props} alvo={editId} />}
-        {rota === 'mesa' && <Suspense fallback={<p className="muted">Preparando a mesa…</p>}><Mesa {...props} sessaoId={editId} /></Suspense>}
+        {rota === 'mesa' && <Barreira mesa><Suspense fallback={<p className="muted">Preparando a mesa…</p>}><Mesa {...props} sessaoId={editId} /></Suspense></Barreira>}
         {rota === 'campanha' && <Campanha {...props} />}
         {rota === 'escudo' && <Escudo {...props} />}
         {rota === 'personagens' && <Personagens {...props} editId={rotaBase === 'editar' ? editId : null} />}
@@ -284,6 +286,7 @@ export default function App() {
         {rota === 'sessoes' && <Sessoes {...props} />}
         {rota === 'galeria' && <Galeria {...props} />}
         {rota === 'ajustes' && <Ajustes {...props} />}
+        </Barreira>
         </Suspense>
       </main>
 
@@ -291,7 +294,7 @@ export default function App() {
         <div className="undo-toast" role="status">
           <span className="small">Alteração salva</span>
           <button type="button" className="btn sm solid" onClick={desfazer}>↶ Desfazer</button>
-          <button type="button" className="x" aria-label="Fechar" onClick={() => setToast(0)}>✕</button>
+          <button type="button" className="btn sm" onClick={() => setToast(0)}>Confirmar</button>
         </div>
       )}
 

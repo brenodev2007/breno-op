@@ -15,19 +15,21 @@ import Clima from './Clima.jsx';
 import { iniciarLeve, preferenciaLeve } from './leve.js';
 import { Vento } from './vento.js';
 import { MeuCursor, Cursores } from './Cursores.jsx';
+import { Apontador, Setas } from './Apontar.jsx';
 import { Rastros } from './Rastros.jsx';
 import { usePrefsMesa, lerPrefs } from './prefsMesa.js';
 import { falhaLuz, forcaHorror } from './horror.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
+import { Fogo } from './Kit.jsx';
 import { ReflexoCeu } from './Fogos.jsx';
 
 export const METROS_POR_CASA = 1.5;
 
 // Ambientes de luz. "forca" = sol/lua; "ceu" = luz geral; tochas brilham mais quanto mais escuro.
 export const AMBIENTES = {
-  dia: { nome: 'Dia', sol: '#fff0d2', forca: 3.0, ceu: 0.6, hemi: '#bfd4ea', hemiBaixo: '#6a6046', fundo: '#a9b7bd', topo: '#4f7fa8', chao: '#8d9468', reflexo: 0.45, solPos: [0.45, 0.8, 0.35] },
+  dia: { nome: 'Dia', sol: '#ffeccb', forca: 3.9, ceu: 0.42, ganho: 0.45, hemi: '#bfd4ea', hemiBaixo: '#6a6046', fundo: '#a9b7bd', topo: '#4f7fa8', chao: '#8d9468', reflexo: 0.45, solPos: [0.6, 0.72, -0.28] },
   interior: { nome: 'Interior', sol: '#ffe2b8', forca: 0.75, ceu: 0.42, hemi: '#c9b79a', hemiBaixo: '#2a2018', fundo: '#17110c', topo: '#0a0806', chao: '#2b211a', reflexo: 0.28, solPos: [0.25, 1, 0.45] },
-  entardecer: { nome: 'Entardecer', sol: '#ffa563', forca: 3.2, ceu: 0.58, hemi: '#8f96c0', hemiBaixo: '#6b4630', fundo: '#c07a50', topo: '#3c3f63', chao: '#7a6748', reflexo: 0.55, solPos: [0.9, 0.5, 0.4] },
+  entardecer: { nome: 'Entardecer', sol: '#ffcb9a', forca: 6.2, ceu: 0.8, ganho: 0.85, hemi: '#8ea6d8', hemiBaixo: '#5d5546', fundo: '#c8a78c', topo: '#3f4d78', chao: '#7a6748', reflexo: 0.42, solPos: [0.85, 0.42, -0.42] },
   noite: { nome: 'Noite', sol: '#9db4e6', forca: 0.55, ceu: 0.13, hemi: '#5c78b4', hemiBaixo: '#15171d', fundo: '#1a2436', topo: '#070a14', chao: '#3c4557', reflexo: 0.16, solPos: [-0.3, 1, -0.4] },
   masmorra: { nome: 'Masmorra', sol: '#ffffff', forca: 0.03, ceu: 0.04, fundo: '#050505', topo: '#020202', chao: '#1a1918', reflexo: 0.04, solPos: [0, 1, 0] },
   sobrenatural: { nome: 'Sobrenatural', sol: '#9b7bff', forca: 0.55, ceu: 0.16, fundo: '#2a1640', topo: '#0b0515', chao: '#3d2c52', reflexo: 0.16, solPos: [-0.6, 0.8, 0.4] },
@@ -113,12 +115,11 @@ class Protecao extends Component {
 // Tocha fixa no mapa: suporte, chama e luz tremulante
 function Tocha({ luz, cols, rows, H, onClicar }) {
   const [x, z] = celulaParaMundo(luz.x, luz.z, cols, rows);
-  const chama = useRef();
   const cor = luz.cor || '#ffb35c';
   return (
     <group position={[x, H.em(x, z), z]} onPointerDown={(e) => { if (onClicar) { e.stopPropagation(); onClicar(luz.id); } }}>
       <mesh castShadow position={[0, 0.35, 0]}><cylinderGeometry args={[0.035, 0.05, 0.7, 8]} /><meshStandardMaterial color="#3b2a1c" roughness={0.9} /></mesh>
-      <mesh ref={chama} position={[0, 0.76, 0]}><sphereGeometry args={[0.07, 10, 10]} /><meshBasicMaterial color={cor} toneMapped={false} /></mesh>
+      <Fogo p={[0, 0.98, 0]} s={0.5} />
       <LuzViva raio={luz.raio || 5} cor={cor} altura={0.85} tremula={cor === '#ffb35c'} forca={1.2} />
     </group>
   );
@@ -299,7 +300,7 @@ function Pings({ pings, cols, rows, chao }) {
 }
 
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, marcos, espia = false, abertas = '' , onPose, onCursor, cursores = []}) {
+export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose, onCursor, cursores = []}) {
   const prefs = usePrefsMesa();
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
@@ -507,13 +508,13 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       {onCursor && <MeuCursor onCursor={onCursor} />}
       <Rastros tab={tab} H={H} cols={cols} rows={rows} chao={chao} leve={leve} />
       <Cursores lista={cursores} tokens={tab.tokens} cols={cols} rows={rows} chao={chao} />
-      <Construcao tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.forca >= 2.9 && amb.forca < 3.1 ? 0.45 : amb.forca > 3.1 ? 0.8 : 1} />
+      <Construcao tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.ganho || 1} />
       <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} escuro={escuro} amb={amb} leve={leve} />
       {tab.grade !== false && !limpo && <LinhasGrid cols={cols} rows={rows} escuro={escuro} H={H} />}
 
       {(tab.luzes || []).slice(0, 10).map((l) => <Tocha key={l.id} luz={l} cols={cols} rows={rows} H={H} onClicar={ferramenta === 'luz' ? onLuz : null} />)}
 
-      {hover && !limpo && (
+      {hover && !limpo && !onApontar && (
         <mesh position={[hx + (pegada ? pegada[2] : 0), chao(hx, hz) + 0.06, hz + (pegada ? pegada[3] : 0)]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={pegada ? [pegada[0] - 0.04, pegada[1] - 0.04] : [0.96, 0.96]} />
           <meshBasicMaterial color={corCasa} transparent opacity={0.22} />
@@ -542,11 +543,13 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
           gravidade={tab.gravidade ?? GRAVIDADE_PADRAO} cairAoEntrar={Date.now() - montadaEm.current > 1200} />
       ))}
 
-      <Direcao onPose={onPose} cinema={!!limpo} />
+      <Apontador ativo={!!onApontar} onApontar={onApontar} H={H} tab={tab} chao={chao} />
+      <Setas lista={setas} limpo={limpo} />
+      <Direcao onPose={onPose} cinema={!!filme} />
       <CameraTeclado limite={maior * 0.75} semAndar={!!seguido} onPasso={passo} />
       <Seguir posRef={posSeguir} ativo={!!seguido} />
       <Projetor telaRef={telaRef} cols={cols} rows={rows} H={H} />
-      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar} zoomSpeed={prefs.zoom} panSpeed={prefs.arrastar} dampingFactor={limpo ? 0.035 : Math.min(0.3, 0.12 / prefs.suave)} />
+      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis && !onApontar} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar} zoomSpeed={prefs.zoom} panSpeed={prefs.arrastar} dampingFactor={filme ? 0.035 : Math.min(0.3, 0.12 / prefs.suave)} />
     </Canvas>
   );
 }

@@ -42,6 +42,8 @@ export function Luzes({ fontes, sombras, ganho = 1 }) {
       l.color.set(f.cor); if (f.fogo) l.color.lerp(aux.copy(BRASA).lerp(QUENTE, Math.min(1, Math.max(0, (q - 0.75) * 2.6))), 0.5); // chama baixa é mais vermelha
       l.distance = f.raio * 2.1; l.intensity += (f.forca * 10 * q * ganho - l.intensity) * Math.min(1, dt * 14);
       a.v.copy(l.position); a.cor.copy(l.color); a.forca = l.intensity; a.raio = f.raio; a.ar = !f.semAr;
+      // a vasilha, as pedras e o poste que seguram a chama ficam de fora da sombra: senão aparece uma bola escura em volta da luz
+      if (i === 0 && l.castShadow) { const perto = f.lampada ? 0.55 : Math.min(2.4, 0.75 + f.forca * 0.14), c = l.shadow.camera; if (Math.abs(c.near - perto) > 0.01) { c.near = perto; c.updateProjectionMatrix(); l.shadow.needsUpdate = true; } }
       // as seis faces da sombra são caras: refaz poucas vezes por segundo
       if (i === 0 && l.castShadow && t - ultima.current > 0.28) { ultima.current = t; l.shadow.needsUpdate = true; }
     });

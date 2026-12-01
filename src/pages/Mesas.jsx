@@ -148,6 +148,7 @@ function DoJogador({ db, setDb, nuvem, alvo }) {
     return (
       <div className="stack">
         <a className="btn voltar" href="#mesas">← Voltar</a>
+        <ol className="passo-barra" aria-label="Onde você está"><li className="ok">1. Código ✓</li><li className="on" aria-current="step">2. Escolha o personagem</li><li>3. Entre na mesa</li></ol>
         <section className="head" style={{ marginBottom: 0 }}><div><h1 className="disp">Com quem você joga{mesa ? ' em ' + mesa.nome : ''}?</h1>{mesa && <p className="muted" style={{ margin: '4px 0 0' }}>{situ[mesa.id] && situ[mesa.id].id ? 'A sessão está aberta: escolha e entre na mesa.' : 'Você já está na campanha. A mesa abre quando o mestre iniciar a sessão.'}</p>}</div></section>
         {!mesa ? <p className="muted" role="status">Buscando a campanha…</p> : <>
           <div className="ms-grade">
