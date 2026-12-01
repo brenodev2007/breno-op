@@ -1463,3 +1463,8 @@ body.modo-leve .tt-cinema-tela::after{display:none}
 .tt-cor-mao{display:inline-block;width:14px;height:14px;flex-shrink:0;border-radius:50%;border:2px solid rgba(255,255,255,.75);background:#7fd36b;box-sizing:border-box}
 label.tt-cor-mao{cursor:pointer;width:18px;height:18px;pointer-events:auto}
 label.tt-cor-mao:hover{transform:scale(1.15)}
+
+/* faixa de instalar no computador (tela inicial) */
+.instalar-faixa{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--gold2);border-radius:8px;background:linear-gradient(90deg,rgba(217,180,106,.1),transparent);color:var(--gold)}
+.instalar-txt{display:flex;flex-direction:column;gap:2px;flex:1 1 260px;min-width:0;color:var(--tx)}
+.instalar-faixa .x{margin-left:auto}

@@ -2,6 +2,7 @@ import { EntrarMesa, sairOuApagar } from '../components/CampanhaBar.jsx';
 import { useState } from 'react';
 import { SISTEMA, uid, nomeCompleto } from '../store.js';
 import { Avatar } from '../ui.jsx';
+import InstalarApp from '../components/InstalarApp.jsx';
 import { Modal, useDialog } from '../components/Modal.jsx';
 import { NOMES_MAPAS } from '../grid/nomesMapas.js';
 import { codigoMesa, useSituacao } from '../grid/sessaoMesa.js';
@@ -31,6 +32,7 @@ function DoMestre({ db, setDb, nuvem, camp }) {
   };
   return (
     <div className="stack inicio">
+      <InstalarApp faixa />
       <section className="head" style={{ marginBottom: 0 }}>
         <div><h1 className="disp">Suas campanhas</h1><p className="muted" style={{ margin: '4px 0 0' }}>{campanhas.length ? 'Abra uma para iniciar a sessão, montar mapas e chamar os jogadores.' : 'Comece criando a primeira campanha.'}</p></div>
         {campanhas.length > 0 && <button type="button" className="btn solid lg ml" onClick={() => setNova('')}>+ Nova campanha</button>}
