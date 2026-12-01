@@ -13,6 +13,7 @@ import { criarAltura, acertar, sobe } from './relevo.js';
 import { CLIMAS } from './clima.js';
 import Clima from './Clima.jsx';
 import { iniciarLeve, preferenciaLeve } from './leve.js';
+import { CINE, criarTrilho, suave } from './cinema.js';
 import { Vento } from './vento.js';
 import { MeuCursor, Cursores } from './Cursores.jsx';
 import { Apontador, Setas } from './Apontar.jsx';
@@ -148,35 +149,57 @@ const digitando = () => { const a = document.activeElement; return a && (a.isCon
 // Teclado no PC: W/A/S/D move a câmera, Q/E gira, Shift acelera
 // Direção de câmera: voos suaves entre planos e, no modo cinema, uma leve respiração da câmera.
 // onPose (mestre no cinema): manda a posição da câmera para os jogadores acompanharem.
-function Direcao({ onPose, cinema }) {
+function Direcao({ onPose, cinema, retrato }) {
   const { camera, controls } = useThree();
-  const voo = useRef(null), ult = useRef(''), quando = useRef(0), deriva = useRef(0);
+  const voo = useRef(null), ult = useRef(''), quando = useRef(0), deriva = useRef(0), trilho = useMemo(criarTrilho, []), corte = useRef(null), v0 = useMemo(() => new THREE.Vector3(), []);
   useEffect(() => {
     const f = (e) => { if (!controls) return; const d = e.detail || {}; if (!d.p || !d.a) return; voo.current = { p0: camera.position.clone(), a0: controls.target.clone(), p1: new THREE.Vector3(...d.p), a1: new THREE.Vector3(...d.a), t: 0, dur: Math.max(0.05, d.dur || 1.5) }; };
-    const pose = (e) => { if (!controls) return; e.detail.pose = { p: camera.position.toArray().map((v) => +v.toFixed(2)), a: controls.target.toArray().map((v) => +v.toFixed(2)) }; };
-    window.addEventListener('rpg:irPara', f); window.addEventListener('rpg:pose', pose);
-    return () => { window.removeEventListener('rpg:irPara', f); window.removeEventListener('rpg:pose', pose); };
-  }, [camera, controls]);
+    const pose = (e) => { if (!controls) return; e.detail.pose = { p: camera.position.toArray().map((v) => +v.toFixed(3)), a: controls.target.toArray().map((v) => +v.toFixed(3)) }; };
+    const chega = (e) => { const c = e.detail; trilho.por(+c.t || c.em, c.p, c.a, performance.timeOrigin + performance.now()); };
+    const fim = () => trilho.limpar();
+    // corte pela névoa: o véu cobre a tela, a câmera muda de lugar e o véu abre
+    const cortar = (e) => { corte.current = { ...e.detail, t: 0, feito: false }; voo.current = null; };
+    // plano próximo: de frente para o rosto, um pouco de lado e na altura dos olhos
+    const perto = (e) => { if (!controls || !retrato || CINE.guiado) return; const { x, y, z, olhar, alt } = e.detail, g = olhar + 0.5, d = Math.max(1.9, alt * 1.55), a = new THREE.Vector3(x, y + alt * 0.76, z), p = new THREE.Vector3(x + Math.sin(g) * d, y + alt * 0.84, z + Math.cos(g) * d); if (camera.position.distanceTo(p) > 26) corte.current = { p: p.toArray(), a: a.toArray(), t: 0, feito: false }; else voo.current = { p0: camera.position.clone(), a0: controls.target.clone(), p1: p, a1: a, t: 0, dur: 2.2 }; };
+    const l = [['rpg:irPara', f], ['rpg:pose', pose], ['rpg:trilho', chega], ['rpg:trilhoFim', fim], ['rpg:corte', cortar], ['rpg:retrato', perto]];
+    l.forEach(([k, g]) => window.addEventListener(k, g)); return () => l.forEach(([k, g]) => window.removeEventListener(k, g));
+  }, [camera, controls, trilho, retrato]);
+  useEffect(() => { if (!cinema) { trilho.limpar(); corte.current = null; } }, [cinema, trilho]);
+  useEffect(() => () => { CINE.filme = 0; CINE.veu = 0; CINE.guiado = false; }, []);
   useFrame((st, dt) => {
-    if (!controls) return;
-    const v = voo.current;
-    if (v) {
-      v.t += dt / v.dur; const k = Math.min(1, v.t), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // acelera e freia
+    if (!controls) return; dt = Math.min(dt, 0.1);
+    CINE.filme += ((cinema ? 1 : 0) - CINE.filme) * suave(cinema ? 1.6 : 3.2, dt); if (CINE.filme < 0.002) CINE.filme = 0;
+    const fov = 45 - 8 * CINE.filme; if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const k = corte.current;
+    if (k) {
+      k.t += dt; CINE.veu = k.t < 0.75 ? k.t / 0.75 : Math.max(0, 1 - (k.t - 0.95) / 1.5);
+      if (k.t >= 0.8 && !k.feito) { k.feito = true; trilho.limpar(); camera.position.set(...k.p); controls.target.set(...k.a); controls.update(); }
+      if (k.t > 2.45) { corte.current = null; CINE.veu = 0; }
+    } else CINE.veu = Math.max(0, CINE.veu - dt);
+    const v = voo.current, q = cinema && !onPose && !v && (!k || k.feito) ? trilho.em(performance.timeOrigin + performance.now()) : null;
+    if (CINE.guiado !== !!q) { CINE.guiado = !!q; controls.enabled = !q; }
+    if (q) { // acompanhando o mestre: a curva já é contínua; o filtro só tira o último tremor
+      const s = suave(18, dt); if (camera.position.distanceTo(v0.set(...q.p)) > 14) { camera.position.copy(v0); controls.target.set(...q.a); } else { camera.position.lerp(v0, s); controls.target.lerp(v0.set(...q.a), s); }
+      camera.lookAt(controls.target);
+    } else if (v) {
+      v.t += dt / v.dur; const x = Math.min(1, v.t), e = x * x * x * (x * (x * 6 - 15) + 10); // acelera e freia sem tranco
       camera.position.lerpVectors(v.p0, v.p1, e); controls.target.lerpVectors(v.a0, v.a1, e); controls.update();
-      if (k >= 1) voo.current = null;
+      if (x >= 1) voo.current = null;
     } else if (cinema) { // câmera "na mão": um balanço quase imperceptível
-      deriva.current += dt; const q = deriva.current;
-      camera.position.x += Math.cos(q * 0.31) * dt * 0.035; camera.position.y += Math.cos(q * 0.23 + 1) * dt * 0.02;
+      deriva.current += dt; const w = deriva.current;
+      camera.position.x += Math.cos(w * 0.31) * dt * 0.035; camera.position.y += Math.cos(w * 0.23 + 1) * dt * 0.02;
     }
-    if (onPose && st.clock.elapsedTime - quando.current > 0.15) {
-      quando.current = st.clock.elapsedTime;
-      const p = camera.position.toArray().map((x) => +x.toFixed(2)), a = controls.target.toArray().map((x) => +x.toFixed(2)), k = p.join() + a.join();
-      if (k !== ult.current) { ult.current = k; onPose({ p, a }); }
+    CINE.foco += (camera.position.distanceTo(controls.target) - CINE.foco) * suave(5, dt);
+    const agora = performance.now();
+    if (onPose && agora - quando.current > 88 && !(k && !k.feito)) {
+      quando.current = agora;
+      const p = camera.position.toArray().map((x) => +x.toFixed(3)), a = controls.target.toArray().map((x) => +x.toFixed(3)), c = p.join() + a.join();
+      if (c !== ult.current) { ult.current = c; onPose({ p, a, t: Math.round(performance.timeOrigin + agora) }); }
     }
   });
   return null;
 }
-function CameraTeclado({ limite, semAndar, onPasso }) {
+function CameraTeclado({ limite, semAndar, onPasso, filme }) {
   const { camera, controls } = useThree();
   const teclas = useRef(new Set());
   useEffect(() => {
@@ -193,9 +216,11 @@ function CameraTeclado({ limite, semAndar, onPasso }) {
   }, []);
   const aux = useMemo(() => ({ f: new THREE.Vector3(), d: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), off: new THREE.Vector3() }), []);
   const espera = useRef(0);
+  const inercia = useMemo(() => new THREE.Vector3(), []), giroV = useRef(0);
   useFrame((_, dt) => {
-    const t = teclas.current; if (!t.size || !controls) return;
-    const vel = (t.has('shift') ? 16 : 7) * dt * lerPrefs().velCam;
+    const t = teclas.current; if (!controls || CINE.guiado) { inercia.set(0, 0, 0); return; } dt = Math.min(dt, 0.1);
+    if (!t.size && inercia.lengthSq() < 1e-4 && Math.abs(giroV.current) < 1e-3) return;
+    const pf = lerPrefs(), k = suave(filme ? 2.1 : 11 / pf.suave, dt), vel = (t.has('shift') ? 16 : 7) * pf.velCam * (filme ? 0.5 : 1);
     camera.getWorldDirection(aux.f); aux.f.y = 0; aux.f.normalize();
     aux.d.crossVectors(aux.f, aux.up).normalize(); // direita
     const mov = new THREE.Vector3();
@@ -204,16 +229,19 @@ function CameraTeclado({ limite, semAndar, onPasso }) {
     if (semAndar) { // seguindo: WASD anda com o boneco
       espera.current -= dt;
       if (mov.lengthSq() && espera.current <= 0) { mov.normalize(); espera.current = 0.27; onPasso(Math.abs(mov.x) > 0.38 ? Math.sign(mov.x) : 0, Math.abs(mov.z) > 0.38 ? Math.sign(mov.z) : 0); }
-    } else if (mov.lengthSq()) {
-      mov.normalize().multiplyScalar(vel);
+      inercia.set(0, 0, 0);
+    } else {
+      if (mov.lengthSq()) mov.normalize().multiplyScalar(vel);
+      inercia.lerp(mov, k); mov.copy(inercia).multiplyScalar(dt);
       const alvo = controls.target.clone().add(mov);
       alvo.x = Math.max(-limite, Math.min(limite, alvo.x)); alvo.z = Math.max(-limite, Math.min(limite, alvo.z));
       const real = alvo.clone().sub(controls.target);
       controls.target.add(real); camera.position.add(real);
     }
     const giro = (t.has('q') ? 1 : 0) - (t.has('e') ? 1 : 0);
-    if (giro) {
-      aux.off.copy(camera.position).sub(controls.target).applyAxisAngle(aux.up, giro * dt * 1.6);
+    giroV.current += (giro * (filme ? 0.6 : 1.6) - giroV.current) * k;
+    if (Math.abs(giroV.current) > 1e-3) {
+      aux.off.copy(camera.position).sub(controls.target).applyAxisAngle(aux.up, giroV.current * dt);
       camera.position.copy(controls.target).add(aux.off);
     }
     controls.update();
@@ -222,20 +250,20 @@ function CameraTeclado({ limite, semAndar, onPasso }) {
 }
 
 // Câmera que acompanha um boneco: arrastar ainda gira em volta dele
-function Seguir({ posRef, ativo }) {
+function Seguir({ posRef, ativo, filme }) {
   const { camera, controls } = useThree();
   const aux = useMemo(() => new THREE.Vector3(), []);
   const perto = useRef(false);
   useEffect(() => { perto.current = false; }, [ativo]);
   useFrame((_, dt) => {
-    if (!ativo || !controls || !posRef.current) return;
+    if (!ativo || !controls || !posRef.current || CINE.guiado) return;
     const p = posRef.current;
     if (!perto.current) { // aproxima ao ligar
       perto.current = true;
       const d = camera.position.clone().sub(controls.target); d.y = 0; d.normalize().multiplyScalar(4.6);
       controls.target.set(p.x, p.y + 1, p.z); camera.position.set(p.x + d.x, p.y + 2.7, p.z + d.z); controls.update(); return;
     }
-    aux.set(p.x, p.y + 1, p.z).sub(controls.target).multiplyScalar(Math.min(1, dt * 7));
+    aux.set(p.x, p.y + 1, p.z).sub(controls.target).multiplyScalar(suave(filme ? 2.6 : 7, dt));
     controls.target.add(aux); camera.position.add(aux);
   });
   return null;
@@ -300,7 +328,7 @@ function Pings({ pings, cols, rows, chao }) {
 }
 
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose, onCursor, cursores = []}) {
+export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose, onCursor, cursores = null, corMao}) {
   const prefs = usePrefsMesa();
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
@@ -349,7 +377,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
     if (c) onMover(seguido.id, c.x, c.z);
   };
   // casas alcançáveis do boneco selecionado (6 casas = 9 m)
-  const alcancaveis = useMemo(() => (verCasas && !limpo && sel && !ferramenta && podeMover(sel) ? alcance(tab, sel, sel.deslocamento || 6) : []), [verCasas, limpo, sel && sel.id, sel && sel.x, sel && sel.z, ferramenta, tab.tokens, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const alcancaveis = useMemo(() => (verCasas && !limpo && sel && !ferramenta && !seguirId && podeMover(sel) ? alcance(tab, sel, sel.deslocamento || 6) : []), [verCasas, limpo, sel && sel.id, sel && sel.x, sel && sel.z, ferramenta, tab.tokens, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   // sem arrastar, o boneco só vai aonde existe caminho
   const alcanca = (t, c) => !!caminho(tab, t, c);
   const livre = (id, c) => !bloq.has(c.x + ',' + c.z) && !tab.tokens.some((t) => t.id !== id && t.x === c.x && t.z === c.z);
@@ -403,8 +431,9 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
     const f = (e) => { if (!movRef.current || !onGirarPeca) return; e.preventDefault(); e.stopPropagation(); onGirarPeca(movRef.current.id, (e.deltaY > 0 ? -1 : 1) * Math.PI / 8); };
     window.addEventListener('wheel', f, { capture: true, passive: false }); return () => window.removeEventListener('wheel', f, { capture: true });
   }, [movendo ? movendo.id : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const soWasd = (id) => !!seguirId && (verNevoa !== 'mestre' || id === seguirId); // no modo seguir, o mouse só olha em volta
   const iniciarArraste = (id, e) => {
-    if (ferramenta) return;
+    if (ferramenta || soWasd(id)) return;
     const t = tab.tokens.find((k) => k.id === id); if (!t) return;
     const [x, z] = celulaParaMundo(t.x, t.z, cols, rows);
     setArrasto({ id, x, z, ox: e.point.x - x, oz: e.point.z - z });
@@ -435,6 +464,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
     const c = celulaDe(e.point); if (!c) return;
     if (pintaveis) return;
     if ((ferramenta || pecaSel) && onCasa) { onCasa(c); return; }
+    if (sel && soWasd(sel.id)) return;
     if (sel && podeMover(sel)) { if (livre(sel.id, c) && alcanca(sel, c)) onMover(sel.id, c.x, c.z); } else onSelecionar(null);
   };
 
@@ -452,7 +482,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       if (e.key.toLowerCase() === 'v' && onVariar) { e.preventDefault(); onVariar(sel.id, e.shiftKey ? -1 : 1); return; }
       if (e.key.toLowerCase() === 'r' && onGirar) { e.preventDefault(); onGirar(sel.id, e.shiftKey ? Math.PI / 4 : -Math.PI / 4); return; }
       const d ={ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
-      if (!d) return;
+      if (!d || soWasd(sel.id)) return;
       e.preventDefault();
       const c = { x: sel.x + d[0], z: sel.z + d[1] };
       if (c.x < 0 || c.z < 0 || c.x >= cols || c.z >= rows || !livre(sel.id, c) || !sobe(tab, sel.x, sel.z, c.x, c.z)) return;
@@ -507,14 +537,14 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       <Pings pings={pings} cols={cols} rows={rows} chao={chao} />
       {onCursor && <MeuCursor onCursor={onCursor} />}
       <Rastros tab={tab} H={H} cols={cols} rows={rows} chao={chao} leve={leve} />
-      <Cursores lista={cursores} tokens={tab.tokens} cols={cols} rows={rows} chao={chao} />
+      {cursores && <Cursores fonte={cursores} corMao={corMao} tokens={tab.tokens} cols={cols} rows={rows} chao={chao} />}
       <Construcao tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.ganho || 1} />
       <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} escuro={escuro} amb={amb} leve={leve} />
       {tab.grade !== false && !limpo && <LinhasGrid cols={cols} rows={rows} escuro={escuro} H={H} />}
 
       {(tab.luzes || []).slice(0, 10).map((l) => <Tocha key={l.id} luz={l} cols={cols} rows={rows} H={H} onClicar={ferramenta === 'luz' ? onLuz : null} />)}
 
-      {hover && !limpo && !onApontar && (
+      {hover && !limpo && !onApontar && !(seguirId && verNevoa !== 'mestre') && (
         <mesh position={[hx + (pegada ? pegada[2] : 0), chao(hx, hz) + 0.06, hz + (pegada ? pegada[3] : 0)]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={pegada ? [pegada[0] - 0.04, pegada[1] - 0.04] : [0.96, 0.96]} />
           <meshBasicMaterial color={corCasa} transparent opacity={0.22} />
@@ -524,7 +554,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       {pendente && hover && (
         <Line points={[[...celulaParaMundo(pendente.x, pendente.z, cols, rows)].flatMap((v, i) => (i === 0 ? [v, H.topo + 0.1] : [v])), [hx, H.topo + 0.1, hz]]} color="#d9b46a" lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />
       )}
-      {origem && hover && distancia > 0 && !ferramenta && !limpo && (
+      {origem && hover && distancia > 0 && !ferramenta && !limpo && !soWasd(origem.id) && (
         <>
           <Line points={Array.from({ length: 13 }, (_, i) => { const x = sx + ((hx - sx) * i) / 12, z = sz + ((hz - sz) * i) / 12; return [x, chao(x, z) + 0.07, z]; })} color="#d9b46a" lineWidth={2.5} dashed dashSize={0.25} gapSize={0.15} />
           <Html position={[hx, chao(hx, hz) + 0.4, hz]} center style={{ pointerEvents: 'none' }}>
@@ -545,11 +575,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
 
       <Apontador ativo={!!onApontar} onApontar={onApontar} H={H} tab={tab} chao={chao} />
       <Setas lista={setas} limpo={limpo} />
-      <Direcao onPose={onPose} cinema={!!filme} />
-      <CameraTeclado limite={maior * 0.75} semAndar={!!seguido} onPasso={passo} />
-      <Seguir posRef={posSeguir} ativo={!!seguido} />
+      <Direcao onPose={onPose} cinema={!!filme} retrato={verNevoa === 'mestre' || !!onPose || !!limpo} />
+      <CameraTeclado filme={!!filme} limite={maior * 0.75} semAndar={!!seguido} onPasso={passo} />
+      <Seguir posRef={posSeguir} ativo={!!seguido} filme={!!filme} />
       <Projetor telaRef={telaRef} cols={cols} rows={rows} H={H} />
-      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis && !onApontar} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar} zoomSpeed={prefs.zoom} panSpeed={prefs.arrastar} dampingFactor={filme ? 0.035 : Math.min(0.3, 0.12 / prefs.suave)} />
+      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis && !onApontar} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar * (filme ? 0.4 : 1)} zoomSpeed={prefs.zoom * (filme ? 0.45 : 1)} panSpeed={prefs.arrastar * (filme ? 0.45 : 1)} dampingFactor={filme ? 0.04 : Math.min(0.3, 0.12 / prefs.suave)} />
     </Canvas>
   );
 }

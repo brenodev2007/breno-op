@@ -6,6 +6,7 @@ import { acesa } from './lanterna.js';
 import { celulaParaMundo } from './Boneco.jsx';
 import { sorteio } from './mapas.js';
 import { CLIMAS } from './clima.js';
+import { CINE, TONS } from './cinema.js';
 import { ACESAS } from './Fogos.jsx';
 
 // Desenha a cena numa imagem com profundidade e depois compõe: sombra de contato + fumaça volumétrica.
@@ -14,7 +15,7 @@ import { ACESAS } from './Fogos.jsx';
 const FRAG = `
 #include <common>
 varying vec2 vUv;
-uniform sampler2D tCor, tProf, tMasc, tRuido, tBri; uniform vec4 fogo[7]; uniform vec3 fogoCor[7]; uniform vec3 solDir, solCor; uniform float bri;
+uniform sampler2D tCor, tProf, tMasc, tRuido, tBri; uniform vec4 fogo[7]; uniform vec3 fogoCor[7]; uniform vec3 solDir, solCor; uniform float bri, veu, foco, dof;
 uniform mat4 invProj, mundo;
 uniform vec3 cam, corF, nebC, tomC, luzCor[6]; uniform vec2 nebP; uniform float abismo; uniform vec4 luzPos[6];
 uniform vec2 tam, px; uniform float t, opac, temF, alto, mestre; uniform int nLuz;
@@ -25,9 +26,15 @@ float masc(vec2 p){ return textureLod(tMasc, clamp(p/tam + .5, .001, .999), 0.).
 float rn(vec3 p){ float y = p.y*7.; float i = floor(y), f = fract(y); f = f*f*(3.-2.*f);
   vec2 a = p.xz + i*vec2(.37,.17), b = p.xz + (i+1.)*vec2(.37,.17); return mix(textureLod(tRuido,a, 0.).r, textureLod(tRuido,b, 0.).r, f); }
 float lin(float d){ vec4 c = invProj * vec4(0.,0.,d*2.-1.,1.); return -c.z/c.w; }
+// quanto mais perto o foco, mais rasa a nitidez (como numa lente de verdade)
+float coc(float z){ float s = z > foco ? max(0., z-foco*1.3)/z : max(0., foco*.55-z)/z*.7; return clamp(s*1.7, 0., 1.)*dof*clamp(7./foco, .1, 1.); }
 void main(){
   vec4 cor = textureLod(tCor, vUv, 0.); float d = textureLod(tProf, vUv, 0.).r;
   float ign = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
+  if (dof > .01) { // lente de cinema: o que está longe do ponto de foco perde a nitidez
+    float z0 = lin(d), c0 = coc(z0); if (c0 > .06) { vec3 soma = min(cor.rgb, vec3(6.)); float peso = 1.;
+      for (int i=0;i<18;i++){ float a = float(i)*2.39996+ign*6.283, q = sqrt((float(i)+.5)/18.); vec2 o = vUv + vec2(cos(a)*px.y/px.x, sin(a))*q*c0*.0105; float zs = lin(textureLod(tProf, o, 0.).r), w = smoothstep(q*c0-.25, q*c0+.1, coc(zs)) + (zs > z0 ? .12 : 0.); soma += min(textureLod(tCor, o, 0.).rgb, vec3(6.))*w; peso += w; }
+      cor.rgb = mix(cor.rgb, soma/peso, smoothstep(.06,.3,c0)); } }
   // sombra de contato (AO)
   if (d < 1.) { float z = lin(d), oc = 0., r = clamp(.5/z, .004, .05);
     for (int i=0;i<14;i++){ float a = float(i)*2.399+ign*6.283, q = sqrt((float(i)+.5)/14.)*r*(i%2==0 ? 1. : .42); float s = z - lin(textureLod(tProf, vUv+vec2(cos(a)*px.y/px.x, sin(a))*q, 0.).r); oc += smoothstep(.02+z*.002,.16,s)*smoothstep(.9,.25,s); }
@@ -74,6 +81,7 @@ void main(){
     }
     float alfa = (1.-T)*opac; cor.rgb = mix(cor.rgb, ac/max(1.-T,.001), alfa);
   }
+  if (veu > 0.) { vec2 q = vUv*vec2(px.x/px.y,1.); float n = rn(vec3(q*.9+vec2(t*.03,-t*.02), t*.05).xzy)*.6 + rn(vec3(q*2.3-vec2(t*.05,0.), .4+t*.08).xzy)*.4, v = smoothstep(0.,1., veu*1.75 - (1.-n)*.75); cor.rgb = mix(cor.rgb, nebC*(.55+.65*n), v); }
   if (bri > 0.) cor.rgb += textureLod(tBri, vUv, 0.).rgb*bri;
   cor.rgb = mix(vec3(dot(cor.rgb, vec3(.2126,.7152,.0722))), cor.rgb, nebP.y) * tomC;
   cor.rgb *= 1. - .3*smoothstep(.35,.85,length(vUv-.5));
@@ -116,7 +124,7 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
   }, [tab.nevoa, masc, cols, rows]);
   const { cena, cam, m } = useMemo(() => {
     const mt = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fragmentShader: FRAG, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      uniforms: { tCor: { value: null }, tProf: { value: null }, tMasc: { value: null }, tRuido: { value: ruido() }, tBri: { value: null }, bri: { value: 0 }, fogo: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) }, fogoCor: { value: Array.from({ length: 7 }, () => new THREE.Color()) }, solDir: { value: new THREE.Vector3(0, 1, 0) }, solCor: { value: new THREE.Color() }, invProj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, corF: { value: new THREE.Color() }, nebC: { value: new THREE.Color() }, tomC: { value: new THREE.Vector3(1, 1, 1) }, nebP: { value: new THREE.Vector2() }, abismo: { value: 0 }, tam: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, t: { value: 0 }, opac: { value: 1 }, temF: { value: 0 }, alto: { value: 3.6 }, mestre: { value: 0 }, nLuz: { value: 0 }, luzPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, luzCor: { value: Array.from({ length: 6 }, () => new THREE.Color()) } } });
+      uniforms: { tCor: { value: null }, tProf: { value: null }, tMasc: { value: null }, tRuido: { value: ruido() }, tBri: { value: null }, bri: { value: 0 }, veu: { value: 0 }, foco: { value: 10 }, dof: { value: 0 }, fogo: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) }, fogoCor: { value: Array.from({ length: 7 }, () => new THREE.Color()) }, solDir: { value: new THREE.Vector3(0, 1, 0) }, solCor: { value: new THREE.Color() }, invProj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, corF: { value: new THREE.Color() }, nebC: { value: new THREE.Color() }, tomC: { value: new THREE.Vector3(1, 1, 1) }, nebP: { value: new THREE.Vector2() }, abismo: { value: 0 }, tam: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, t: { value: 0 }, opac: { value: 1 }, temF: { value: 0 }, alto: { value: 3.6 }, mestre: { value: 0 }, nLuz: { value: 0 }, luzPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, luzCor: { value: Array.from({ length: 6 }, () => new THREE.Color()) } } });
     const c = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mt); q.frustumCulled = false; c.add(q);
     return { cena: c, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), m: mt };
   }, []);
@@ -169,7 +177,7 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
     u.tCor.value = alvo.texture; u.tProf.value = alvo.depthTexture; u.tMasc.value = masc.t; u.invProj.value.copy(camera.projectionMatrixInverse); u.mundo.value.copy(camera.matrixWorld); u.cam.value.setFromMatrixPosition(camera.matrixWorld);
     u.corF.value.set(escuro ? '#5b636f' : '#b9bcc0'); u.tam.value.set(cols, rows); u.px.value.set(size.width, size.height); u.t.value = s.clock.elapsedTime; u.opac.value = mestre ? 0.62 : 1; u.mestre.value = mestre ? 1 : 0; u.temF.value = algum;
     const c = CLIMAS[tab.clima] || CLIMAS.limpo, amb = tab.ambiente || 'dia', dentro = amb === 'interior' || amb === 'masmorra';
-    u.nebC.value.set(NEBC[amb] || NEBC.dia).multiplyScalar(0.55 + 0.45 * (tab.brilho ?? 1)); u.nebP.value.set(c.neb * (dentro ? 0.35 : 1), c.sat); u.tomC.value.set(...c.tom); u.abismo.value = tab.entorno === 'abismo' ? 1 : 0; u.alto.value = H.topo + 8.5;
+    u.nebC.value.set(NEBC[amb] || NEBC.dia).multiplyScalar(0.55 + 0.45 * (tab.brilho ?? 1)); const tom = TONS[tab.tom] || TONS.natural; u.veu.value = CINE.veu; u.foco.value = CINE.foco; u.dof.value = leve ? 0 : CINE.filme; u.nebP.value.set(c.neb * (dentro ? 0.35 : 1), c.sat * tom.sat); u.tomC.value.set(c.tom[0] * tom.tom[0], c.tom[1] * tom.tom[1], c.tom[2] * tom.tom[2]); u.abismo.value = tab.entorno === 'abismo' ? 1 : 0; u.alto.value = H.topo + 8.5;
     gl.render(cena, cam);
   }, 1);
   return null;

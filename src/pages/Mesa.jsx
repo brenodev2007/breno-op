@@ -7,6 +7,7 @@ import { Avatar } from '../ui.jsx';
 import { useDialog, Modal } from '../components/Modal.jsx';
 import { usePrefsMesa, mudarPrefs, restaurarPrefs, lerPrefs as lerPrefsMesa } from '../grid/prefsMesa.js';
 import { volumeMesa } from '../som.js';
+import { teclaValida } from '../grid/cinema.js';
 import { corDe } from '../grid/Cursores.jsx';
 import { preferenciaLeve, definirLeve } from '../grid/leve.js';
 import { useProgress } from '@react-three/drei';
@@ -21,7 +22,7 @@ import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
 import { MAPAS, aplicarPreset, casaLivre } from '../grid/mapas.js';
-import { abrirSessao, minhaSessao, lerSessoes, usePedidos, codigoMesa, TIPOS_PEDIDO } from '../grid/sessaoMesa.js';
+import { abrirSessao, encerrarSessao, minhaSessao, lerSessoes, usePedidos, codigoMesa, TIPOS_PEDIDO } from '../grid/sessaoMesa.js';
 import Espera, { Comecou } from '../grid/Espera.jsx';
 import Elenco, { LugaresJogadores, useArquivosNoElenco } from '../grid/Elenco.jsx';
 import { casasAbertas, ehOculto, elencoDe, fantasmas, mudarElenco, PREFIXO, proximoNumero, tokenDoElenco, visivelNaCasa } from '../grid/elenco.js';
@@ -40,6 +41,7 @@ import Inventario from './Inventario.jsx';
 import Anotacoes from './Anotacoes.jsx';
 
 const VIDA = { teste_lesao: ['0 PV · Teste de Lesão', 'danger'], moribundo: ['Moribundo', 'danger'], inconsciente: ['Inconsciente', 'warn'], morte_lenta: ['Morte lenta', 'danger'], morto: ['Morto', 'dead'] };
+const semTeclado = typeof matchMedia !== 'undefined' && matchMedia('(hover: none) and (pointer: coarse)').matches; // no celular não há atalho: o botão continua
 const MENTE = { teste_trauma: ['0 PD · Teste de Trauma', 'danger'], resistiu: ['Resistiu', 'warn'], colapso: ['Colapso', 'dead'] };
 
 // Porta da mesa: o mestre entra direto; o jogador precisa estar na sessão aberta (dois códigos)
@@ -56,13 +58,17 @@ export default function Mesa(props) {
     } catch (e) { if (euMestre) setSessao((s) => s || { dentro: true }); else setErro(e.message); }
   }, [euMestre, camp.id, camp.nuvemId, nuvem.user]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    ver(); const t = setInterval(ver, sessao && sessao.dentro ? 15000 : 5000); window.addEventListener('storage', ver);
+    ver(); const t = setInterval(ver, euMestre ? 15000 : 5000); window.addEventListener('storage', ver);
     return () => { clearInterval(t); window.removeEventListener('storage', ver); };
   }, [ver, !!(sessao && sessao.dentro)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // preparar o mapa de uma sessão com outra aberta: fecha a aberta. Os jogadores voltam para a espera e não veem o mapa trocar
+  const outra = euMestre && sessaoId && sessao && sessao.id && sessao.id !== sessaoId ? sessao.id : null;
+  useEffect(() => { if (outra) encerrarSessao(camp, nuvem.user, outra).then(ver).catch((e) => setErro(e.message)); }, [outra]); // eslint-disable-line react-hooks/exhaustive-deps
   const esperou = useRef(false);
   if (sessao && !sessao.dentro) esperou.current = true;
   if (erro && !sessao) return <Aviso txt={'Não foi possível abrir a mesa: ' + erro} link="#mesas" botao="← Voltar" />;
-  if (!sessao) return <p className="muted">Abrindo a mesa…</p>;
+  if (outra && erro) return <Aviso txt={'A outra sessão ainda está aberta e não foi possível fechá-la: ' + erro} link="#mesas" botao="← Voltar" />;
+  if (!sessao || outra) return <p className="muted">Abrindo a mesa…</p>;
   if (!sessao.dentro && !(local && !sessao.entrou)) return <Espera {...props} sessao={sessao} local={local} ver={ver} />;
   if (!sessao.dentro) return (
     <div className="stack">
@@ -91,6 +97,10 @@ function Tabuleiro(props) {
   // banco sem o 008: não há pedidos, vale a regra antiga
   const pode = (tipo, tok) => euMestre || !!sessao.legado || perm.pode(tipo, tok);
   const pedir = async (tipo, tok) => { try { await perm.pedir(tipo, tok); } catch (e) { dialog.avisar({ titulo: 'Não foi possível pedir', mensagem: e.message }); } };
+  // entrou ou saiu alguém, ou o mestre pausou/iniciou: confere a sessão na hora
+  useEffect(() => aoVivo.ouvir('sessao', () => verSessao()), [aoVivo.ouvir, verSessao]);
+  const quantos = aoVivo.online.length;
+  useEffect(() => { if (!euMestre) verSessao(); else if (!sessao.id) aoVivo.enviar('sessao', { on: 0 }); }, [quantos, euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
   const [seguindo, setSeguindo] = useState(false);
   const [verCasas, setVerCasas] = useState(() => { try { return localStorage.getItem('rpgfichas:casas') !== 'off'; } catch { return true; } });
   const alternarCasas = () => setVerCasas((v) => { try { localStorage.setItem('rpgfichas:casas', v ? 'off' : 'on'); } catch { /* ok */ } return !v; });
@@ -102,7 +112,7 @@ function Tabuleiro(props) {
   const [dadosAbertos, setDadosAbertos] = useState(false);
   const [ultima, setUltima] = useState(null); // último elemento colocado (para tirar na hora)
   // botão direito (sem arrastar) ou Esc: solta o boneco, o elemento e a ferramenta
-  const soltarTudo = () => { setSel(null); setPecaSel(null); setFerramenta(null); setPendente(null); setUltima(null); setSeguindo(false); setPondo(null); };
+  const soltarTudo = () => { setSel(null); setPecaSel(null); setFerramenta(null); setPendente(null); setUltima(null); setPondo(null); }; // o modo seguir só sai pelo botão dele
   const soltarRef = useRef(soltarTudo); soltarRef.current = soltarTudo;
   // Ctrl+Z / Ctrl+Y no mapa (antes do desfazer geral do app)
   useEffect(() => {
@@ -136,7 +146,7 @@ function Tabuleiro(props) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('.overlay,.sessao-gaveta') || (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !/^(range|checkbox|radio|color)$/.test(a.type)) || a.isContentEditable) return;
       const k = e.key.toLowerCase();
       if (k === 'c' || k === 'h') { setAba(null); setFerramenta(null); setPondo(null); setTela((v) => (v ? '' : k === 'c' ? 'cinema' : 'limpo')); }
-      else if (k === 'f') apontarRef.current();
+      else if (k === lerPrefsMesa().teclaApontar) apontarRef.current();
       else if (e.key === 'Escape') setTela('');
     };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
@@ -147,10 +157,23 @@ function Tabuleiro(props) {
   const [guia, setGuia] = useState(() => { try { return !euMestre && localStorage.getItem('rpgfichas:guia') !== '1'; } catch { return false; } }); // primeira vez na mesa
   useEffect(() => { volumeMesa(prefs.volGeral * prefs.volEfeitos); return () => volumeMesa(1); }, [prefs.volGeral, prefs.volEfeitos]);
   // direção de cena: o mestre no cinema leva a câmera dos jogadores junto
-  const jaFilmou = useRef(false);
-  useEffect(() => { if (euMestre && (filme || jaFilmou.current)) { jaFilmou.current = true; aoVivo.enviar('cinema', { on: filme }); } }, [filme, euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => aoVivo.ouvir('cinema', (c) => { if (!euMestre && lerPrefsMesa().seguirMestre) setCinema(!!c.on); }), [aoVivo.ouvir, euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => aoVivo.ouvir('camera', (c) => { if (!euMestre && lerPrefsMesa().seguirMestre && c.p) window.dispatchEvent(new CustomEvent('rpg:irPara', { detail: { p: c.p, a: c.a, dur: c.dur || 0.4 } })); }), [aoVivo.ouvir, euMestre]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cena0 = useRef(null), largou = useRef(null), filmeRef = useRef(false); filmeRef.current = filme; // largou: a filmagem de que este jogador saiu por conta própria
+  useEffect(() => {
+    if (!euMestre) return undefined;
+    if (!filme) { if (cena0.current) { aoVivo.enviar('cinema', { on: false, fid: cena0.current }); cena0.current = null; } return undefined; }
+    const fid = (cena0.current = uid('fl')), avisa = () => aoVivo.enviar('cinema', { on: true, fid }); avisa();
+    const t = setInterval(avisa, 4000); // quem entra no meio da cena também acompanha
+    return () => clearInterval(t);
+  }, [filme, euMestre, aoVivo.enviar]);
+  useEffect(() => { if (!euMestre && !filme && cena0.current) largou.current = cena0.current; }, [filme, euMestre]);
+  useEffect(() => aoVivo.ouvir('cinema', (c) => {
+    if (euMestre || !lerPrefsMesa().seguirMestre) return;
+    if (!c.on) { if (cena0.current) { cena0.current = null; setTela(''); } return; }
+    if (c.fid && (c.fid === largou.current || c.fid === cena0.current)) return;
+    cena0.current = c.fid || 'x'; setAba(null); setFerramenta(null); setTela('cinema');
+  }), [aoVivo.ouvir, euMestre]);
+  useEffect(() => aoVivo.ouvir('camera', (c) => { if (!euMestre && filmeRef.current && cena0.current && lerPrefsMesa().seguirMestre && Array.isArray(c.p) && Array.isArray(c.a)) window.dispatchEvent(new CustomEvent('rpg:trilho', { detail: c })); }), [aoVivo.ouvir, euMestre]);
+  useEffect(() => aoVivo.ouvir('corte', (c) => { if ((euMestre || (filmeRef.current && cena0.current && lerPrefsMesa().seguirMestre)) && Array.isArray(c.p) && Array.isArray(c.a)) window.dispatchEvent(new CustomEvent('rpg:corte', { detail: c })); }), [aoVivo.ouvir, euMestre]);
   // planos de câmera do mestre: Shift+1..9 grava, 1..9 voa até ele (no modo cinema)
   useEffect(() => {
     if (!euMestre) return undefined;
@@ -159,19 +182,18 @@ function Tabuleiro(props) {
       const n = /^Digit([1-9])$/.exec(e.code); if (!n) return;
       e.preventDefault();
       if (e.shiftKey) { const ev = new CustomEvent('rpg:pose', { detail: {} }); window.dispatchEvent(ev); const pose = ev.detail.pose; if (pose) editar((t) => { t.planos = { ...(t.planos || {}), [n[1]]: pose }; }); setAvisoPlano('Plano ' + n[1] + ' gravado'); }
-      else { const pl = ((tab || {}).planos || {})[n[1]]; if (pl) { window.dispatchEvent(new CustomEvent('rpg:irPara', { detail: { ...pl, dur: 2.4 } })); setAvisoPlano('Plano ' + n[1]); } else setAvisoPlano('Plano ' + n[1] + ' vazio: Shift+' + n[1] + ' grava'); }
+      else { const pl = ((tab || {}).planos || {})[n[1]]; if (pl) { const ev = new CustomEvent('rpg:pose', { detail: {} }); window.dispatchEvent(ev); const q = ev.detail.pose, longe = q ? Math.hypot(...pl.a.map((v, i) => v - q.a[i])) : 0; if (longe > 16 && filme) aoVivo.enviar('corte', pl); else window.dispatchEvent(new CustomEvent('rpg:irPara', { detail: { ...pl, dur: Math.min(4.5, 2.2 + longe * 0.12) } })); setAvisoPlano('Plano ' + n[1]); } else setAvisoPlano('Plano ' + n[1] + ' vazio: Shift+' + n[1] + ' grava'); }
     };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
-  }, [euMestre, cinema, tab && tab.planos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [euMestre, cinema, filme, tab && tab.planos]); // eslint-disable-line react-hooks/exhaustive-deps
   const [avisoPlano, setAvisoPlano] = useState('');
   // mãozinhas: onde está o mouse de cada pessoa e qual boneco ela está controlando
-  const [cursores, setCursores] = useState({});
+  const cursores = useRef(new Map());
   const selRef = useRef(null);
   // cor da mãozinha: o mestre escolhe para cada pessoa (fica no tabuleiro); sem escolha, uma cor fixa pela conta
   const corMao = (id) => (((tab || {}).coresMao || {})[id]) || corDe(id || '');
   const pintarMao = (id, cor) => editar((t) => { t.coresMao = { ...(t.coresMao || {}), [id]: cor }; });
-  useEffect(() => aoVivo.ouvir('cursor', (c) => { if (!c.deId || c.deId === eu) return; setCursores((m) => ({ ...m, [c.deId]: { ...c, id: c.deId, em: Date.now() } })); }), [aoVivo.ouvir, eu]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const t = setInterval(() => setCursores((m) => { const n = {}; let mudou = false; Object.entries(m).forEach(([k, v]) => { if (Date.now() - v.em < 6000) n[k] = v; else mudou = true; }); return mudou ? n : m; }), 2000); return () => clearInterval(t); }, []);
+  useEffect(() => aoVivo.ouvir('cursor', (c) => { if (!c.deId || c.deId === eu) return; cursores.current.set(c.deId, { ...c, id: c.deId, em: Date.now() }); window.dispatchEvent(new Event('rpg:cursores')); }), [aoVivo.ouvir, eu]);
   const ultCursor = useRef(null);
   const enviarCursor = useCallback((p) => {
     if (local) return;
@@ -179,7 +201,6 @@ function Tabuleiro(props) {
     if (!p) { c.x = undefined; c.z = undefined; }
     ultCursor.current = c; aoVivo.enviar('cursor', c);
   }, [local, eu, nomeUser, euMestre, aoVivo.enviar]); // eslint-disable-line react-hooks/exhaustive-deps
-  const listaCursores = Object.values(cursores).filter((c) => c.x !== undefined || c.tok).map((c) => ({ ...c, cor: corMao(c.id) }));
   // apontar: uma seta no mapa, que todos veem, sem mexer o boneco
   const [setas, setSetas] = useState({});
   useEffect(() => aoVivo.ouvir('apontar', (s) => { const quem = s.deId && s.deId !== 'local' ? s.deId : s.chave; if (!quem || ![s.x, s.y, s.z].every(Number.isFinite)) return; setSetas((m) => ({ ...m, [quem]: { x: s.x, y: s.y, z: s.z, id: quem, nome: s.nome || s.de || 'Jogador', cor: s.cor, em: Date.now() } })); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -192,7 +213,7 @@ function Tabuleiro(props) {
   apontarRef.current = () => { setAba(null); setPondo(null); setPendente(null); setPecaSel(null); setFerramenta((f) => (f === 'apontar' ? null : 'apontar')); };
   // abertura de cena: a câmera passeia pelos planos com título e narração; todos veem juntos
   const [abertura, setAbertura] = useState(null); // { titulo, texto, planos, seg, i }
-  useEffect(() => aoVivo.ouvir('abertura', (a) => { if (a.parar) { setAbertura(null); setCinema(false); return; } setAbertura({ ...a, i: 0, desde: Date.now() }); setCinema(true); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => aoVivo.ouvir('abertura', (a) => { window.dispatchEvent(new Event('rpg:trilhoFim')); if (a.parar) { setAbertura(null); setCinema(false); return; } setAbertura({ ...a, i: 0, desde: Date.now() }); setCinema(true); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!abertura) return undefined;
     const pl = abertura.planos[abertura.i];
@@ -419,7 +440,8 @@ function Tabuleiro(props) {
     n.tokens.push({ id: uid('tk'), ref: p.ref, dono: p.dono, nome: p.c.nome || 'PJ', tipo: 'pj', cor: ['#2f5d7c', '#3f6b51', '#6b4f8a', '#a8752f', '#2e6f6b'][n.tokens.length % 5], altura: 1, pele: n.tokens.length % 5, pv: e.pv, pvMax: +p.c.pv || 0, x: c.x, z: c.z, olhar: 0, ...(forms.length ? { imagens: forms, imagem: pr } : {}) });
   });
   const tirarJogador = (id, ref) => { editar((n) => { n.tokens = n.tokens.filter((t) => t.id !== id); if (n.lugares) { n.lugares = { ...n.lugares }; delete n.lugares[ref]; } }); if (sel === id) setSel(null); };
-  const preparando = euMestre && sessaoId && sessao.id !== sessaoId && adminM.sessoes.find((s) => s.id === sessaoId);
+  const preparando = euMestre && !sessao.id && adminM.sessoes.find((s) => s.id === (sessaoId || sidElenco));
+  const pausar = async () => { try { await encerrarSessao(camp, nuvem.user, sessao.id); aoVivo.enviar('sessao', { on: 0 }); verSessao(); } catch (e) { dialog.avisar({ titulo: 'Não foi possível pausar', mensagem: e.message }); } };
   const iniciarSessao = async () => { try { await abrirSessao(camp, nuvem.user, preparando); aoVivo.enviar('sessao', { on: 1 }); verSessao(); } catch (e) { dialog.avisar({ titulo: 'Não foi possível iniciar', mensagem: e.message }); } };
   // só o mestre, e só monstros/NPCs (personagens dos jogadores ficam)
   const apagarToken = (id) => {
@@ -454,6 +476,7 @@ function Tabuleiro(props) {
     const casa = telaRef.current ? telaRef.current(e.clientX, e.clientY) : null;
     // jogador (ou mestre testando): o próprio personagem
     if ([...(e.dataTransfer.types || [])].includes(TIPO_MEU)) {
+      if (meuToken && alvoSeguir) return;
       if (meuToken) { const c = casaLivre(tab, casa, meuToken.id); if (c) mover(meuToken.id, c.x, c.z); setSel(meuToken.id); } else entrarNoTabuleiro(casa);
       return;
     }
@@ -591,13 +614,12 @@ function Tabuleiro(props) {
   const GRUPOS = euMestre ? [
     ['personagens', 'Personagens', ICONES.npcs, [['bonecos', 'No mapa'], comCampanha && ['inimigos', 'Inimigos'], comCampanha && ['npcs', 'NPCs'], ['lugares', 'Jogadores'], ['arquivos', 'Arquivos']].sort((a, b) => ORDEM_P.indexOf((a || [])[0]) - ORDEM_P.indexOf((b || [])[0]))],
     ['cenario', 'Cenário', ICONES.mapas, [['mapas', 'Mapas'], ['construir', 'Construir'], ['nevoa', 'Fumaça'], ['ambiente', 'Ambiente'], ['mapa', 'Ajustes']]],
-    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['combate', 'Combate'], ['abertura', 'Abertura'], ['horror', 'Horror'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
+    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['combate', 'Combate'], ['teste', 'Teste'], ['abertura', 'Abertura'], ['horror', 'Horror'], comCampanha && ['docs', 'Docs'], comCampanha && ['notas', 'Notas'], ['regras', 'Regras']]],
     ['jogadores', 'Jogadores', ICONES.grupo, [['grupo', 'Grupo'], ['pedidos', 'Pedidos']]],
     ['codigo', 'Código', 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', [['codigos', 'Código']]]
   ] : [
-    ['personagem', 'Personagem', ICONES.ficha, [['ficha', 'Ficha'], ['boneco', 'No mapa'], ['lanterna', 'Lanterna']]],
-    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['regras', 'Regras']]],
-    ['jogadores', 'Permissões', ICONES.grupo, [['pedir', 'Pedir'], ['responder', 'Meu personagem'], ['mesa', 'Na mesa']]]
+    ['personagem', 'Personagem', ICONES.ficha, [['ficha', 'Ficha'], ['boneco', 'No mapa'], ['lanterna', 'Lanterna'], ['pedir', 'Permissões']]],
+    ['sessao', 'Sessão', ICONES.dados, [['rolagens', 'Rolagens'], ['regras', 'Regras'], ['mesa', 'Na mesa']]]
   ];
   GRUPOS.forEach((g) => { g[3] = g[3].filter(Boolean); });
   const grupo = GRUPOS.find((g) => g[3].some(([k]) => k === aba));
@@ -610,7 +632,7 @@ function Tabuleiro(props) {
   const irCriar = () => { location.hash = '#mesas/' + (camp.nuvemId || camp.id); };
 
   return (
-    <div className={'sessao tt' + (grupo && !cinema ? ' com-painel' : '') + (cinema ? ' cinema' : '') + (ferramenta === 'apontar' ? ' apontando' : '')}>
+    <div className={'sessao tt' + (grupo && !cinema ? ' com-painel' : '') + (cinema ? ' cinema' : '') + (filme ? ' filme' : '') + (ferramenta === 'apontar' ? ' apontando' : '')}>
       <div className={'tt-barras' + (filme ? ' on' : '')} aria-hidden="true"><i /><i /></div>
       <div className={'tt-cinema-tela' + (filme ? ' on' : '')} aria-hidden="true" />
       {avisoPlano && <div className="tt-plano" role="status">{avisoPlano}</div>}
@@ -623,7 +645,7 @@ function Tabuleiro(props) {
       )}
       {prefs.jogadores && !cinema && <NaMesa online={aoVivo.online} local={local} eu={eu} nomeEu={nuvem.user ? null : 'Você'} corMao={corMao} pintar={euMestre && !local ? pintarMao : null} />}
       {config && <ConfigMesa fechar={() => setConfig(false)} prefs={prefs} euMestre={euMestre} verNomes={verNomes} alternarNomes={alternarNomes} verCasas={verCasas} alternarCasas={alternarCasas} ajuda={() => { setConfig(false); setGuia(true); }} />}
-      {guia && !cinema && <Guia euMestre={euMestre} fechar={() => { setGuia(false); try { localStorage.setItem('rpgfichas:guia', '1'); } catch { /* ok */ } }} />}
+      {guia && !cinema && <Guia euMestre={euMestre} tecla={prefs.teclaApontar.toUpperCase()} fechar={() => { setGuia(false); try { localStorage.setItem('rpgfichas:guia', '1'); } catch { /* ok */ } }} />}
       {cinema && <button type="button" className={'tt-sair-cinema' + (dica ? ' on' : '')} onClick={() => setTela('')}>{filme ? 'Sair do cinema' : 'Mostrar os botões'} <kbd>{filme ? 'C' : 'H'}</kbd></button>}
       <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '') + (horror.tremor ? ' horror-tremor' : '')}
           onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}
@@ -641,7 +663,7 @@ function Tabuleiro(props) {
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
             limpo={cinema} filme={filme} espia={euMestre && !cinema} abertas={abertasL.join(' ')} marcos={euMestre && !cinema && aba === 'lugares' ? [...(tab.entrada ? [{ id: 'ent', x: tab.entrada[0], z: tab.entrada[1], nome: 'Chegada' }] : []), ...pessoas.filter((p) => (tab.lugares || {})[p.ref] && !tab.tokens.some((t) => t.ref === p.ref)).map((p) => ({ id: p.ref, ...tab.lugares[p.ref], nome: p.nome }))] : null}
             onGirar={girarT} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
-            ferramenta={euMestre || ferramenta === 'colocar' || ferramenta === 'apontar' ? ferramenta : null} setas={Object.values(setas)} onApontar={ferramenta === 'apontar' ? apontar : null} verCasas={verCasas} verNomes={verNomes} onPose={enviarPose} onCursor={local || cinema ? null : enviarCursor} cursores={cinema ? [] : listaCursores} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
+            ferramenta={euMestre || ferramenta === 'colocar' || ferramenta === 'apontar' ? ferramenta : null} setas={Object.values(setas)} onApontar={ferramenta === 'apontar' ? apontar : null} verCasas={verCasas} verNomes={verNomes} onPose={enviarPose} onCursor={local || cinema ? null : enviarCursor} cursores={cinema || local ? null : cursores} corMao={corMao} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
             onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
             verNevoa={euMestre && !cinema ? 'mestre' : 'jogador'}
             onPing={(c) => pode('ping') && aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
@@ -663,6 +685,7 @@ function Tabuleiro(props) {
               )}
             </div>
           )}
+          {tab.teste && tab.teste.on ? <div className={'tt-teste' + (tab.teste.soma >= tab.teste.alvo ? ' feito' : '')} role="status"><span>{tab.teste.nome || 'Teste do grupo'}</span><b className="disp" key={tab.teste.soma}>{tab.teste.soma}<small>/{tab.teste.alvo}</small></b><i><em style={{ width: Math.min(100, (tab.teste.soma / tab.teste.alvo) * 100) + '%' }} /></i></div> : null}
           {toastRol && (
             <div className={'sessao-rol ' + (toastRol.veredito ? (/Falha/.test(toastRol.veredito) ? 'ruim' : 'bom') : '')} role="status" aria-live="polite">
               <span className="cap">{toastRol.quem || toastRol.de} · {toastRol.nome}</span>
@@ -672,12 +695,12 @@ function Tabuleiro(props) {
           )}
           {euMestre && (ferramenta === 'nevoa+' || ferramenta === 'nevoa-') && <div className="sessao-ferramenta">Pincel de névoa: {ferramenta === 'nevoa+' ? 'esconder' : 'revelar'} · arraste sobre as casas <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
           {euMestre && ferramenta === 'area' && <div className="sessao-ferramenta">{area.forma === 'circulo' ? 'Clique no centro da área' : pendente ? 'Agora clique no destino' : 'Clique na origem'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPendente(null); }}>Pronto</button></div>}
-          {ferramenta === 'apontar' && <div className="sessao-ferramenta"><span><b>Apontando.</b> Clique no que quer mostrar, ou segure e arraste. Todos veem a seta.</span> <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Parar <kbd>F</kbd></button></div>}
+          {ferramenta === 'apontar' && <div className="sessao-ferramenta"><span><b>Apontando.</b> Clique no que quer mostrar, ou segure e arraste. Todos veem a seta.</span> <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Parar <kbd>{prefs.teclaApontar.toUpperCase()}</kbd></button></div>}
           {Object.values(setas).some((s) => !minhaSeta(s)) && <div className="tt-apontou" role="status">{Object.values(setas).filter((s) => !minhaSeta(s)).map((s) => <button key={s.id} type="button" style={{ '--cor': s.cor }} onClick={() => irAte(s)}><i /><span><b>{s.nome}</b> está apontando</span><em>Ver</em></button>)}</div>}
           {ferramenta === 'colocar' && <div className="sessao-ferramenta">Clique na casa onde {ativo ? ativo.nome : 'o personagem'} vai ficar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Cancelar</button></div>}
           {euMestre && ferramenta === 'elenco' && pondo && <div className="sessao-ferramenta">{pondo.nome}: clique nas casas onde ele fica{escondido ? ' (escondido)' : ''} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPondo(null); }}>Pronto</button></div>}
           {euMestre && ((ferramenta === 'jogador' && pondo) || ferramenta === 'chegada') && <div className="sessao-ferramenta">{ferramenta === 'chegada' ? 'Clique onde o grupo chega neste mapa' : 'Clique onde ' + pondo.nome + ' fica'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPondo(null); }}>Cancelar</button></div>}
-          {preparando && !ferramenta && !grupo && !cinema && <div className="sessao-entrar"><span><b>Preparando a sessão {preparando.numero}.</b> {sessao.id ? 'Outra sessão está aberta: quem está nela vê este mapa.' : 'Os jogadores ainda não veem nada.'}{(() => { const q = aoVivo.online.filter((o) => o.espera); return q.length ? <b className="tt-esperando">{q.length === 1 ? (q[0].pers || q[0].nome) + ' está na espera.' : q.length + ' jogadores na espera: ' + q.map((o) => o.pers || o.nome).join(', ') + '.'}</b> : null; })()}</span><button type="button" className="btn solid" onClick={iniciarSessao}>Iniciar sessão</button></div>}
+          {preparando && !ferramenta && !grupo && !cinema && <div className="sessao-entrar"><span><b>Preparando a sessão {preparando.numero}.</b> {'Os jogadores estão na espera e não veem nada.'}{(() => { const q = aoVivo.online.filter((o) => o.espera); return q.length ? <b className="tt-esperando">{q.length === 1 ? (q[0].pers || q[0].nome) + ' está na espera.' : q.length + ' jogadores na espera: ' + q.map((o) => o.pers || o.nome).join(', ') + '.'}</b> : null; })()}</span><button type="button" className="btn solid" onClick={iniciarSessao}>Iniciar sessão</button></div>}
           {transicao && <div className="sessao-transicao" aria-live="polite"><span className="cap">Novo lugar</span><b className="disp">{transicao}</b></div>}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
 
@@ -690,12 +713,12 @@ function Tabuleiro(props) {
         </div>
         <nav className="tt-menu" aria-label="Painéis da mesa">
           {GRUPOS.map((g) => (
-            <button key={g[0]} type="button" className={g === grupo ? 'on' : ''} aria-expanded={g === grupo} onClick={() => setAba(g === grupo ? null : g[0] === 'jogadores' && pendentes ? (euMestre ? 'pedidos' : 'responder') : g[3][0][0])}>
+            <button key={g[0]} type="button" className={g === grupo ? 'on' : ''} aria-expanded={g === grupo} onClick={() => setAba(g === grupo ? null : pendentes && g[0] === (euMestre ? 'jogadores' : 'personagem') ? (euMestre ? 'pedidos' : 'pedir') : g[3][0][0])}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={g[2]} /></svg>
-              <span>{g[0] === 'codigo' && !camp.virtual && codigoMesa(camp, nuvem.user) ? <b className="tt-cod">{codigoMesa(camp, nuvem.user)}</b> : g[1]}</span>{g[0] === 'jogadores' && pendentes > 0 && <i className="tt-n">{pendentes}</i>}
+              <span>{g[0] === 'codigo' && !camp.virtual && codigoMesa(camp, nuvem.user) ? <b className="tt-cod">{codigoMesa(camp, nuvem.user)}</b> : g[1]}</span>{g[0] === (euMestre ? 'jogadores' : 'personagem') && pendentes > 0 && <i className="tt-n">{pendentes}</i>}
             </button>
           ))}
-          <button type="button" className={ferramenta === 'apontar' ? 'on' : ''} aria-pressed={ferramenta === 'apontar'} onClick={() => apontarRef.current()} title="Apontar algo no mapa para todos (F)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v13M6 10.5l6 6 6-6M7 21h10" /></svg><span>Apontar</span></button>
+          {(euMestre || semTeclado) && <button type="button" className={ferramenta === 'apontar' ? 'on' : ''} aria-pressed={ferramenta === 'apontar'} onClick={() => apontarRef.current()} title={'Apontar algo no mapa para todos (' + prefs.teclaApontar.toUpperCase() + ')'}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v13M6 10.5l6 6 6-6M7 21h10" /></svg><span>Apontar</span></button>}
           <button type="button" onClick={() => { setAba(null); setFerramenta(null); setPondo(null); setTela('limpo'); }} title="Esconder os botões, sem bordas (H)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 6.2A9.9 9.9 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-3 3.7M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6a9.5 9.5 0 0 0 4-.9M10 10.2a2.8 2.8 0 0 0 4 3.9" /></svg><span>Esconder</span></button>
           {<button type="button" onClick={() => { setAba(null); setFerramenta(null); setPondo(null); setTela('cinema'); }} title={euMestre ? 'Modo cinema: bordas de filme, e você dirige a câmera dos jogadores (C)' : 'Modo cinema: bordas de filme (C)'}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4" /></svg><span>Cinema</span></button>}
         </nav>
@@ -714,7 +737,7 @@ function Tabuleiro(props) {
         <aside className="tt-painel" aria-label={grupo[1]}>
           <div className="tt-painel-topo"><button type="button" className="btn sm" onClick={voltarPainel}>← Voltar</button><b className="disp">{grupo[1]}</b><button type="button" className="x" aria-label="Fechar painel" onClick={() => { setFerramenta(null); setPendente(null); setPondo(null); setAba(null); }}>✕</button></div>
           {euMestre && grupo[0] === 'cenario' && <div className="tt-voltas"><button type="button" className="btn sm" disabled={!passos.volta} onClick={desfazer} title="Ctrl+Z" aria-label="Desfazer no mapa">↶ Desfazer</button><button type="button" className="btn sm" disabled={!passos.ida} onClick={refazer} title="Ctrl+Y" aria-label="Refazer no mapa">↷ Refazer</button></div>}
-          {grupo[3].length > 1 && <div className="tt-abas" role="tablist">{grupo[3].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={aba === k} className={aba === k ? 'on' : ''} onClick={() => setAba(k)}>{l}{(k === 'pedidos' || k === 'responder') && pendentes > 0 ? ' · ' + pendentes : ''}</button>)}</div>}
+          {grupo[3].length > 1 && <div className="tt-abas" role="tablist">{grupo[3].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={aba === k} className={aba === k ? 'on' : ''} onClick={() => setAba(k)}>{l}{(k === 'pedidos' || k === 'pedir') && pendentes > 0 ? ' · ' + pendentes : ''}</button>)}</div>}
           <div className="sessao-conteudo" key={aba}>
             {aba === 'ficha' && <ResumoFicha c={ativo} abrir={setFichaAberta} />}
             {aba === 'boneco' && (ativo ? <>
@@ -726,11 +749,15 @@ function Tabuleiro(props) {
             {aba === 'construir' && <Construir tab={tab} editar={editar} ferramenta={ferramenta} setFerramenta={setFerramenta} obra={obra} setObra={setObra} pecaSel={pecaSel} setPecaSel={setPecaSel} pecaAtiva={pecaAtiva} tirarPeca={tirarComAviso} naNuvem={naNuvem} eu={eu} />}
             {aba === 'mesa' && <ListaMesa tab={tokensVivos} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
             {aba === 'pedir' && <PedirPermissao perm={perm} pedir={pedir} tokens={visiveis.filter((t) => !souDono(t))} legado={sessao.legado} />}
-            {(aba === 'pedidos' || aba === 'responder') && <Pedidos perm={perm} sessao={sessao} mestre={euMestre} />}
-            {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Inicie uma em Sessões e mapas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Inicie e encerre sessões em Sessões e mapas.</span><a className="btn" href="#mesas">Gerenciar sessões</a></section>}
+            {(aba === 'pedidos' || aba === 'pedir') && <Pedidos perm={perm} sessao={sessao} mestre={euMestre} />}
+            {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Inicie uma em Sessões e mapas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Inicie e encerre sessões em Sessões e mapas.</span>{sessao.id && <><button type="button" className="btn" onClick={pausar}>Pausar e preparar o mapa</button><span className="muted small">Os jogadores vão para a sala de espera até você iniciar de novo.</span></>}<a className="btn" href="#mesas">Gerenciar sessões</a></section>}
             {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
             {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
             {aba === 'combate' && <section className="panel stack s"><span className="plate">Combate</span><p className="muted small" style={{ margin: 0 }}>{combate ? `Rodada ${combate.rodada}. As fases aparecem no alto da mesa para todos.` : 'Mostra a rodada e as fases no alto da mesa, para todos.'}</p>{combate ? <button type="button" className="btn" onClick={() => editar((n) => { n.combate = null; })}>Encerrar combate</button> : <button type="button" className="btn solid" onClick={() => editar((n) => { n.combate = { ativo: true, rodada: 1, fase: 0, agiram: [] }; })}>Iniciar combate</button>}</section>}
+            {aba === 'teste' && <section className="panel stack s"><span className="plate">Teste do grupo</span><p className="muted small" style={{ margin: 0 }}>Todos somam para chegar na dificuldade. O contador aparece na tela de todos, também no cinema.</p>
+              <label className="lbl">Nome<input className="field" maxLength={40} value={(tab.teste || {}).nome || ''} placeholder="Ex.: Segurar a porta" onChange={(e) => { const v = e.target.value; editar((n) => { n.teste = { soma: 0, alvo: 20, ...n.teste, nome: v }; }); }} /></label>
+              <label className="lbl">Dificuldade total<input className="field" type="number" min="1" max="999" value={(tab.teste || {}).alvo || 20} onChange={(e) => { const v = Math.max(1, Math.min(999, +e.target.value || 1)); editar((n) => { n.teste = { soma: 0, ...n.teste, alvo: v }; }); }} /></label>
+              {tab.teste && tab.teste.on ? <><b className="disp">{tab.teste.soma} / {tab.teste.alvo}</b><div className="flex" style={{ gap: 8 }}>{aoVivo.rolagens[0] && <button type="button" className="btn solid" disabled={tab.teste.ultima === aoVivo.rolagens[0].id} onClick={() => { const x = aoVivo.rolagens[0]; editar((n) => { n.teste = { ...n.teste, soma: n.teste.soma + (+x.total || 0), ultima: x.id }; }); }}>Somar a última rolagem ({aoVivo.rolagens[0].total})</button>}{[1, 5, -1].map((d) => <button key={d} type="button" className="btn" onClick={() => editar((n) => { n.teste = { ...n.teste, soma: Math.max(0, n.teste.soma + d) }; })}>{d > 0 ? '+' + d : d}</button>)}</div><button type="button" className="btn" onClick={() => editar((n) => { n.teste = { ...n.teste, on: 0 }; })}>Encerrar teste</button></> : <button type="button" className="btn solid" onClick={() => editar((n) => { n.teste = { alvo: 20, ...n.teste, soma: 0, on: 1 }; })}>Mostrar o contador</button>}</section>}
             {aba === 'abertura' && (
               <section className="panel stack s">
                 <span className="plate">Abertura de cena</span>
@@ -1272,15 +1299,15 @@ function Rolagens({ lista }) {
 
 // Quem está na mesa agora (canto inferior direito). A lista muda sozinha quando alguém entra ou sai.
 // guia curto: abre sozinho na primeira vez do jogador e fica em Configurações
-function Guia({ euMestre, fechar }) {
+function Guia({ euMestre, fechar, tecla }) {
   const linhas = [
-    ['Andar', 'Clique no seu personagem e depois na casa. Ou ligue o botão do bonequinho e ande com WASD.'],
+    ['Andar', 'Clique no seu personagem e depois na casa. Ou ligue o botão do bonequinho: a câmera segue e só o WASD anda.'],
     ['Olhar em volta', 'Arraste para girar, use a roda do mouse para aproximar e WASD para passear pelo mapa.'],
-    ['Mostrar algo', 'Aperte F e clique no objeto: uma seta aparece para todos. Seu personagem não sai do lugar.'],
+    ['Mostrar algo', 'Aperte ' + tecla + ' e clique no objeto: uma seta aparece para todos. Seu personagem não sai do lugar.'],
     ['Ficha e dados', euMestre ? 'As fichas do grupo ficam em Jogadores.' : 'Ficam em Personagem, no alto da tela.'],
     ['Só o cenário', 'H esconde os botões. C liga o modo cinema, com bordas. Esc volta.']
   ];
-  const teclas = [['F', 'Apontar'], ['H', 'Esconder botões'], ['C', 'Cinema'], ['N', 'Nomes e vida'], ['G', 'Casas'], ['R', 'Girar o boneco'], ['V', 'Trocar a forma'], ['L', 'Lanterna'], ['Q E', 'Girar a câmera'], ['Esc', 'Soltar tudo']];
+  const teclas = [[tecla, 'Apontar'], ['H', 'Esconder botões'], ['C', 'Cinema'], ['N', 'Nomes e vida'], ['G', 'Casas'], ['R', 'Girar o boneco'], ['V', 'Trocar a forma'], ['L', 'Lanterna'], ['Q E', 'Girar a câmera'], ['Esc', 'Soltar tudo']];
   return <Modal titulo="Como jogar" largura={560} onClose={fechar} acoes={<button type="button" className="btn solid" onClick={fechar}>Entendi</button>}><div className="guia"><dl>{linhas.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl><div className="guia-teclas">{teclas.map(([k, n]) => <span key={k}><kbd>{k}</kbd>{n}</span>)}</div></div></Modal>;
 }
 function NaMesa({ online, local, eu, nomeEu, corMao = () => null, pintar }) {
@@ -1310,6 +1337,7 @@ function ConfigMesa({ fechar, prefs, euMestre, verNomes, alternarNomes, verCasas
       <div className="stack s cfg-mesa">
         <p className="muted small">Valem só para você, neste aparelho. Não mudam nada na tela dos outros.</p>
         <div className="flex" style={{ gap: 8 }}><button type="button" className="btn" onClick={() => { window.dispatchEvent(new Event('rpg:centro')); fechar(); }}>Centralizar a câmera</button><button type="button" className="btn" onClick={ajuda}>Como jogar e atalhos</button></div>
+        <label className="lbl">Tecla de apontar<input className="field slim" style={{ width: 74, textAlign: 'center', textTransform: 'uppercase' }} maxLength={1} value={prefs.teclaApontar} onFocus={(e) => e.target.select()} onChange={(e) => { const k = e.target.value.toLowerCase(); if (teclaValida(k)) mudarPrefs({ teclaApontar: k }); }} /><span className="muted small">Qualquer letra que a mesa ainda não use.</span></label>
         <span className="plate">Mouse e câmera</span>
         {barra('Sensibilidade ao girar', 'girar', 0.2, 3)}
         {barra('Velocidade do zoom', 'zoom', 0.2, 3)}
@@ -1331,7 +1359,7 @@ function ConfigMesa({ fechar, prefs, euMestre, verNomes, alternarNomes, verCasas
           </div>
           <span className="muted small">A troca vale ao abrir a mesa de novo.</span>
         </div>
-        {euMestre && <><span className="plate">Modo cinema</span><p className="muted small">Tecla C liga e desliga (H só esconde os botões, sem bordas). No cinema, os jogadores acompanham a sua câmera. Shift+1 a 9 grava um plano; 1 a 9 faz a câmera voar até ele.</p></>}
+        {euMestre && <><span className="plate">Modo cinema</span><p className="muted small">Tecla C liga e desliga (H só esconde os botões, sem bordas). No cinema, os jogadores acompanham a sua câmera e o movimento fica mais lento e macio; ao sair, volta o que está acima. Dois cliques num boneco fazem um plano próximo do rosto. Shift+1 a 9 grava um plano; 1 a 9 faz a câmera voar até ele.</p></>}
       </div>
     </Modal>
   );

@@ -1384,7 +1384,7 @@ body.modo-leve .g-giro,body.modo-leve .tt-bandeja{backdrop-filter:none}
 .g-marco{font:700 11px Barlow,sans-serif;color:#dff3ff;background:rgba(10,30,44,.8);padding:2px 7px;border-radius:4px;white-space:nowrap}
 .tt-painel .tt-abas{flex-wrap:wrap;overflow:visible}.tt-painel .tt-abas button{flex:1 0 30%;padding:10px 6px}
 .ms-acoes{flex-wrap:wrap}
-.tt.cinema .tt-nada,.tt.cinema .tt-painel,.tt.cinema .tt-dados,.tt.cinema .tt-ajuda,.tt.cinema .g-giro,.tt.cinema .g-rotulo,.tt.cinema .g-marco,.tt.cinema .g-ping,.tt.cinema .g-regua,.tt.cinema .sessao-combate,.tt.cinema .sessao-ferramenta,.tt.cinema .sessao-entrar,.tt.cinema .sessao-rol,.tt.cinema .undo-toast,.tt.cinema .tt-carga,.tt.cinema .tt-erro,.tt.cinema .horror-blackout span{display:none!important}
+.tt.cinema .tt-nada,.tt.cinema .tt-painel,.tt.cinema .tt-dados,.tt.cinema .tt-ajuda,.tt.cinema .g-giro,.tt.cinema .g-rotulo,.tt.cinema .g-marco,.tt.cinema .g-ping,.tt.cinema .g-regua,.tt.cinema .sessao-combate,.tt.cinema .sessao-ferramenta,.tt.cinema .sessao-entrar,.tt.cinema .undo-toast,.tt.cinema .tt-carga,.tt.cinema .tt-erro,.tt.cinema .horror-blackout span{display:none!important}
 .tt-sair-cinema{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;padding:10px 16px;border-radius:99px;border:1px solid rgba(255,255,255,.18);background:rgba(10,12,13,.78);color:#ece6d6;font:600 14px Barlow,sans-serif;opacity:0;pointer-events:none;transition:opacity .4s;cursor:pointer}
 .tt-sair-cinema.on,.tt-sair-cinema:focus-visible{opacity:1;pointer-events:auto}.tt-sair-cinema kbd{margin-left:8px;padding:1px 7px;border:1px solid rgba(255,255,255,.3);border-radius:4px;font:inherit}
 @media (max-width:560px){.tt-menu{gap:4px}.tt-menu button{font-size:10.5px;letter-spacing:-.01em;overflow:hidden}.tt-menu .tt-cod{font-size:12px;letter-spacing:0}}
@@ -1597,3 +1597,14 @@ a.ficha-token:hover .ficha-token-prev{border-color:var(--gold)}
 @media (prefers-reduced-motion:reduce){.esp .esp-frase{opacity:1}.esp-comeca{animation:esp-some 4.2s ease both!important}}
 /* passos do jogador */
 .passo-barra{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0;font-weight:600}.passo-barra li{display:flex;gap:8px;align-items:center;color:var(--mut,#8d877a)}.passo-barra li+li::before{content:'';width:22px;height:1px;background:currentColor;opacity:.5}.passo-barra .on{color:var(--gold)}.passo-barra .ok{color:var(--tx)}
+
+/* em cena: rolagens na faixa de baixo e contador de teste */
+.tt.cinema:not(.filme) .sessao-rol{display:none}
+.tt.filme .sessao-rol{position:fixed;top:auto;left:50%;bottom:clamp(6px,2.2vh,26px);transform:translateX(-50%);z-index:32;flex-direction:row;align-items:center;gap:14px;min-width:0;padding:4px 18px;background:none;border:0;box-shadow:none;white-space:nowrap}
+.tt.filme .sessao-rol b{font-size:clamp(24px,4.4vh,40px)}
+.tt-teste{position:absolute;right:16px;top:96px;z-index:31;min-width:150px;padding:8px 14px;border-radius:10px;border:1px solid var(--line3);background:rgba(12,13,14,.82);color:#ece6d6;text-align:right;pointer-events:none}
+.tt-teste span{display:block;font:600 13px Barlow,sans-serif;color:#c9b184}.tt-teste b{display:block;font-size:34px;line-height:1.1;animation:tt-soma .5s ease-out}.tt-teste small{font-size:20px;opacity:.7}
+.tt-teste i{display:block;height:4px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}.tt-teste em{display:block;height:100%;background:#d9b46a;transition:width .6s ease-out}.tt-teste.feito{border-color:#5fb37e}.tt-teste.feito em{background:#5fb37e}
+@keyframes tt-soma{0%{transform:scale(1.35);color:#ffd27a}100%{transform:none}}
+.tt.filme .tt-teste{top:calc(clamp(44px,11.5vh,130px) + 12px);background:none;border-color:transparent;text-shadow:0 1px 10px #000}
+@media (max-width:900px){.tt-teste{top:auto;bottom:150px}.tt.com-painel .tt-teste{display:none}}

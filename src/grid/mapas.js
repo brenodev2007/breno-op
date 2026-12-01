@@ -149,7 +149,7 @@ export function caminho(mapa, de, para) {
 // Monta um mapa pronto no tabuleiro (a cena nova já deve estar ativa)
 export function aplicarPreset(t, k) {
   const pr = MAPAS[k];
-  ['piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'lugares'].forEach((c) => { delete t[c]; });
+  ['piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'lugares', 'tom'].forEach((c) => { delete t[c]; });
   if (BASES[k]) Object.assign(t, BASES[k]());
   Object.assign(t, { preset: BASES[k] ? null : k, cols: pr.cols, rows: pr.rows, ambiente: pr.ambiente, brilho: pr.brilho || 1, grade: true, mapa: null, mapa3d: null, som: pr.som, somVol: 0.5, entrada: pr.entrada, nevoa: [], marcas: [], luzes: [], vMapa: VERSAO_MAPA });
   const pjs = t.tokens.filter((x) => x.tipo === 'pj');

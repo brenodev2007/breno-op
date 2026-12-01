@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -48,7 +48,14 @@ function Mao({ c, chao }) {
     </group>
   );
 }
-export function Cursores({ lista, tokens, cols, rows, chao }) {
+export function Cursores({ fonte, corMao, tokens, cols, rows, chao }) {
+  const [, pintar] = useState(0);
+  useEffect(() => {
+    let id = 0; const f = () => { if (!id) id = setTimeout(() => { id = 0; pintar((n) => n + 1); }, 60); };
+    const limpa = setInterval(() => { let mudou = false; fonte.current.forEach((c, k) => { if (Date.now() - c.em > 6000) { fonte.current.delete(k); mudou = true; } }); if (mudou) f(); }, 2000);
+    window.addEventListener('rpg:cursores', f); return () => { clearTimeout(id); clearInterval(limpa); window.removeEventListener('rpg:cursores', f); };
+  }, [fonte]);
+  const lista = [...fonte.current.values()].filter((c) => c.x !== undefined || c.tok).map((c) => ({ ...c, cor: corMao(c.id) }));
   return lista.map((c) => {
     const tok = c.tok && tokens.find((t) => t.id === c.tok);
     return (

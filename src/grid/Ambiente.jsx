@@ -5,6 +5,7 @@ import { useDialog } from '../components/Modal.jsx';
 import { AMBIENTES } from './Cena.jsx';
 import { SONS } from './somAmbiente.js';
 import { ATMOSFERAS, CLIMAS, PANORAMAS } from './clima.js';
+import { TONS } from './cinema.js';
 import { ENTORNOS } from './relevo.js';
 
 const ICONE = {
@@ -49,6 +50,7 @@ export default function Ambiente({ tab, editar, naNuvem, eu, limparOrfao = () =>
         <span className="plate">Iluminação</span>
         <div className="g-ambientes" role="radiogroup" aria-label="Iluminação">{Object.entries(AMBIENTES).map(([k, a]) => <button key={k} type="button" role="radio" aria-checked={(tab.ambiente || 'dia') === k} className={(tab.ambiente || 'dia') === k ? 'on' : ''} onClick={() => por({ ambiente: k })}><span className="g-amb-cor" style={{ background: a.fundo, boxShadow: 'inset 0 0 0 6px ' + a.sol + '55' }} />{a.nome}</button>)}</div>
         {barra('Intensidade', 'brilho', 0.2, 1.8, 1)}
+        <div className="lbl">Cor da cena<div className="cs-cats" role="radiogroup" aria-label="Cor da cena">{Object.entries(TONS).map(([k, c]) => <button key={k} type="button" role="radio" aria-checked={(tab.tom || 'natural') === k} className={(tab.tom || 'natural') === k ? 'on' : ''} onClick={() => por({ tom: k })}>{c.nome}</button>)}</div></div>
         {(tab.luzes || []).length > 0 && <button type="button" className="btn sm" onClick={() => por({ luzes: [] })}>Tirar as {tab.luzes.length} tochas antigas</button>}
       </section>
       {!tab.preset && <section className="panel stack s">

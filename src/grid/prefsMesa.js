@@ -13,6 +13,7 @@ export const PREFS_PADRAO = {
   volAmbiente: 1,  // som ambiente do mapa
   nomes: true,     // nomes em cima dos bonecos
   jogadores: true, // lista de quem está na mesa
+  teclaApontar: 'f', // atalho de apontar no mapa
   seguirMestre: true // jogador: a câmera acompanha os planos do mestre no modo cinema
 };
 

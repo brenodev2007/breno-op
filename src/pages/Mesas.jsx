@@ -43,7 +43,9 @@ function UmaMesa({ mesa, setDb, nuvem }) {
   const iniciar = async (s) => {
     if (await fazer(() => abrirSessao(mesa, user, s))) location.hash = '#mesa/' + s.id;
   };
-  const preparar = async (s) => { if (Object.entries(estado).some(([id, x]) => x.aberta && id !== s.id) && !(await dialog.confirmar({ titulo: 'Outra sessão está aberta', ok: 'Preparar assim mesmo', mensagem: 'Quem está na mesa agora vai ver o mapa trocar. Encerre a outra sessão antes se não quiser isso.' }))) return; location.hash = '#mesa/' + s.id; };
+  const preparar = async (s) => { if (Object.entries(estado).some(([id, x]) => x.aberta && id !== s.id) && !(await dialog.confirmar({ titulo: 'Outra sessão está aberta', ok: 'Fechar e preparar', mensagem: 'A sessão aberta será fechada e os jogadores vão para a sala de espera. Eles entram de novo quando você iniciar.' }))) return; if (await fazer(() => fecharTodas())) location.hash = '#mesa/' + s.id; };
+  const fecharTodas = async () => { for (const [id, x] of Object.entries(estado)) if (x.aberta) await encerrarSessao(mesa, user, id); };
+  const prepararMapa = async () => { const viva = sessoes.find((s) => (estado[s.id] || {}).aberta); if (viva && !(await dialog.confirmar({ titulo: 'A sessão está aberta', ok: 'Pausar e preparar', mensagem: 'Os jogadores vão para a sala de espera enquanto você prepara o mapa. Eles entram quando você iniciar de novo.' }))) return; if (!viva || await fazer(() => fecharTodas())) location.hash = viva ? '#mesa/' + viva.id : '#mesa'; };
   const novoCodigo = async () => {
     if (!(await dialog.confirmar({ titulo: 'Trocar o código', ok: 'Trocar', mensagem: 'O código e o link antigos param de funcionar. Quem já entrou na mesa continua.' }))) return;
     await fazer(async () => { const cod = await trocarCodigo(mesa, user); if (cod) setDb((d) => ({ ...d, campanhas: d.campanhas.map((k) => (k.id === mesa.id ? { ...k, codigo: cod } : k)) }), { semDesfazer: true }); });
@@ -70,7 +72,7 @@ function UmaMesa({ mesa, setDb, nuvem }) {
         <div className="ms-cod"><span className="cap muted small">Código dos jogadores</span><b>{codigoMesa(mesa, user) || 'Enviando…'}</b></div>
         <span className="muted small">{nuvem.disponivel && !user ? <>Sem conta, este código só funciona neste aparelho. <a href="#ajustes">Entre na sua conta</a> para jogar com outras pessoas.</> : 'O mesmo código vale para todas as sessões.'}</span>
         <button type="button" className="btn sm" disabled={!codigoMesa(mesa, user)} onClick={copiar}>Copiar convite</button><button type="button" className="btn sm" onClick={novoCodigo}>Trocar código</button>
-        <a className="btn ml" href="#mesa">Preparar o mapa</a>
+        <button type="button" className="btn ml" disabled={ocupado || enviando} onClick={prepararMapa}>Preparar o mapa</button>
       </div>
       {!sessoes.length && <div className="panel"><p style={{ margin: 0 }}><b>Próximo passo:</b> crie uma sessão e escolha o mapa em que ela começa. Depois é só iniciar e passar o código.</p></div>}
       <div className="stack s">

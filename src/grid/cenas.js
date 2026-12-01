@@ -4,7 +4,7 @@
 
 import { casaLivre } from './mapas.js';
 
-export const CAMPOS_CENA = ['preset', 'cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade', 'nevoa', 'marcas', 'som', 'somVol', 'vMapa', 'piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'entrada', 'lugares'];
+export const CAMPOS_CENA = ['tom', 'preset', 'cols', 'rows', 'mapa', 'mapa3d', 'm3Escala', 'm3Giro', 'm3Altura', 'ambiente', 'brilho', 'luzes', 'grade', 'nevoa', 'marcas', 'som', 'somVol', 'vMapa', 'piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'entrada', 'lugares'];
 const novoId = () => 'cena' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const copia = (x) => JSON.parse(JSON.stringify(x));
 

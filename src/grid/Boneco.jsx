@@ -154,6 +154,7 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
     <group ref={raiz} position={[inicial.current[0], inicial.current[2], inicial.current[1]]} rotation={[0, olhar0.current, 0]}
       onPointerDown={baixar}
       onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => { e.stopPropagation(); const r = raiz.current; window.dispatchEvent(new CustomEvent('rpg:retrato', { detail: { x: r.position.x, y: r.position.y, z: r.position.z, olhar: r.rotation.y, alt: (mov.current.alt || ALTURA_BASE) * escala } })); }}
       onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = podeMover ? 'grab' : 'help'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>
       <group ref={mola}><group ref={inclina}><group ref={deita}><group scale={escala}><group ref={peito}>
