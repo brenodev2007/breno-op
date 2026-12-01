@@ -226,7 +226,6 @@ export default function Ficha({ ativo: c, mudar, salvar, setDb, nuvem }) {
             {e.condicoes.map((id) => condicao(id) && <span key={id} className="badge cond">{condicao(id).nome}</span>)}
           </div>
         </div>
-        <a className="ficha-token" href="#token" title="Abrir a aba Token"><span className="ficha-token-prev">{c.imagemToken ? <img src={c.imagemToken} alt="" /> : <span className="muted small">Boneco padrão</span>}</span><span className="cap muted small">Token · {(c.imagensToken || []).length || (c.imagemToken ? 1 : 0)} formas</span></a>
         <div className="hero-stats">
           <div className="mini"><span className="cap">PV</span><b>{e.pv}<small>/{c.pv}</small></b><span className="bar"><span className="bar-fill pv" style={{ width: (c.pv ? e.pv / c.pv * 100 : 0) + '%' }} /></span></div>
           <div className="mini"><span className="cap">PD</span><b>{e.pd}<small>/{c.pd}</small></b><span className="bar"><span className="bar-fill pd" style={{ width: (c.pd ? e.pd / c.pd * 100 : 0) + '%' }} /></span></div>
