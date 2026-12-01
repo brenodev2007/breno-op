@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { celulaParaMundo } from './Boneco.jsx';
 
 // Cor fixa de cada pessoa (a mesma em todas as telas)
 const CORES = ['#ff7a59', '#4fc3f7', '#ffd54f', '#81c784', '#ba68c8', '#f06292', '#4db6ac', '#ffb74d', '#9fa8ff', '#e57373'];
@@ -33,7 +32,7 @@ export function MeuCursor({ onCursor }) {
   return null;
 }
 
-// Mãozinhas das outras pessoas, na cor de cada uma; o boneco que ela controla ganha um anel da mesma cor
+// Mãozinhas das outras pessoas, na cor de cada uma; a etiqueta diz qual boneco ela controla (sem marcar o boneco)
 function Mao({ c, chao }) {
   const g = useRef(), alvo = useRef(new THREE.Vector3(c.x, chao(c.x, c.z), c.z));
   alvo.current.set(c.x, chao(c.x, c.z) + 0.05, c.z);
@@ -52,15 +51,9 @@ function Mao({ c, chao }) {
 export function Cursores({ lista, tokens, cols, rows, chao }) {
   return lista.map((c) => {
     const tok = c.tok && tokens.find((t) => t.id === c.tok);
-    const [tx, tz] = tok ? celulaParaMundo(tok.x, tok.z, cols, rows) : [0, 0];
     return (
       <group key={c.id}>
         {c.x !== undefined && <Mao c={{ ...c, tokNome: tok ? tok.nome : '' }} chao={chao} />}
-        {tok && (
-          <mesh position={[tx, chao(tx, tz) + 0.06, tz]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-            <ringGeometry args={[0.47, 0.55, 40]} /><meshBasicMaterial color={c.cor} transparent opacity={0.95} depthWrite={false} toneMapped={false} />
-          </mesh>
-        )}
       </group>
     );
   });
