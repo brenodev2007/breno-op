@@ -1454,3 +1454,12 @@ body.modo-leve .tt-cinema-tela::after{display:none}
 .tt-ab-texto{max-width:720px;margin:0;font:400 clamp(16px,2.2vw,21px)/1.55 Barlow,sans-serif;white-space:pre-line;opacity:0;animation:tt-ab-texto var(--dur) ease 2.5s forwards}
 @keyframes tt-ab-texto{0%{opacity:0;transform:translateY(10px)}8%{opacity:1;transform:none}90%{opacity:1}100%{opacity:0}}
 .tt-ab-pular{position:absolute;right:16px;top:70px;pointer-events:auto}
+
+/* mãozinha de cada pessoa na mesa */
+.g-mao{position:relative;display:flex;align-items:flex-start;gap:2px;transform:translate(-6px,-4px);pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+.g-mao svg{fill:var(--cor);stroke:#111;stroke-width:1.2;stroke-linejoin:round;flex-shrink:0}
+.g-mao span{margin-top:18px;padding:2px 8px;border-radius:99px;background:var(--cor);color:#111;font:700 12px Barlow,sans-serif;white-space:nowrap}
+
+.tt-cor-mao{display:inline-block;width:14px;height:14px;flex-shrink:0;border-radius:50%;border:2px solid rgba(255,255,255,.75);background:#7fd36b;box-sizing:border-box}
+label.tt-cor-mao{cursor:pointer;width:18px;height:18px;pointer-events:auto}
+label.tt-cor-mao:hover{transform:scale(1.15)}

@@ -14,6 +14,7 @@ import { CLIMAS } from './clima.js';
 import Clima from './Clima.jsx';
 import { iniciarLeve, preferenciaLeve } from './leve.js';
 import { Vento } from './vento.js';
+import { MeuCursor, Cursores } from './Cursores.jsx';
 import { usePrefsMesa, lerPrefs } from './prefsMesa.js';
 import { falhaLuz, forcaHorror } from './horror.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
@@ -297,7 +298,7 @@ function Pings({ pings, cols, rows, chao }) {
 }
 
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, marcos, espia = false, abertas = '' , onPose}) {
+export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, marcos, espia = false, abertas = '' , onPose, onCursor, cursores = []}) {
   const prefs = usePrefsMesa();
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
@@ -502,6 +503,8 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       {(marcos || []).map((m) => { const [x, z] = celulaParaMundo(m.x, m.z, cols, rows); return <group key={m.id} position={[x, chao(x, z) + 0.06, z]}><mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><ringGeometry args={[0.3, 0.46, 32]} /><meshBasicMaterial color="#7fd3ff" transparent opacity={0.8} depthWrite={false} /></mesh><Html position={[0, 0.3, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: 'none' }}><div className="g-marco">{m.nome}</div></Html></group>; })}
       <Marcas marcas={limpo ? null : tab.marcas} cols={cols} rows={rows} chao={chao} />
       <Pings pings={pings} cols={cols} rows={rows} chao={chao} />
+      {onCursor && <MeuCursor onCursor={onCursor} />}
+      <Cursores lista={cursores} tokens={tab.tokens} cols={cols} rows={rows} chao={chao} />
       <Construcao tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.forca >= 2.9 && amb.forca < 3.1 ? 0.45 : amb.forca > 3.1 ? 0.8 : 1} />
       <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} escuro={escuro} amb={amb} leve={leve} />
       {tab.grade !== false && !limpo && <LinhasGrid cols={cols} rows={rows} escuro={escuro} H={H} />}

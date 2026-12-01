@@ -7,6 +7,7 @@ import { Avatar } from '../ui.jsx';
 import { useDialog, Modal } from '../components/Modal.jsx';
 import { usePrefsMesa, mudarPrefs, restaurarPrefs, lerPrefs as lerPrefsMesa } from '../grid/prefsMesa.js';
 import { volumeMesa } from '../som.js';
+import { corDe } from '../grid/Cursores.jsx';
 import { preferenciaLeve, definirLeve } from '../grid/leve.js';
 import { useProgress } from '@react-three/drei';
 import Cena from '../grid/Cena.jsx';
@@ -149,6 +150,22 @@ function Tabuleiro(props) {
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
   }, [euMestre, cinema, tab.planos]); // eslint-disable-line react-hooks/exhaustive-deps
   const [avisoPlano, setAvisoPlano] = useState('');
+  // mãozinhas: onde está o mouse de cada pessoa e qual boneco ela está controlando
+  const [cursores, setCursores] = useState({});
+  const selRef = useRef(null);
+  // cor da mãozinha: o mestre escolhe para cada pessoa (fica no tabuleiro); sem escolha, uma cor fixa pela conta
+  const corMao = (id) => ((tab.coresMao || {})[id]) || corDe(id || '');
+  const pintarMao = (id, cor) => editar((t) => { t.coresMao = { ...(t.coresMao || {}), [id]: cor }; });
+  useEffect(() => aoVivo.ouvir('cursor', (c) => { if (!c.id || c.id === eu) return; setCursores((m) => ({ ...m, [c.id]: { ...c, em: Date.now() } })); }), [aoVivo.ouvir, eu]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setInterval(() => setCursores((m) => { const n = {}; let mudou = false; Object.entries(m).forEach(([k, v]) => { if (Date.now() - v.em < 6000) n[k] = v; else mudou = true; }); return mudou ? n : m; }), 2000); return () => clearInterval(t); }, []);
+  const ultCursor = useRef(null);
+  const enviarCursor = useCallback((p) => {
+    if (local) return;
+    const t = selRef.current, c = { id: eu, nome: nomeUser || (euMestre ? 'Mestre' : 'Jogador'), cor: corMao(eu), tok: t || null, ...(p || {}) };
+    if (!p) { c.x = undefined; c.z = undefined; }
+    ultCursor.current = c; aoVivo.enviar('cursor', c);
+  }, [local, eu, nomeUser, euMestre, aoVivo.enviar]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listaCursores = Object.values(cursores).filter((c) => c.x !== undefined || c.tok).map((c) => ({ ...c, cor: corMao(c.id) }));
   // abertura de cena: a câmera passeia pelos planos com título e narração; todos veem juntos
   const [abertura, setAbertura] = useState(null); // { titulo, texto, planos, seg, i }
   useEffect(() => aoVivo.ouvir('abertura', (a) => { if (a.parar) { setAbertura(null); setCinema(false); return; } setAbertura({ ...a, i: 0, desde: Date.now() }); setCinema(true); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -271,6 +288,9 @@ function Tabuleiro(props) {
     return () => clearTimeout(espera);
   }, [sessaoId, !!tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sel, setSel] = useState(null);
+  selRef.current = sel;
+  // trocar de boneco também avisa (mesmo com o mouse parado)
+  useEffect(() => { if (ultCursor.current) enviarCursor(ultCursor.current.x !== undefined ? { x: ultCursor.current.x, z: ultCursor.current.z } : null); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
   const [aba, setAba] = useState(null); // item do painel aberto (null = só o mapa)
   const [fichaAberta, setFichaAberta] = useState(null); // 'ficha' | 'inventario' | 'anotacoes'
   const [fichas, setFichas] = useState([]);
@@ -575,7 +595,7 @@ function Tabuleiro(props) {
           {euMestre && <button type="button" className="btn sm tt-ab-pular" onClick={pararAbertura}>Encerrar abertura</button>}
         </div>
       )}
-      {prefs.jogadores && !cinema && <NaMesa online={aoVivo.online} local={local} eu={eu} nomeEu={nuvem.user ? null : 'Você'} />}
+      {prefs.jogadores && !cinema && <NaMesa online={aoVivo.online} local={local} eu={eu} nomeEu={nuvem.user ? null : 'Você'} corMao={corMao} pintar={euMestre && !local ? pintarMao : null} />}
       {config && <ConfigMesa fechar={() => setConfig(false)} prefs={prefs} euMestre={euMestre} verNomes={verNomes} alternarNomes={alternarNomes} />}
       {cinema && <button type="button" className={'tt-sair-cinema' + (dica ? ' on' : '')} onClick={() => setCinema(false)}>Mostrar botões <kbd>H</kbd></button>}
       <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '') + (horror.tremor ? ' horror-tremor' : '')}
@@ -594,7 +614,7 @@ function Tabuleiro(props) {
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
             limpo={cinema} espia={euMestre && !cinema} abertas={abertasL.join(' ')} marcos={euMestre && !cinema && aba === 'lugares' ? [...(tab.entrada ? [{ id: 'ent', x: tab.entrada[0], z: tab.entrada[1], nome: 'Chegada' }] : []), ...pessoas.filter((p) => (tab.lugares || {})[p.ref] && !tab.tokens.some((t) => t.ref === p.ref)).map((p) => ({ id: p.ref, ...tab.lugares[p.ref], nome: p.nome }))] : null}
             onGirar={girarT} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
-            ferramenta={euMestre || ferramenta === 'colocar' ? ferramenta : null} verCasas={verCasas} verNomes={verNomes} onPose={enviarPose} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
+            ferramenta={euMestre || ferramenta === 'colocar' ? ferramenta : null} verCasas={verCasas} verNomes={verNomes} onPose={enviarPose} onCursor={local || cinema ? null : enviarCursor} cursores={cinema ? [] : listaCursores} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
             onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
             verNevoa={euMestre && !cinema ? 'mestre' : 'jogador'}
             onPing={(c) => pode('ping') && aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
@@ -1222,13 +1242,13 @@ function Rolagens({ lista }) {
 }
 
 // Quem está na mesa agora (canto inferior direito). A lista muda sozinha quando alguém entra ou sai.
-function NaMesa({ online, local, eu, nomeEu }) {
+function NaMesa({ online, local, eu, nomeEu, corMao = () => null, pintar }) {
   const lista = local ? [{ id: 'eu', nome: nomeEu || 'Você', papel: '' }] : [...online].sort((a, b) => (a.papel === 'mestre' ? -1 : b.papel === 'mestre' ? 1 : (a.nome || '').localeCompare(b.nome || '', 'pt-BR')));
   if (!lista.length) return null;
   return (
     <aside className="tt-online" aria-label="Na mesa agora">
       <span className="cap">Na mesa · {lista.length}</span>
-      <ul>{lista.map((o) => <li key={o.id}><i className="sessao-dot on" /><span>{o.nome || 'Jogador'}{o.id === eu ? ' (você)' : ''}</span>{o.papel === 'mestre' && <em>Mestre</em>}</li>)}</ul>
+      <ul>{lista.map((o) => <li key={o.id}>{pintar ? <label className="tt-cor-mao" title={'Cor da mãozinha de ' + (o.nome || 'Jogador')} style={{ background: corMao(o.id) }}><input type="color" className="sr" value={corMao(o.id)} onChange={(e) => pintar(o.id, e.target.value)} /></label> : <i className="tt-cor-mao" style={{ background: local ? undefined : corMao(o.id) }} />}<span>{o.nome || 'Jogador'}{o.id === eu ? ' (você)' : ''}</span>{o.papel === 'mestre' && <em>Mestre</em>}</li>)}</ul>
     </aside>
   );
 }
