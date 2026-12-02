@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { LUZ } from './luzCeu.js';
 import { foto } from './Kit.jsx';
 import { acertar } from './relevo.js';
 import { CLIMAS } from './clima.js';
@@ -75,14 +76,13 @@ export function Terreno({ H, cols, rows, piso, clima, sumir, ...eventos }) {
 }
 
 // ---- céu ----
-const TINTA = { dia: '#ffffff', interior: '#1a1410', entardecer: '#ffb080', noite: '#263450', masmorra: '#050505', sobrenatural: '#5a3a86', pantano: '#3f8f8c' };
-export function Ceu({ amb, ambNome, panorama, giro = 0 }) {
+export function Ceu({ panorama, giro = 0 }) {
   const g = useRef(), { camera } = useThree();
-  useFrame(() => { if (g.current) g.current.position.copy(camera.position); });
-  const grad = useMemo(() => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { a: { value: new THREE.Color(amb.topo) }, b: { value: new THREE.Color(amb.fundo) } }, vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 v;uniform vec3 a,b;void main(){gl_FragColor=vec4(mix(b,a,smoothstep(-.04,.55,v.y)),1.);}' }), [amb]);
-  return <group ref={g}><mesh material={grad} renderOrder={-10} raycast={() => null} frustumCulled={false}><sphereGeometry args={[500, 32, 20]} /></mesh>{panorama && <Panorama key={panorama} url={panorama} cor={TINTA[ambNome] || '#fff'} giro={giro} />}</group>;
+  useFrame(() => { if (g.current) g.current.position.copy(camera.position); grad.uniforms.a.value.copy(LUZ.topo); grad.uniforms.b.value.copy(LUZ.fundo); });
+  const grad = useMemo(() => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } }, vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 v;uniform vec3 a,b;void main(){gl_FragColor=vec4(mix(b,a,smoothstep(-.04,.55,v.y)),1.);}' }), []);
+  return <group ref={g}><mesh material={grad} renderOrder={-10} raycast={() => null} frustumCulled={false}><sphereGeometry args={[500, 32, 20]} /></mesh>{panorama && <Panorama key={panorama} url={panorama} giro={giro} />}</group>;
 }
-function Panorama({ url, cor, giro }) {
+function Panorama({ url, giro }) {
   const pronto = useArquivo(url.startsWith('pano:') ? `${import.meta.env.BASE_URL}panoramas/${url.slice(5)}.webp` : url);
   const m = useMemo(() => new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, visible: false }), []);
   useEffect(() => {
@@ -91,7 +91,7 @@ function Panorama({ url, cor, giro }) {
     return () => { vivo = false; t.dispose(); };
   }, [pronto, m]);
   const ref = useRef();
-  useEffect(() => { m.color.set(cor); }, [m, cor]);
+  useFrame(() => { m.color.copy(LUZ.tinta); });
   // foto 360° vira esfera; foto comum vira uma faixa que dá a volta no horizonte
   return <group ref={ref} rotation={[0, giro, 0]}><mesh material={m} renderOrder={-9} raycast={() => null} frustumCulled={false}><sphereGeometry args={[480, 60, 40]} /></mesh><mesh material={m} renderOrder={-9} visible={false} position={[0, 60, 0]} raycast={() => null} frustumCulled={false}><cylinderGeometry args={[470, 470, 330, 64, 1, true]} /></mesh></group>;
 }

@@ -2,6 +2,7 @@ import { Component, Suspense, memo, useEffect, useMemo, useRef, useState } from 
 import { useFrame } from '@react-three/fiber';
 import { useGLTF, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
+import { LUZ } from './luzCeu.js';
 import { CATALOGO } from './catalogo.js';
 import { ESCALA_M, casasInternas, centroDaPeca, textoDaPlaca } from './construcao.js';
 import { celulaParaMundo } from './Boneco.jsx';
@@ -161,7 +162,7 @@ function Espia({ tab, set }) {
   useFrame((s, dt) => { t.current -= dt; if (t.current > 0 || !s.controls) return; t.current = 0.25; const a = s.controls.target, p = s.camera.position.distanceTo(a) < 13 ? casasInternas(tab).get(Math.floor(a.x + tab.cols / 2) + ',' + Math.floor(a.z + tab.rows / 2)) : null; set(p ? p.id : null); });
   return null;
 }
-function Construcao({ tab, H, pecaSel, onPegar, escondidas, movendo, escuro, abertas = '', espia, onTirar, leve, ganho = 1 }) {
+function Construcao({ tab, H, pecaSel, onPegar, escondidas, movendo, abertas = '', espia, onTirar, leve }) {
   const [vista, setVista] = useState(null);
   const { cols, rows } = tab, clima = tab.clima;
   const muros = useMemo(() => (escondidas && tab.muros ? Object.fromEntries(Object.entries(tab.muros).filter(([k]) => !escondidas.has(k))) : tab.muros), [tab.muros, escondidas]);
@@ -170,7 +171,7 @@ function Construcao({ tab, H, pecaSel, onPegar, escondidas, movendo, escuro, abe
   const pecas = useMemo(() => (movendo ? vistas.map((p) => (p.id === movendo.id ? { ...p, x: movendo.x, z: movendo.z } : p)) : vistas), [vistas, movendo]);
   const pos = useMemo(() => (p) => { if (p._p) return p._p; const c = CATALOGO[p.k], [x, z] = celulaParaMundo(...centroDaPeca(p), cols, rows); return [x, (c && c.ponte ? H.solo(x, z) : H.em(x, z)) + (p.y || 0), z]; }, [H, cols, rows]);
   const grupos = useMemo(() => { const g = {}; pecas.forEach((p) => { if (CATALOGO[p.k] && !ELEMENTOS[p.k] && !CONIFERA[p.k] && !ANIMAIS[p.k]) (g[p.k] = g[p.k] || []).push(p); if (ELEMENTOS[p.k + '_topo']) moveisDe(p, pos(p)).forEach((q) => (g[q.k] = g[q.k] || []).push(q)); }); return Object.entries(g); }, [pecas, pos]);
-  useEffect(() => { LUZ_NUVEM.value = escuro ? 0.4 : 0.85; }, [escuro]);
+  useFrame(() => { LUZ_NUVEM.value = 0.85 - 0.45 * LUZ.escuro; });
   const fundidos = useMemo(() => { const g = {}; pecas.forEach((p) => { if (ELEMENTOS[p.k] && !VIVOS.has(p.k)) (g[p.k] = g[p.k] || []).push({ id: p.id, p: pos(p), r: p.r || 0, s: p.s || 1 }); }); return Object.entries(g); }, [pecas, pos]);
   const topos = useMemo(() => { const ab = new Set(abertas.split(' ')), g = {}; pecas.forEach((p) => { if (ELEMENTOS[p.k + '_topo'] && !ab.has(p.id) && p.id !== vista) (g[p.k + '_topo'] = g[p.k + '_topo'] || []).push({ id: p.id, p: pos(p), r: p.r || 0, s: p.s || 1 }); }); return Object.entries(g); }, [pecas, pos, abertas, vista]);
   // aberto, o telhado some mas continua tapando o sol: quem ilumina o cômodo é o fogo e a lanterna
@@ -182,10 +183,10 @@ function Construcao({ tab, H, pecaSel, onPegar, escondidas, movendo, escuro, abe
   return (
     <group>
       <Relogio />
-      <Luzes fontes={fontes} sombras={!leve} ganho={ganho} />
+      <Luzes fontes={fontes} sombras={!leve} />
       <Fagulhas fontes={fontes} leve={leve} />
       {bichos.map((b) => <Animal key={b.id} p={b} tab={tab} H={H} parado={!!onPegar} />)}
-      <Agua agua={tab.agua} H={H} cols={cols} rows={rows} entorno={tab.entorno} escuro={escuro} />
+      <Agua agua={tab.agua} H={H} cols={cols} rows={rows} entorno={tab.entorno} />
       {tab.pisos && <Pisos pisos={tab.pisos} cols={cols} rows={rows} H={H} clima={clima} />}
       {muros && <Muros muros={muros} cols={cols} rows={rows} alt={tab.muroAlt || 2} H={H} />}
       {fundidos.map(([k, l]) => <Reserva key={k}><Fundido k={k} Comp={ELEMENTOS[k]} itens={l} /></Reserva>)}
@@ -201,4 +202,4 @@ function Construcao({ tab, H, pecaSel, onPegar, escondidas, movendo, escuro, abe
 }
 // passar o mouse ou mover um boneco não redesenha o cenário: só se algo dele mudou
 const CAMPOS = ['cols', 'rows', 'clima', 'muros', 'pecas', 'pisos', 'agua', 'entorno', 'muroAlt'];
-export default memo(Construcao, (a, b) => ['H', 'pecaSel', 'escondidas', 'movendo', 'escuro', 'abertas', 'espia', 'leve', 'ganho'].every((k) => a[k] === b[k]) && !!a.onPegar === !!b.onPegar && CAMPOS.every((k) => a.tab[k] === b.tab[k]));
+export default memo(Construcao, (a, b) => ['H', 'pecaSel', 'escondidas', 'movendo', 'abertas', 'espia', 'leve'].every((k) => a[k] === b[k]) && !!a.onPegar === !!b.onPegar && CAMPOS.every((k) => a.tab[k] === b.tab[k]));

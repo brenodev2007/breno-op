@@ -6,6 +6,7 @@ import { AMBIENTES } from './Cena.jsx';
 import { SONS } from './somAmbiente.js';
 import { ATMOSFERAS, CLIMAS, PANORAMAS } from './clima.js';
 import { TONS } from './cinema.js';
+import { TEMPOS_LUZ } from './luzCeu.js';
 import { ENTORNOS } from './relevo.js';
 
 const ICONE = {
@@ -21,6 +22,7 @@ const Ic = ({ k }) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none
 export default function Ambiente({ tab, editar, naNuvem, eu, limparOrfao = () => {} }) {
   const dialog = useDialog();
   const [enviando, setEnviando] = useState(false);
+  const [tempo, setTempo] = useState(15); // duração da passagem de luz
   const por = (o) => editar((n) => { Object.assign(n, o); });
   const enviar = async (f) => {
     if (!f) return; setEnviando(true);
@@ -49,6 +51,11 @@ export default function Ambiente({ tab, editar, naNuvem, eu, limparOrfao = () =>
       <section className="panel stack s">
         <span className="plate">Iluminação</span>
         <div className="g-ambientes" role="radiogroup" aria-label="Iluminação">{Object.entries(AMBIENTES).map(([k, a]) => <button key={k} type="button" role="radio" aria-checked={(tab.ambiente || 'dia') === k} className={(tab.ambiente || 'dia') === k ? 'on' : ''} onClick={() => por({ ambiente: k })}><span className="g-amb-cor" style={{ background: a.fundo, boxShadow: 'inset 0 0 0 6px ' + a.sol + '55' }} />{a.nome}</button>)}</div>
+        <div className="lbl">Mudar aos poucos, para todos
+          <div className="cs-cats">{[['dia', 'Amanhecer'], ['entardecer', 'Entardecer'], ['noite', 'Anoitecer']].map(([k, n]) => <button key={k} type="button" disabled={(tab.ambiente || 'dia') === k} onClick={() => por({ ambiente: k, passagem: { id: Date.now(), para: k, seg: tempo } })}>{n}</button>)}</div>
+        </div>
+        <label className="lbl">Duração<select className="field" value={tempo} onChange={(e) => setTempo(+e.target.value)}>{TEMPOS_LUZ.map(([s, n]) => <option key={s} value={s}>{n}</option>)}</select></label>
+        <span className="muted small">Só acontece quando você clica. Os botões de cima trocam a luz na hora.</span>
         {barra('Intensidade', 'brilho', 0.2, 1.8, 1)}
         <div className="lbl">Cor da cena<div className="cs-cats" role="radiogroup" aria-label="Cor da cena">{Object.entries(TONS).map(([k, c]) => <button key={k} type="button" role="radio" aria-checked={(tab.tom || 'natural') === k} className={(tab.tom || 'natural') === k ? 'on' : ''} onClick={() => por({ tom: k })}>{c.nome}</button>)}</div></div>
         {(tab.luzes || []).length > 0 && <button type="button" className="btn sm" onClick={() => por({ luzes: [] })}>Tirar as {tab.luzes.length} tochas antigas</button>}

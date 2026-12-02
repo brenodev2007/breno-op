@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line, PerformanceMonitor, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -29,6 +29,7 @@ import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
 import { Fogo } from './Kit.jsx';
 import { ChamaTocha } from './ChamaTocha.jsx';
 import { ReflexoCeu } from './Fogos.jsx';
+import { LUZ, abrirLuz, andarLuz } from './luzCeu.js';
 
 export const METROS_POR_CASA = 1.5;
 
@@ -43,7 +44,8 @@ export const AMBIENTES = {
   pantano: { nome: 'Pântano', sol: '#a8efe4', forca: 1.0, ceu: 0.55, hemi: '#6fbfba', hemiBaixo: '#141f16', fundo: '#4aa3a0', topo: '#0e3f4c', chao: '#2c4a42', reflexo: 0.22, solPos: [-0.35, 0.75, -0.55] }
 };
 
-function LinhasGrid({ cols, rows, escuro, H }) {
+const GRADE_NOITE = new THREE.Color('#c9b48a');
+function LinhasGrid({ cols, rows, H }) {
   const geo = useMemo(() => {
     const pts = [], p = (x, z) => pts.push(x, H.em(x, z) + 0.035, z);
     for (let i = 0; i <= cols; i++) { const x = i - cols / 2; for (let j = 0; j < rows * 2; j++) { p(x, j / 2 - rows / 2); p(x, (j + 1) / 2 - rows / 2); } }
@@ -53,7 +55,9 @@ function LinhasGrid({ cols, rows, escuro, H }) {
     return g;
   }, [cols, rows, H]);
   useEffect(() => () => geo.dispose(), [geo]);
-  return <lineSegments geometry={geo} raycast={() => null}><lineBasicMaterial color={escuro ? '#c9b48a' : '#000'} transparent opacity={escuro ? 0.1 : 0.16} depthWrite={false} /></lineSegments>;
+  const m = useRef();
+  useFrame(() => { if (m.current) { m.current.color.set('#000').lerp(GRADE_NOITE, LUZ.escuro); m.current.opacity = 0.16 - 0.06 * LUZ.escuro; } });
+  return <lineSegments geometry={geo} raycast={() => null}><lineBasicMaterial ref={m} transparent depthWrite={false} /></lineSegments>;
 }
 
 function ChaoMapa({ url, cols, rows, H }) {
@@ -74,6 +78,28 @@ function Centralizar({ maior, rows, alvo }) {
 const SOMBRA = { ate: 0 };
 const pedirSombra = (ms = 1200) => { SOMBRA.ate = Math.max(SOMBRA.ate, performance.now() + ms); };
 function SombrasLeves() { const n = useRef(0), gl = useThree((s) => s.gl); useEffect(() => { gl.shadowMap.autoUpdate = false; return () => { gl.shadowMap.autoUpdate = true; }; }, [gl]); useFrame(() => { if (n.current++ % (SOMBRA.ate > performance.now() ? 2 : 24) === 0) gl.shadowMap.needsUpdate = true; }); return null; }
+// sol, céu e luz geral. A passagem aos poucos só acontece quando o mestre pede
+function LuzDoDia({ amb, nome, brilho, cl, chave, passagem, maior, sombra }) {
+  const sol = useRef(), hemi = useRef(), geral = useRef(), prox = useRef(0);
+  const passo = () => {
+    const l = andarLuz(amb, nome, brilho, chave, passagem, performance.now());
+    if (sol.current) { sol.current.position.copy(l.solPos).multiplyScalar(maior); sol.current.color.copy(l.sol); sol.current.intensity = l.forca * l.brilho * cl.sol; }
+    if (hemi.current) { hemi.current.color.copy(l.hemi); hemi.current.groundColor.copy(l.hemiBaixo); hemi.current.intensity = l.ceu * l.brilho * cl.ceu; }
+    if (geral.current) geral.current.intensity = 0.08 * l.brilho;
+  };
+  useLayoutEffect(() => { abrirLuz(nome, chave); passo(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useFrame(({ scene }) => {
+    passo();
+    if (scene.background && scene.background.isColor) scene.background.copy(LUZ.fundo);
+    if (LUZ.k < 1 && performance.now() > prox.current) { prox.current = performance.now() + 160; pedirSombra(40); } // a sombra acompanha o sol
+  }, -1);
+  return <>
+    <hemisphereLight ref={hemi} />
+    <directionalLight ref={sol} castShadow
+      key={sombra + ':' + maior} shadow-mapSize={[sombra, sombra]} shadow-normalBias={0.04} shadow-camera-near={1} shadow-camera-far={maior * 3} shadow-camera-left={-maior * 0.65} shadow-camera-right={maior * 0.65} shadow-camera-top={maior * 0.65} shadow-camera-bottom={-maior * 0.65} shadow-bias={-0.0003} />
+    <ambientLight ref={geral} />
+  </>;
+}
 // efeitos de horror na própria cena: a câmera treme e todas as luzes falham
 const CALMO = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 0.3 : 1;
 function Abalo() {
@@ -546,8 +572,9 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
     <Canvas key={leve ? 'L' : 'C'} shadows={!leve} dpr={Math.min(leve ? Math.min(dpr, 1) : dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: !leve, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
       onPointerMissed={() => { if (!ferramenta) onSelecionar(null); }}>
       <color attach="background" args={[amb.fundo]} />
-      <ReflexoCeu amb={amb} forca={amb.reflexo * 1.9 * brilho} />
-      <Ceu amb={amb} ambNome={tab.ambiente || 'dia'} panorama={tab.panorama} giro={tab.panoGiro || 0} />
+      <LuzDoDia amb={amb} nome={AMBIENTES[tab.ambiente] ? tab.ambiente : 'dia'} brilho={brilho} cl={cl} chave={chaveCena} passagem={tab.passagem} maior={maior} sombra={sombra} />
+      <ReflexoCeu leve={leve} />
+      <Ceu panorama={tab.panorama} giro={tab.panoGiro || 0} />
       <CameraDoMapa maior={maior} rows={rows} />
       {!tab.preset && <Suspense key={chaveCena} fallback={null}>{natural(tab.piso || 'folhas') && <Rasteira H={H} cols={cols} rows={rows} pisos={tab.pisos} agua={tab.agua} clima={tab.clima} dens={(tab.vegeta ?? 1) * (leve ? 0.3 : 1)} bloq={semMato} />}{(tab.mataDens ?? 1) > 0 && natural(tab.piso || 'folhas') && <MataLonge H={H} cols={cols} rows={rows} clima={tab.clima} dens={(tab.mataDens ?? 1) * (leve ? 0.4 : 1)} tipo={tab.mataTipo} />}</Suspense>}
       <Vento clima={tab.clima} forca={tab.vento ?? 1} vel={tab.ventoVel ?? 1} respira={tab.respira ?? 1} />
@@ -558,10 +585,6 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
       <CameraNoChao H={H} />
       <OuvidoPerto tab={tab} internas={internas} cols={cols} rows={rows} />
       <Abalo />
-      <hemisphereLight args={[amb.hemi || '#d8d2c2', amb.hemiBaixo || '#3a3128', amb.ceu * brilho * cl.ceu]} />
-      <directionalLight castShadow position={amb.solPos.map((v) => v * maior)} intensity={amb.forca * brilho * cl.sol} color={amb.sol}
-        key={sombra + ':' + maior} shadow-mapSize={[sombra, sombra]} shadow-normalBias={0.04} shadow-camera-near={1} shadow-camera-far={maior * 3} shadow-camera-left={-maior * 0.65} shadow-camera-right={maior * 0.65} shadow-camera-top={maior * 0.65} shadow-camera-bottom={-maior * 0.65} shadow-bias={-0.0003} />
-      <ambientLight intensity={0.08 * brilho} />
 
       {/* chão: recebe cliques, movimento do cursor e o arrasto dos bonecos */}
       <Terreno key={'t' + chaveCena} H={H} cols={cols} rows={rows} piso={tab.preset ? 'folhas' : tab.piso || 'folhas'} clima={tab.clima} sumir={tab.panorama && (tab.entorno || 'plano') === 'plano' ? 26 : 0} position={[0, tab.preset ? -0.08 : 0, 0]}
@@ -581,9 +604,9 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
       <LuzesMao leve={leve} />
       <AquecerLanternas />
       <Rastros key={'r' + chaveCena} tab={tab} H={H} cols={cols} rows={rows} chao={chao} leve={leve} />
-      <Construcao key={'c' + chaveCena} tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.ganho || 1} />
-      <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} escuro={escuro} amb={amb} leve={leve} chave={chaveCena} />
-      {tab.grade !== false && !limpo && <LinhasGrid cols={cols} rows={rows} escuro={escuro} H={H} />}
+      <Construcao key={'c' + chaveCena} tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} abertas={abertas} espia={espia} leve={leve} />
+      <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} leve={leve} chave={chaveCena} />
+      {tab.grade !== false && !limpo && <LinhasGrid cols={cols} rows={rows} H={H} />}
 
       {(tab.luzes || []).slice(0, 10).map((l) => <Tocha key={l.id} luz={l} cols={cols} rows={rows} H={H} onClicar={ferramenta === 'luz' ? onLuz : null} />)}
 

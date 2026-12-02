@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { LUZ } from './luzCeu.js';
 import { sorteio } from './mapas.js';
 
 // Luz das chamas. Um número fixo de luzes pula para as fontes mais próximas de onde a câmera olha, então o mapa
@@ -14,7 +15,7 @@ export const tremor = (t, s) => 0.74 + n1(t * 2.1 + s * 17) * 0.2 + n1(t * 7.3 +
 const QUENTE = new THREE.Color('#ffb066'), BRASA = new THREE.Color('#ff6a1e'), aux = new THREE.Color();
 
 // ganho: com sol forte a chama quase não ilumina em volta; à noite ela manda
-export function Luzes({ fontes, sombras, ganho = 1 }) {
+export function Luzes({ fontes, sombras }) {
   const refs = useRef([]), alvo = useRef([]), t0 = useRef(0), ultima = useRef(0);
   const centro = useMemo(() => new THREE.Vector3(), []);
   const peso = (f) => centro.distanceToSquared(f.v) / (0.5 + f.forca);
@@ -40,7 +41,7 @@ export function Luzes({ fontes, sombras, ganho = 1 }) {
       // a chama balança: a origem da luz anda um pouco e as sombras se mexem
       l.position.set(f.v.x + (n1(t * 3.1 + i) - 0.5) * k * 2, f.v.y + (n1(t * 4.3 + i * 3) - 0.5) * k, f.v.z + (n1(t * 2.7 + i * 7) - 0.5) * k * 2);
       l.color.set(f.cor); if (f.fogo) l.color.lerp(aux.copy(BRASA).lerp(QUENTE, Math.min(1, Math.max(0, (q - 0.75) * 2.6))), 0.5); // chama baixa é mais vermelha
-      l.distance = f.raio * 2.1; l.intensity += (f.forca * 10 * q * ganho - l.intensity) * Math.min(1, dt * 14);
+      l.distance = f.raio * 2.1; l.intensity += (f.forca * 10 * q * LUZ.ganho - l.intensity) * Math.min(1, dt * 14);
       a.v.copy(l.position); a.cor.copy(l.color); a.forca = l.intensity; a.raio = f.raio; a.ar = !f.semAr;
       // a vasilha, as pedras e o poste que seguram a chama ficam de fora da sombra: senão aparece uma bola escura em volta da luz
       if (i === 0 && l.castShadow) { const perto = f.lampada ? 0.55 : Math.min(2.4, 0.75 + f.forca * 0.14), c = l.shadow.camera; if (Math.abs(c.near - perto) > 0.01) { c.near = perto; c.updateProjectionMatrix(); l.shadow.needsUpdate = true; } }
@@ -83,15 +84,25 @@ export function Fagulhas({ fontes, leve }) {
 }
 
 // reflexo do céu deste ambiente (antes era o de um estúdio, igual em todo mapa)
-export function ReflexoCeu({ amb, forca }) {
-  const { gl, scene } = useThree();
+export function ReflexoCeu({ leve }) {
+  const { gl, scene } = useThree(), refaz = useRef(null), visto = useRef('');
   useEffect(() => {
-    const c = new THREE.Scene(), sol = new THREE.Vector3(...amb.solPos).normalize(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(amb.topo) }, b: { value: new THREE.Color(amb.fundo) }, c: { value: new THREE.Color(amb.hemiBaixo || amb.chao) }, s: { value: new THREE.Color(amb.sol) }, d: { value: sol }, f: { value: amb.forca } },
+    const c = new THREE.Scene(), u = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, s: { value: new THREE.Color() }, d: { value: new THREE.Vector3() }, f: { value: 1 } }, m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: u,
       vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 v; uniform vec3 a,b,c,s,d; uniform float f; void main(){ vec3 n = normalize(v); vec3 k = mix(b*1.5, a*1.3, smoothstep(0.,.65,n.y)); k = mix(k, c*.55, smoothstep(.03,-.12,n.y)); float q = max(dot(n,d),0.); k += s*f*(pow(q,220.)*16. + pow(q,18.)*.75); gl_FragColor = vec4(k,1.); }' });
     const g = new THREE.SphereGeometry(20, 40, 24); c.add(new THREE.Mesh(g, m));
-    const pm = new THREE.PMREMGenerator(gl), rt = pm.fromScene(c, 0.02); scene.environment = rt.texture;
-    return () => { scene.environment = null; rt.dispose(); pm.dispose(); g.dispose(); m.dispose(); };
-  }, [gl, scene, amb]);
-  useEffect(() => { scene.environmentIntensity = forca; }, [scene, forca]);
+    const pm = new THREE.PMREMGenerator(gl); let rt = null;
+    refaz.current = () => {
+      u.a.value.copy(LUZ.topo); u.b.value.copy(LUZ.fundo); u.c.value.copy(LUZ.base); u.s.value.copy(LUZ.sol); u.d.value.copy(LUZ.solPos).normalize(); u.f.value = LUZ.forca;
+      const velho = rt; rt = pm.fromScene(c, 0.02); scene.environment = rt.texture; if (velho) velho.dispose();
+    };
+    visto.current = '';
+    return () => { refaz.current = null; scene.environment = null; if (rt) rt.dispose(); pm.dispose(); g.dispose(); m.dispose(); };
+  }, [gl, scene]);
+  // o reflexo é caro: durante a passagem, refaz em poucas etapas
+  useFrame(() => {
+    scene.environmentIntensity = LUZ.reflexo * 1.9 * LUZ.brilho;
+    const k = LUZ.vez + ':' + Math.floor(LUZ.k * (leve ? 6 : 24));
+    if (refaz.current && k !== visto.current) { visto.current = k; refaz.current(); }
+  }, -0.9);
   return null;
 }

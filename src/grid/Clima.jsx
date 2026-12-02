@@ -18,7 +18,8 @@ function Particulas({ n: n0, leve, cor, caixa = [44, 18, 44], v, tam, op, osc = 
   const m = useMemo(() => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG[fumo ? 'fumo' : linha ? 'linha' : 'ponto'], transparent: true, depthWrite: false, blending: aditiva ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { c: { value: new THREE.Vector3() }, cx: { value: new THREE.Vector3(...caixa) }, v: { value: new THREE.Vector3(...v) }, t: { value: 0 }, tam: { value: tam }, osc: { value: osc }, px: { value: 1 }, cor: { value: new THREE.Color(cor) }, op: { value: op } } }), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { geo.dispose(); m.dispose(); }, [geo, m]);
   const d = useMemo(() => new THREE.Vector3(), []);
-  useFrame((s) => { m.uniforms.t.value = s.clock.elapsedTime; camera.getWorldDirection(d); m.uniforms.c.value.copy(camera.position).addScaledVector(d, caixa[0] * 0.36); m.uniforms.px.value = (linha ? -1 : 1) * size.height * gl.getPixelRatio() * 1.2; });
+  const alvo = useMemo(() => new THREE.Color(cor), [cor]);
+  useFrame((s, dt) => { m.uniforms.cor.value.lerp(alvo, Math.min(1, dt * 0.5)); m.uniforms.t.value = s.clock.elapsedTime; camera.getWorldDirection(d); m.uniforms.c.value.copy(camera.position).addScaledVector(d, caixa[0] * 0.36); m.uniforms.px.value = (linha ? -1 : 1) * size.height * gl.getPixelRatio() * 1.2; });
   return linha ? <lineSegments geometry={geo} material={m} frustumCulled={false} raycast={() => null} renderOrder={8} /> : <points geometry={geo} material={m} frustumCulled={false} raycast={() => null} renderOrder={8} />;
 }
 // respingos da chuva no chão

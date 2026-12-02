@@ -2,6 +2,7 @@ import { useProgress } from '@react-three/drei';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { LUZ } from './luzCeu.js';
 import { acesa, fumacaViva } from './lanterna.js';
 import { celulaParaMundo } from './Boneco.jsx';
 import { sorteio } from './mapas.js';
@@ -107,9 +108,9 @@ const ruido = () => { // ruído que repete sem emenda
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 };
 
-const NEBC = { dia: '#b3bcc1', interior: '#1a140f', entardecer: '#a89a90', noite: '#161e27', masmorra: '#060606', sobrenatural: '#271838', pantano: '#3d8f8d' };
+const FUMO_DIA = new THREE.Color('#b9bcc0'), FUMO_NOITE = new THREE.Color('#5b636f');
 const NIVEIS = 5;
-export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve, chave }) {
+export default function Fumaca({ tab, H, mestre, leve, chave }) {
   const viva = fumacaViva(tab);
   const { gl, scene, camera, size, viewport } = useThree();
   const { cols, rows } = tab;
@@ -190,11 +191,11 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve, chave }
     gl.setRenderTarget(alvo); gl.render(scene, camera); gl.setRenderTarget(null);
     if (!leve) { const auto = gl.autoClear; gl.autoClear = false; brilhar(); gl.autoClear = auto; u.tBri.value = B.u[0].texture; } u.bri.value = leve ? 0 : 0.11;
     ACESAS.forEach((a, i) => { u.fogo.value[i].set(a.v.x, a.v.y, a.v.z, a.ar ? a.forca : 0); u.fogoCor.value[i].copy(a.cor); });
-    if (ceu) { u.solDir.value.set(...ceu.solPos).normalize(); u.solCor.value.set(ceu.sol).multiplyScalar(Math.min(1.2, ceu.forca * 0.28) * (CLIMAS[tab.clima] || CLIMAS.limpo).sol); }
+    { u.solDir.value.copy(LUZ.solPos).normalize(); u.solCor.value.copy(LUZ.sol).multiplyScalar(Math.min(1.2, LUZ.forca * 0.28) * (CLIMAS[tab.clima] || CLIMAS.limpo).sol); }
     u.tCor.value = alvo.texture; u.tProf.value = alvo.depthTexture; u.tMasc.value = masc.t; u.invProj.value.copy(camera.projectionMatrixInverse); u.mundo.value.copy(camera.matrixWorld); u.cam.value.setFromMatrixPosition(camera.matrixWorld);
-    u.corF.value.set(escuro ? '#5b636f' : '#b9bcc0'); u.tam.value.set(cols, rows); u.px.value.set(size.width, size.height); u.t.value = s.clock.elapsedTime; u.opac.value = mestre ? 0.4 : 1; u.mestre.value = mestre ? 1 : 0; u.temF.value = algum;
-    const c = CLIMAS[tab.clima] || CLIMAS.limpo, amb = tab.ambiente || 'dia', dentro = amb === 'interior' || amb === 'masmorra';
-    u.nebC.value.set(NEBC[amb] || NEBC.dia).multiplyScalar(0.55 + 0.45 * (tab.brilho ?? 1)); const tom = TONS[tab.tom] || TONS.natural; u.veu.value = CINE.veu; u.foco.value = CINE.foco; u.dof.value = leve ? 0 : CINE.filme; u.nebP.value.set(c.neb * (dentro ? 0.35 : 1), c.sat * tom.sat); u.tomC.value.set(c.tom[0] * tom.tom[0], c.tom[1] * tom.tom[1], c.tom[2] * tom.tom[2]); u.abismo.value = tab.entorno === 'abismo' ? 1 : 0; u.alto.value = H.topo + 8.5;
+    u.corF.value.copy(FUMO_DIA).lerp(FUMO_NOITE, LUZ.escuro); u.tam.value.set(cols, rows); u.px.value.set(size.width, size.height); u.t.value = s.clock.elapsedTime; u.opac.value = mestre ? 0.4 : 1; u.mestre.value = mestre ? 1 : 0; u.temF.value = algum;
+    const c = CLIMAS[tab.clima] || CLIMAS.limpo;
+    u.nebC.value.copy(LUZ.neb).multiplyScalar(0.55 + 0.45 * LUZ.brilho); const tom = TONS[tab.tom] || TONS.natural; u.veu.value = CINE.veu; u.foco.value = CINE.foco; u.dof.value = leve ? 0 : CINE.filme; u.nebP.value.set(c.neb * (1 - 0.65 * LUZ.dentro), c.sat * tom.sat); u.tomC.value.set(c.tom[0] * tom.tom[0], c.tom[1] * tom.tom[1], c.tom[2] * tom.tom[2]); u.abismo.value = tab.entorno === 'abismo' ? 1 : 0; u.alto.value = H.topo + 8.5;
     gl.render(cena, cam);
   }, 1);
   return null;

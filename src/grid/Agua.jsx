@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { LUZ } from './luzCeu.js';
 import { AGUAS } from './construcao.js';
 import { sorteio } from './mapas.js';
 
@@ -32,7 +33,7 @@ function geoBrejo(H, cols, rows) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setAttribute('aProf', new THREE.Float32BufferAttribute(P, 1)); g.setAttribute('aFluxo', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((V.length / 3) * 2), 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
 const BREJO = [];
-function Superficie({ tipo, casas, H, cols, rows, escuro }) {
+function Superficie({ tipo, casas, H, cols, rows }) {
   const c = AGUAS[tipo];
   const geo = useMemo(() => {
     if (casas === BREJO) return geoBrejo(H, cols, rows);
@@ -79,19 +80,19 @@ function Superficie({ tipo, casas, H, cols, rows, escuro }) {
     return x;
   }, [tipo]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => m.dispose(), [m]);
-  useEffect(() => { m.envMapIntensity = (escuro ? 1.1 : 1.7) * (tipo === 'pantano' ? 0.45 : 1); if (tipo === 'pantano') m.specularIntensity = 0.5; }, [m, escuro, tipo]);
-  useFrame((st) => { m.userData.u.tT.value = st.clock.elapsedTime; });
+  useEffect(() => { if (tipo === 'pantano') m.specularIntensity = 0.5; }, [m, tipo]);
+  useFrame((st) => { m.userData.u.tT.value = st.clock.elapsedTime; m.envMapIntensity = (1.7 - 0.6 * LUZ.escuro) * (tipo === 'pantano' ? 0.45 : 1); });
   return <mesh geometry={geo} material={m} receiveShadow raycast={() => null} renderOrder={1} />;
 }
 // mar em volta, no entorno "Ilha"
-function Mar({ cols, rows, escuro }) {
+const MAR_DIA = new THREE.Color('#1b4d5a'), MAR_NOITE = new THREE.Color('#0c222b');
+function Mar({ cols, rows }) {
   const m = useMemo(() => { const t = normalOndas().clone(); t.needsUpdate = true; t.repeat.set(90, 90); return new THREE.MeshPhysicalMaterial({ color: '#17414d', roughness: 0.12, transparent: true, opacity: 0.9, normalMap: t, normalScale: new THREE.Vector2(0.6, 0.6), depthWrite: false }); }, []);
   useEffect(() => () => { m.normalMap.dispose(); m.dispose(); }, [m]);
-  useEffect(() => { m.color.set(escuro ? '#0c222b' : '#1b4d5a'); }, [m, escuro]);
-  useFrame((_, dt) => { m.normalMap.offset.x += dt * 0.012; m.normalMap.offset.y += dt * 0.008; });
+  useFrame((_, dt) => { m.color.copy(MAR_DIA).lerp(MAR_NOITE, LUZ.escuro); m.normalMap.offset.x += dt * 0.012; m.normalMap.offset.y += dt * 0.008; });
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.85, 0]} material={m} raycast={() => null}><planeGeometry args={[920 + cols, 920 + rows]} /></mesh>;
 }
-export default function Agua({ agua, H, cols, rows, entorno, escuro }) {
+export default function Agua({ agua, H, cols, rows, entorno }) {
   const tipos = useMemo(() => { const r = {}; Object.entries(agua || {}).forEach(([k, t]) => { if (AGUAS[t]) (r[t] = r[t] || []).push(k); }); return Object.entries(r); }, [agua]);
-  return <>{tipos.map(([t, casas]) => <Superficie key={t} tipo={t} casas={casas} H={H} cols={cols} rows={rows} escuro={escuro} />)}{entorno === 'pantano' && <Superficie tipo="pantano" casas={BREJO} H={H} cols={cols} rows={rows} escuro={escuro} />}{entorno === 'ilha' && <Mar cols={cols} rows={rows} escuro={escuro} />}</>;
+  return <>{tipos.map(([t, casas]) => <Superficie key={t} tipo={t} casas={casas} H={H} cols={cols} rows={rows} />)}{entorno === 'pantano' && <Superficie tipo="pantano" casas={BREJO} H={H} cols={cols} rows={rows} />}{entorno === 'ilha' && <Mar cols={cols} rows={rows} />}</>;
 }
