@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CATALOGO } from '../grid/catalogo.js';
 import { BASES, MATERIAIS, casasDaPeca } from '../grid/construcao.js';
-import { revelaveis } from '../grid/lanterna.js';
+import { aberturas, fumacaViva } from '../grid/lanterna.js';
 import { bloqueios } from '../grid/mapas.js';
 import { MAPAS, bloqueiosDe, caminho, ajustarMapa, aplicarPreset, casaLivre } from '../grid/mapas.js';
 
@@ -58,9 +58,19 @@ describe('mapas editáveis', () => {
 });
 describe('lanternas', () => {
   const todas = () => { const l = []; for (let x = 0; x < 21; x++) for (let z = 0; z < 21; z++) l.push(x + ',' + z); return l; };
-  const t = (tipo, olhar = 0, ligada = true) => ({ x: 10, z: 10, olhar, lanterna: { tipo, ligada } });
-  it('tocha ilumina em volta e respeita o alcance', () => { const r = revelaveis({ nevoa: todas() }, t('tocha')); expect(r[0]).toBe('10,10'); expect(r).toContain('10,5'); expect(r).toContain('15,10'); expect(r).not.toContain('10,4'); });
-  it('lanterna ilumina só para onde o boneco olha', () => { const r = revelaveis({ nevoa: todas() }, t('lanterna', 0)); expect(r).toContain('10,20'); expect(r).not.toContain('10,5'); });
-  it('parede tampa a luz, mas a própria parede aparece', () => { const r = revelaveis({ nevoa: todas(), muros: { '10,12': 'pedra' } }, t('tocha')); expect(r).toContain('10,12'); expect(r).not.toContain('10,14'); });
-  it('apagada não revela nada', () => expect(revelaveis({ nevoa: todas() }, t('tocha', 0, false))).toEqual([]));
+  const t = (tipo, olhar = 0, ligada = true, x = 10) => ({ id: 'a', x, z: 10, olhar, lanterna: { tipo, ligada } }), M = { cols: 21, rows: 21, fogLanterna: true };
+  it('a tocha abre só em volta de quem a leva', () => { const r = aberturas(M, t('tocha')); expect(r['10,10']).toBe(1); expect(r['12,10']).toBe(1); expect(r['14,10']).toBeUndefined(); });
+  it('a lanterna abre só para onde o boneco olha', () => { const r = aberturas(M, t('lanterna', 0)); expect(r['10,14']).toBe(1); expect(r['10,7']).toBeUndefined(); });
+  it('parede tampa a luz, mas a própria parede aparece', () => { const r = aberturas({ ...M, muros: { '10,11': 'pedra' } }, t('tocha')); expect(r['10,11']).toBe(1); expect(r['10,12']).toBeUndefined(); });
+  it('apagada não abre nada', () => expect(aberturas(M, t('tocha', 0, false))).toEqual({}));
+  it('quem anda deixa a fumaça fechar atrás, sem mexer no que o mestre cobriu', () => { const nevoa = todas(), a = fumacaViva({ ...M, nevoa, tokens: [t('tocha')] }), b = fumacaViva({ ...M, nevoa, tokens: [t('tocha', 0, true, 16)] }); expect(a.fechadas.has('10,10')).toBe(false); expect(b.fechadas.has('10,10')).toBe(true); expect(b.fechadas.has('16,10')).toBe(false); expect(nevoa.length).toBe(441); });
+  it('sem a permissão do mestre a luz não abre', () => expect(fumacaViva({ ...M, fogLanterna: false, nevoa: todas(), tokens: [t('tocha')] }).fechadas.size).toBe(441));
+  it('mesma situação devolve o mesmo resultado (a cena não é refeita à toa)', () => { const x = { ...M, nevoa: todas(), tokens: [t('tocha')] }; expect(fumacaViva(x)).toBe(fumacaViva({ ...x, tokens: [...x.tokens, { id: 'z', x: 1, z: 1 }] })); });
+});
+
+describe('brejo', () => {
+  const t = aplicarPreset({ tokens: [] }, 'brejo'), e = { x: MAPAS.brejo.entrada[0], z: MAPAS.brejo.entrada[1] };
+  it('é todo água, sem piso, parede ou construção', () => { expect(Object.keys(t.agua).length).toBe(t.cols * t.rows); expect(Object.keys(t.muros).length + Object.keys(t.pisos).length).toBe(0); expect(t.pecas.every((p) => ['vegetacao', 'efeitos', 'iluminacao'].includes(CATALOGO[p.k].tipo) || p.k === 'corvo')).toBe(true); });
+  it('da chegada se alcança o lago e o fim de todos os braços', () => [[42, 35], [13, 48], [71, 15], [15, 13], [68, 46], [50, 8], [55, 56]].forEach(([x, z]) => expect(caminho(t, e, casaLivre(t, { x, z })), x + ',' + z).not.toBeNull()));
+  it('é sempre igual para todos', () => expect(BASES.brejo()).toEqual(BASES.brejo()));
 });

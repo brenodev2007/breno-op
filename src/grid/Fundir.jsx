@@ -10,11 +10,12 @@ const prontos = {};
 const LADO = 30;
 export function pedacos(itens, pos, peso = 1e9) { if (itens.length < 6 || itens.length * peso < 25000) return [['0', itens]]; const g = {}; itens.forEach((it) => { const [x, , z] = pos(it), k = Math.floor(x / LADO) + '/' + Math.floor(z / LADO); (g[k] = g[k] || []).push(it); }); return Object.entries(g); }
 const limpa = (g0, cor) => {
-  let g = g0.index ? g0.toNonIndexed() : g0.clone();
+  const g = g0.clone();
   if (!g.attributes.normal) g.computeVertexNormals();
   if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
   Object.keys(g.attributes).forEach((k) => { if (!['position', 'normal', 'uv', cor ? 'color' : ''].includes(k)) g.deleteAttribute(k); });
-  const b = new THREE.BufferGeometry(); ['position', 'normal', 'uv', ...(cor ? ['color'] : [])].forEach((k) => { const a = g.attributes[k], f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c); b.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); });
+  const b = new THREE.BufferGeometry(); ['position', 'normal', 'uv', ...(cor ? ['color'] : [])].forEach((k) => { const a = g.attributes[k], puro = a.array instanceof Float32Array && !a.isInterleavedBufferAttribute, f = puro ? a.array.slice(0, a.count * a.itemSize) : new Float32Array(a.count * a.itemSize); if (!puro) for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c); b.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); });
+  const n = b.attributes.position.count; b.setIndex(new THREE.BufferAttribute(g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: n }, (_, i) => i), 1)); // com índice, cada vértice é calculado uma vez só
   return b;
 };
 function fundir(raiz) {
@@ -34,16 +35,16 @@ function fundir(raiz) {
   const partes = [...por.values()].map(({ mat, sombra, colorido, gs }) => { let mt = mat; if (colorido && !mat.vertexColors) { mt = mat.clone(); mt.vertexColors = true; if (mat.userData.vento) { mt.onBeforeCompile = mat.onBeforeCompile; mt.customProgramCacheKey = mat.customProgramCacheKey; } } return { geo: mergeGeometries(gs), mat: mt, sombra }; });
   return { partes, soltos: soltos.map((s) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Vector3(); s.m.decompose(p, q, e); return { geo: s.geo, mat: s.mat, p, s: e.x }; }) };
 }
-const pronto0 = (k) => (prontos[k] ? prontos[k].partes.reduce((s, x) => s + x.geo.attributes.position.count / 3, 0) : 1e9);
+const pronto0 = (k) => (prontos[k] ? prontos[k].partes.reduce((s, x) => s + x.geo.index.count / 3, 0) : 1e9);
 // coisa pequena e longe ocuparia poucos pixels: não é desenhada
 const centro = new THREE.Vector3();
 export function sumirLonge(im, camera, raio) { if (!im || !im.boundingSphere) return; const d = camera.position.distanceTo(centro.copy(im.boundingSphere.center)) - im.boundingSphere.radius; im.visible = d < 12 || raio / d > (im.visible ? 0.011 : 0.0125); }
 function Instancias({ geo, mat, sombra, itens }) {
-  const ref = useRef();
+  const ref = useRef(), cabe = Math.ceil(itens.length / 16) * 16; // folga: mudar a quantidade não recria o lote
   const raio = useMemo(() => { if (!geo.boundingSphere) geo.computeBoundingSphere(); return geo.boundingSphere.radius * Math.max(...itens.map((i) => i.s)); }, [geo, itens]);
   useFrame(({ camera }) => sumirLonge(ref.current, camera, raio));
-  useLayoutEffect(() => { const o = new THREE.Object3D(); itens.forEach((it, i) => { o.position.set(...it.p); o.rotation.set(0, it.r, 0); o.scale.setScalar(it.s); o.updateMatrix(); ref.current.setMatrixAt(i, o.matrix); }); ref.current.instanceMatrix.needsUpdate = true; ref.current.computeBoundingSphere(); }, [itens]);
-  return <instancedMesh ref={ref} args={[geo, mat, itens.length]} castShadow={sombra} receiveShadow raycast={() => null} />;
+  useLayoutEffect(() => { const o = new THREE.Object3D(); itens.forEach((it, i) => { o.position.set(...it.p); o.rotation.set(0, it.r, 0); o.scale.setScalar(it.s); o.updateMatrix(); ref.current.setMatrixAt(i, o.matrix); }); ref.current.count = itens.length; ref.current.instanceMatrix.needsUpdate = true; ref.current.computeBoundingSphere(); }, [itens, cabe]);
+  return <instancedMesh ref={ref} args={[geo, mat, cabe]} castShadow={sombra} receiveShadow raycast={() => null} />;
 }
 // itens: { id, p: [x, y, z], r, s }
 export default function Fundido({ k, Comp, itens, sombra = true }) {
@@ -53,7 +54,7 @@ export default function Fundido({ k, Comp, itens, sombra = true }) {
   if (!pronto) return <group ref={g} position={[0, -500, 0]}><Comp /></group>;
   return (
     <>
-      {grupos.map(([q, l]) => pronto.partes.map((x, i) => <Instancias key={q + ':' + i + ':' + l.length} {...x} sombra={sombra && x.sombra} itens={l} />))}
+      {grupos.map(([q, l]) => pronto.partes.map((x, i) => <Instancias key={q + ':' + i + ':' + Math.ceil(l.length / 16)} {...x} sombra={sombra && x.sombra} itens={l} />))}
       {pronto.soltos.length > 0 && itens.map((it) => <group key={it.id} position={it.p} rotation={[0, it.r, 0]} scale={it.s}>{pronto.soltos.map((s, i) => <mesh key={i} geometry={s.geo} material={s.mat} position={s.p} scale={s.s} raycast={() => null} />)}</group>)}
     </>
   );

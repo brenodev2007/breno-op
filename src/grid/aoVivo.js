@@ -22,9 +22,9 @@ export function useAoVivo({ cid, sala, user, nome, papel, extra }) {
     const ch = supabase.channel('sessao-' + cid, { config: { presence: { key: eu }, broadcast: { self: false } } });
     ch.on('presence', { event: 'sync' }, () => {
       const st = ch.presenceState();
-      setOnline(Object.values(st).map((l) => l[0]).filter(Boolean));
+      setOnline(Object.values(st).filter((l) => l[0]).map((l) => ({ ...l[0], abertas: l.length })));
     });
-    ['rolagem', 'ping', 'doc', 'som', 'horror', 'cinema', 'camera', 'abertura', 'cursor', 'apontar', 'sessao', 'corte'].forEach((t) => ch.on('broadcast', { event: t }, (m) => receber(t, m.payload)));
+    ['rolagem', 'ping', 'doc', 'som', 'horror', 'cinema', 'camera', 'abertura', 'apontar', 'sessao', 'corte'].forEach((t) => ch.on('broadcast', { event: t }, (m) => receber(t, m.payload)));
     ch.subscribe(async (s) => { if (s === 'SUBSCRIBED') await ch.track({ id: eu, nome, papel, desde: Date.now(), ...(ficha ? JSON.parse(ficha) : {}) }); });
     canal.current = ch;
     return () => { canal.current = null; supabase.removeChannel(ch); };

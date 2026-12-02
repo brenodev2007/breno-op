@@ -1,8 +1,8 @@
 import { useProgress } from '@react-three/drei';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { acesa } from './lanterna.js';
+import { acesa, fumacaViva } from './lanterna.js';
 import { celulaParaMundo } from './Boneco.jsx';
 import { sorteio } from './mapas.js';
 import { CLIMAS } from './clima.js';
@@ -25,6 +25,8 @@ float fora(vec2 p){ return length(max(abs(p)-tam*.5, 0.)); }
 float masc(vec2 p){ return textureLod(tMasc, clamp(p/tam + .5, .001, .999), 0.).r * smoothstep(420., 300., fora(p)); }
 float rn(vec3 p){ float y = p.y*7.; float i = floor(y), f = fract(y); f = f*f*(3.-2.*f);
   vec2 a = p.xz + i*vec2(.37,.17), b = p.xz + (i+1.)*vec2(.37,.17); return mix(textureLod(tRuido,a, 0.).r, textureLod(tRuido,b, 0.).r, f); }
+// a borda entre aberto e coberto é esfiapada pelo ruído (e não o contorno das casas)
+float mascF(vec2 p){ vec2 o = vec2(rn(vec3(p.x*.31+t*.01, .37, p.y*.31)), rn(vec3(p.y*.29-t*.008, .71, p.x*.33))) - .5; return masc(p + o*1.1); }
 float lin(float d){ vec4 c = invProj * vec4(0.,0.,d*2.-1.,1.); return -c.z/c.w; }
 // quanto mais perto o foco, mais rasa a nitidez (como numa lente de verdade)
 float coc(float z){ float s = z > foco ? max(0., z-foco*1.3)/z : max(0., foco*.55-z)/z*.7; return clamp(s*1.7, 0., 1.)*dof*clamp(7./foco, .1, 1.); }
@@ -51,10 +53,10 @@ void main(){
   if (temF > 0.) {
     vec3 fim = noMundo(vUv, d), dir = fim - cam; float L = length(dir); dir /= L; if (d >= 1.) L = 1e4;
     // superfície coberta: a fumaça segue até o chão, sem revelar o contorno do que está dentro
-    float cob = d < 1. ? smoothstep(.3,.6, masc(fim.xz))*(1.-mestre) : 0.;
+    float mf = d < 1. ? mascF(fim.xz) : 0., cob = d < 1. ? smoothstep(.18,.78, mf)*(1.-mestre) : 0.;
     if (cob > .5 && dir.y < -.01) L = min((cam.y+1.)/-dir.y, 42.);
     // o que já foi revelado continua visível mesmo com fumaça no meio do caminho
-    float vista = d < 1. ? (1.-mestre)*smoothstep(.3,.1, masc(fim.xz)) : 0.;
+    float vista = d < 1. ? (1.-mestre)*smoothstep(.45,.08, mf) : 0.;
     vec3 inv = 1./dir, A = (vec3(-tam.x*.5-400., -4., -tam.y*.5-400.)-cam)*inv, B = (vec3(tam.x*.5+400., alto, tam.y*.5+400.)-cam)*inv, mi = min(A,B), ma = max(A,B);
     float a = max(max(max(mi.x,mi.y),mi.z),0.), b = min(min(min(min(ma.x,ma.y),ma.z), L), a+60.);
     float T = 1.; vec3 ac = vec3(0.);
@@ -107,7 +109,8 @@ const ruido = () => { // ruído que repete sem emenda
 
 const NEBC = { dia: '#b3bcc1', interior: '#1a140f', entardecer: '#a89a90', noite: '#161e27', masmorra: '#060606', sobrenatural: '#271838', pantano: '#3d8f8d' };
 const NIVEIS = 5;
-export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
+export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve, chave }) {
+  const viva = fumacaViva(tab);
   const { gl, scene, camera, size, viewport } = useThree();
   const { cols, rows } = tab;
   const alvo = useMemo(() => {
@@ -119,9 +122,9 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
   const masc = useMemo(() => { const t = new THREE.DataTexture(new Uint8Array(cols * rows), cols, rows, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; return { t, v: new Float32Array(cols * rows), q: new Float32Array(cols * rows), nova: true }; }, [cols, rows]);
   useEffect(() => {
     masc.q.fill(0); masc.vivo = true;
-    (tab.nevoa || []).forEach((k) => { const [x, z] = k.split(',').map(Number); if (x < cols && z < rows) masc.q[z * cols + x] = 1; });
+    (tab.nevoa || []).forEach((k) => { const [x, z] = k.split(',').map(Number); if (x < cols && z < rows) masc.q[z * cols + x] = 1 - (viva.abertas[k] || 0); });
     if (masc.nova) { masc.v.set(masc.q); masc.nova = false; } // ao abrir o mapa, sem transição
-  }, [tab.nevoa, masc, cols, rows]);
+  }, [tab.nevoa, viva, masc, cols, rows]);
   const { cena, cam, m } = useMemo(() => {
     const mt = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fragmentShader: FRAG, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
       uniforms: { tCor: { value: null }, tProf: { value: null }, tMasc: { value: null }, tRuido: { value: ruido() }, tBri: { value: null }, bri: { value: 0 }, veu: { value: 0 }, foco: { value: 10 }, dof: { value: 0 }, fogo: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) }, fogoCor: { value: Array.from({ length: 7 }, () => new THREE.Color()) }, solDir: { value: new THREE.Vector3(0, 1, 0) }, solCor: { value: new THREE.Color() }, invProj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, corF: { value: new THREE.Color() }, nebC: { value: new THREE.Color() }, tomC: { value: new THREE.Vector3(1, 1, 1) }, nebP: { value: new THREE.Vector2() }, abismo: { value: 0 }, tam: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, t: { value: 0 }, opac: { value: 1 }, temF: { value: 0 }, alto: { value: 3.6 }, mestre: { value: 0 }, nLuz: { value: 0 }, luzPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, luzCor: { value: Array.from({ length: 6 }, () => new THREE.Color()) } } });
@@ -144,14 +147,25 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
     gl.setRenderTarget(null);
   };
   const ultimo = useRef(0), prep = useRef({ fase: 0, t0: 0, quieto: 0 });
+  // manda as texturas para a placa aos poucos enquanto a tela de carregamento está no ar: de uma vez só, travava segundos
+  const enviar = (ms) => {
+    const p = prep.current, agora = performance.now();
+    if (!p.texs) { p.texs = new Map(); p.mats = new Map(); p.varre = 0; }
+    if (agora - p.varre > 500) { p.varre = agora; scene.traverse((o) => { const l = o.material; if (!l) return; (Array.isArray(l) ? l : [l]).forEach((mt) => { if (p.mats.get(mt) === mt.version) return; p.mats.set(mt, mt.version); for (const k in mt) { const t = mt[k]; if (t && t.isTexture && !t.isRenderTargetTexture && !p.texs.has(t)) p.texs.set(t, -1); } }); }); }
+    for (const [t, v] of p.texs) { if (!t.image || t.version === v) continue; if (performance.now() - agora > ms) return false; p.texs.set(t, t.version); try { gl.initTexture(t); } catch { /* envia no desenho */ } }
+    return true;
+  };
   // espera os modelos e deixa a placa de vídeo compilar os shaders em paralelo, sem travar a página
   const preparado = () => {
     const p = prep.current, agora = performance.now();
     if (p.fase === 2) return true;
-    if (!p.t0) p.t0 = p.quieto = agora;
+    if (!p.t0) { p.t0 = p.quieto = agora; p.cedo = agora - 1400; }
     if (p.fase === 0) {
       if (useProgress.getState().active) p.quieto = agora;
-      if (agora - p.quieto < 500 && agora - p.t0 < 40000) return false;
+      const tudo = enviar(9);
+      // os materiais já na cena vão sendo preparados enquanto o resto ainda está baixando
+      if (agora - p.cedo > 1600) { p.cedo = agora; gl.setRenderTarget(alvo); gl.compile(scene, camera); gl.setRenderTarget(null); if (!p.fog) { p.fog = 1; gl.compile(cena, cam); } }
+      if ((agora - p.quieto < 250 || !tudo) && agora - p.t0 < 25000) return false;
       gl.setRenderTarget(alvo); gl.compile(scene, camera); gl.setRenderTarget(null); gl.compile(cena, cam);
       p.fase = 1; p.t0 = agora; return false;
     }
@@ -159,16 +173,19 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve }) {
     p.fase = 2; return true;
   };
   const aviso = useRef(0);
+  // outro mapa: a cortina fecha e a cena nova é preparada antes de aparecer
+  const mapaDe = useRef(chave);
+  useLayoutEffect(() => { if (mapaDe.current === chave) return; mapaDe.current = chave; prep.current = { fase: 0, t0: 0, quieto: 0 }; aviso.current = 0; ultimo.current = 0; window.dispatchEvent(new CustomEvent('rpg:cena', { detail: false })); }, [chave]);
   useEffect(() => () => { window.dispatchEvent(new CustomEvent('rpg:cena', { detail: false })); }, []);
   useFrame((s, dt) => {
     if (!preparado()) return;
     if (aviso.current < 2 && ++aviso.current === 2) window.dispatchEvent(new CustomEvent('rpg:cena', { detail: true }));
     const u = m.uniforms, d = masc.t.image.data; let mudou = false, algum = 0;
-    // dissipa devagar; volta um pouco mais rápido
-    if (!masc.vivo) algum = masc.algum; else { for (let i = 0; i < masc.v.length; i++) { const dif = masc.q[i] - masc.v[i]; if (dif) { const p = Math.min(dt, 0.1) * (dif < 0 ? 0.45 : 0.8); masc.v[i] += Math.sign(dif) * Math.min(Math.abs(dif), p); mudou = true; } if (masc.v[i] > 0.01) algum = 1; d[i] = masc.v[i] * 255; } masc.vivo = mudou; masc.algum = algum; }
+    // abre quando a luz chega e torna a fechar, mais devagar, quando ela passa
+    if (!masc.vivo) algum = masc.algum; else { for (let i = 0; i < masc.v.length; i++) { const dif = masc.q[i] - masc.v[i]; if (dif) { const p = Math.min(dt, 0.1) * (dif < 0 ? 1.7 : 0.75); masc.v[i] += Math.sign(dif) * Math.min(Math.abs(dif), p); mudou = true; } if (masc.v[i] > 0.01) algum = 1; d[i] = masc.v[i] * 255; } masc.vivo = mudou; masc.algum = algum; }
     if (mudou || !ultimo.current) { masc.t.needsUpdate = true; ultimo.current = 1; }
     let n = 0;
-    tab.tokens.forEach((t) => { const l = acesa(t); if (!l || n >= 6) return; const [x, z] = celulaParaMundo(t.x, t.z, cols, rows), f = l.cone ? 2.2 : 0; u.luzPos.value[n].set(x + Math.sin(t.olhar || 0) * f, H.em(x, z) + 1, z + Math.cos(t.olhar || 0) * f, l.alcance * 0.75); u.luzCor.value[n].set(l.cor); n++; });
+    tab.tokens.forEach((t) => { const l = acesa(t); if (!l || n >= 6) return; const [x, z] = celulaParaMundo(t.x, t.z, cols, rows), f = l.cone ? 1.6 : 0; u.luzPos.value[n].set(x + Math.sin(t.olhar || 0) * f, H.em(x, z) + 1, z + Math.cos(t.olhar || 0) * f, l.abre * 1.15); u.luzCor.value[n].set(l.cor); n++; });
     u.nLuz.value = n;
     gl.setRenderTarget(alvo); gl.render(scene, camera); gl.setRenderTarget(null);
     if (!leve) { const auto = gl.autoClear; gl.autoClear = false; brilhar(); gl.autoClear = auto; u.tBri.value = B.u[0].texture; } u.bri.value = leve ? 0 : 0.11;

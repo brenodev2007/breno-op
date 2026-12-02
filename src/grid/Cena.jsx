@@ -2,7 +2,8 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line, PerformanceMonitor, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import Boneco, { celulaParaMundo, LuzViva, GRAVIDADE_PADRAO } from './Boneco.jsx';
+import Boneco, { celulaParaMundo, AquecerLanternas, GRAVIDADE_PADRAO } from './Boneco.jsx';
+import { LuzMovel, LuzesMao } from './LuzesMao.jsx';
 import { CenarioPronto } from './Presets.jsx';
 import Construcao from './Pecas.jsx';
 import Fumaca from './Fumaca.jsx';
@@ -10,17 +11,19 @@ import { useArquivo } from './arquivoLocal.js';
 import { bloqueios, caminho, alcance } from './mapas.js';
 import { casasDaPeca, casasDePonte, casasInternas, centroDaPeca } from './construcao.js';
 import { criarAltura, acertar, sobe } from './relevo.js';
+import { CATALOGO } from './catalogo.js';
 import { CLIMAS } from './clima.js';
 import Clima from './Clima.jsx';
 import { iniciarLeve, preferenciaLeve } from './leve.js';
 import { CINE, criarTrilho, suave } from './cinema.js';
 import { Vento } from './vento.js';
-import { MeuCursor, Cursores } from './Cursores.jsx';
 import { Apontador, Setas } from './Apontar.jsx';
 import { ACESAS } from './Fogos.jsx';
 import { somPerto } from './somAmbiente.js';
 import { Rastros } from './Rastros.jsx';
 import { usePrefsMesa, lerPrefs } from './prefsMesa.js';
+import './luzRapida.js';
+import { fumacaViva } from './lanterna.js';
 import { falhaLuz, forcaHorror } from './horror.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
 import { Fogo } from './Kit.jsx';
@@ -123,7 +126,7 @@ function Tocha({ luz, cols, rows, H, onClicar }) {
     <group position={[x, H.em(x, z), z]} onPointerDown={(e) => { if (onClicar) { e.stopPropagation(); onClicar(luz.id); } }}>
       <mesh castShadow position={[0, 0.35, 0]}><cylinderGeometry args={[0.035, 0.05, 0.7, 8]} /><meshStandardMaterial color="#3b2a1c" roughness={0.9} /></mesh>
       <Fogo p={[0, 0.98, 0]} s={0.5} />
-      <LuzViva raio={luz.raio || 5} cor={cor} altura={0.85} tremula={cor === '#ffb35c'} forca={1.2} />
+      <LuzMovel raio={luz.raio || 5} cor={cor} p={[0, 0.85, 0]} tremula={cor === '#ffb35c'} forca={7.2} />
     </group>
   );
 }
@@ -342,8 +345,29 @@ function OuvidoPerto({ tab, internas, cols, rows }) {
   return null;
 }
 
+// casas cobertas agora. O que a fumaça volta a cobrir só deixa de ser desenhado depois que ela fechou de verdade
+function useCobertas(fechadas) {
+  const [v, setV] = useState(fechadas);
+  useEffect(() => {
+    if (v === fechadas) return undefined;
+    const resta = new Set([...v].filter((k) => fechadas.has(k)));
+    if (resta.size < v.size) { setV(resta.size === fechadas.size ? fechadas : resta); return undefined; }
+    const t = setTimeout(() => setV(fechadas), 1500); return () => clearTimeout(t);
+  }, [v, fechadas]);
+  return v;
+}
+// espera o mapa da sessão ser escolhido: antes a cena era montada duas vezes (a do mapa vazio e a certa)
+const baixar = (tab) => new Set((tab.pecas || []).map((q) => q.k)).forEach((k) => { if (CATALOGO[k] && !CATALOGO[k].ger && CATALOGO[k].tipo !== 'animais' && CATALOGO[k].tipo !== 'casas') useGLTF.preload(`${import.meta.env.BASE_URL}pecas/${k}.glb`); });
+export default function Cena(p) { const [ok, setOk] = useState(false), r = useRef(); r.current = p.tab; useEffect(() => { const t = setTimeout(() => { baixar(r.current); setOk(true); }, 150); return () => clearTimeout(t); }, []); return ok ? <CenaPronta {...p} /> : null; }
+// ao trocar de mapa a placa de vídeo é mantida (com tudo que ela já preparou); só a câmera vai para o mapa novo
+function CameraDoMapa({ maior, rows }) {
+  const { camera, controls } = useThree(), antes = useRef(maior + 'x' + rows);
+  useEffect(() => { if (antes.current === maior + 'x' + rows || !controls) return; antes.current = maior + 'x' + rows; camera.position.set(maior * 0.08, maior * 0.33, rows * 0.8); controls.target.set(0, 0, 0); controls.update(); }, [camera, controls, maior, rows]);
+  return null;
+}
+
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-export default function Cena({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose, onCursor, cursores = null, corMao}) {
+function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose }) {
   const prefs = usePrefsMesa();
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
@@ -383,7 +407,7 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   };
   const bloq = useMemo(() => bloqueios(tab), [tab.preset, tab.muros, tab.pecas, tab.agua, tab.aguaAndar]); // eslint-disable-line react-hooks/exhaustive-deps
   const semMato = useMemo(() => (internas.size ? new Set([...bloq, ...internas.keys()]) : bloq), [bloq, internas]);
-  const escondidas = useMemo(() => (verNevoa === 'mestre' ? null : new Set(tab.nevoa || [])), [verNevoa, tab.nevoa]);
+  const cobertas = useCobertas(fumacaViva(tab).fechadas), escondidas = verNevoa === 'mestre' ? null : cobertas;
   const seguido = tab.tokens.find((t) => t.id === seguirId);
   const passo = (dx, dz) => {
     if (!seguido || !podeMover(seguido)) return;
@@ -517,12 +541,13 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
   const corCasa = ferramenta === 'nevoa+' ? '#6b4fb8' : ferramenta === 'nevoa-' ? '#7dff9b' : ferramenta === 'area' ? '#d9b46a' : ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
 
   return (
-    <Canvas key={cols + 'x' + rows + (leve ? 'L' : '')} shadows={!leve} dpr={Math.min(leve ? Math.min(dpr, 1) : dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: !leve, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
+    <Canvas key={leve ? 'L' : 'C'} shadows={!leve} dpr={Math.min(leve ? Math.min(dpr, 1) : dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: !leve, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
       onPointerMissed={() => { if (!ferramenta) onSelecionar(null); }}>
       <color attach="background" args={[amb.fundo]} />
       <ReflexoCeu amb={amb} forca={amb.reflexo * 1.9 * brilho} />
       <Ceu amb={amb} ambNome={tab.ambiente || 'dia'} panorama={tab.panorama} giro={tab.panoGiro || 0} />
-      {!tab.preset && <Suspense fallback={null}>{natural(tab.piso || 'folhas') && <Rasteira H={H} cols={cols} rows={rows} pisos={tab.pisos} agua={tab.agua} clima={tab.clima} dens={(tab.vegeta ?? 1) * (leve ? 0.3 : 1)} bloq={semMato} />}{(tab.mataDens ?? 1) > 0 && natural(tab.piso || 'folhas') && <MataLonge H={H} cols={cols} rows={rows} clima={tab.clima} dens={(tab.mataDens ?? 1) * (leve ? 0.4 : 1)} tipo={tab.mataTipo} />}</Suspense>}
+      <CameraDoMapa maior={maior} rows={rows} />
+      {!tab.preset && <Suspense key={chaveCena} fallback={null}>{natural(tab.piso || 'folhas') && <Rasteira H={H} cols={cols} rows={rows} pisos={tab.pisos} agua={tab.agua} clima={tab.clima} dens={(tab.vegeta ?? 1) * (leve ? 0.3 : 1)} bloq={semMato} />}{(tab.mataDens ?? 1) > 0 && natural(tab.piso || 'folhas') && <MataLonge H={H} cols={cols} rows={rows} clima={tab.clima} dens={(tab.mataDens ?? 1) * (leve ? 0.4 : 1)} tipo={tab.mataTipo} />}</Suspense>}
       <Vento clima={tab.clima} forca={tab.vento ?? 1} vel={tab.ventoVel ?? 1} respira={tab.respira ?? 1} />
       <Clima tipo={tab.clima} H={H} cols={cols} rows={rows} escuro={escuro} leve={leve} />
       <PerformanceMonitor bounds={() => [38, 56]} flipflops={4} onDecline={() => { setDpr((d) => Math.max(0.7, d - 0.2)); setSombra(1024); subidas.current = 0; if (!leve && ++quedas.current >= 3) mudarLeve(true); }} onIncline={() => { setDpr((d) => Math.min(1.5, d + 0.2)); quedas.current = 0; if (leve && ++subidas.current >= 4 && Date.now() - desde.current > 45000) mudarLeve(false); }} />
@@ -533,11 +558,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       <Abalo />
       <hemisphereLight args={[amb.hemi || '#d8d2c2', amb.hemiBaixo || '#3a3128', amb.ceu * brilho * cl.ceu]} />
       <directionalLight castShadow position={amb.solPos.map((v) => v * maior)} intensity={amb.forca * brilho * cl.sol} color={amb.sol}
-        key={sombra} shadow-mapSize={[sombra, sombra]} shadow-normalBias={0.04} shadow-camera-near={1} shadow-camera-far={maior * 3} shadow-camera-left={-maior * 0.65} shadow-camera-right={maior * 0.65} shadow-camera-top={maior * 0.65} shadow-camera-bottom={-maior * 0.65} shadow-bias={-0.0003} />
+        key={sombra + ':' + maior} shadow-mapSize={[sombra, sombra]} shadow-normalBias={0.04} shadow-camera-near={1} shadow-camera-far={maior * 3} shadow-camera-left={-maior * 0.65} shadow-camera-right={maior * 0.65} shadow-camera-top={maior * 0.65} shadow-camera-bottom={-maior * 0.65} shadow-bias={-0.0003} />
       <ambientLight intensity={0.08 * brilho} />
 
       {/* chão: recebe cliques, movimento do cursor e o arrasto dos bonecos */}
-      <Terreno H={H} cols={cols} rows={rows} piso={tab.preset ? 'folhas' : tab.piso || 'folhas'} clima={tab.clima} sumir={tab.panorama && (tab.entorno || 'plano') === 'plano' ? 26 : 0} position={[0, tab.preset ? -0.08 : 0, 0]}
+      <Terreno key={'t' + chaveCena} H={H} cols={cols} rows={rows} piso={tab.preset ? 'folhas' : tab.piso || 'folhas'} clima={tab.clima} sumir={tab.panorama && (tab.entorno || 'plano') === 'plano' ? 26 : 0} position={[0, tab.preset ? -0.08 : 0, 0]}
         onClick={clicarChao} onPointerMove={mover} onPointerDown={apertar} onDoubleClick={(e) => { e.stopPropagation(); const c = celulaDe(e.point); if (c && onPing && !ferramenta) onPing(c); }} onPointerOut={() => { if (!arrasto) setHover(null); }} />
       {tab.mapa && <Suspense fallback={null}><ChaoMapa url={tab.mapa} cols={cols} rows={rows} H={H} /></Suspense>}
       {tab.mapa3d && (
@@ -551,11 +576,11 @@ export default function Cena({ tab, selecionado, podeMover, souDono, onSeleciona
       {(marcos || []).map((m) => { const [x, z] = celulaParaMundo(m.x, m.z, cols, rows); return <group key={m.id} position={[x, chao(x, z) + 0.06, z]}><mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><ringGeometry args={[0.3, 0.46, 32]} /><meshBasicMaterial color="#7fd3ff" transparent opacity={0.8} depthWrite={false} /></mesh><Html position={[0, 0.3, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: 'none' }}><div className="g-marco">{m.nome}</div></Html></group>; })}
       <Marcas marcas={limpo ? null : tab.marcas} cols={cols} rows={rows} chao={chao} />
       <Pings pings={pings} cols={cols} rows={rows} chao={chao} />
-      {onCursor && <MeuCursor onCursor={onCursor} />}
-      <Rastros tab={tab} H={H} cols={cols} rows={rows} chao={chao} leve={leve} />
-      {cursores && <Cursores fonte={cursores} corMao={corMao} tokens={tab.tokens} cols={cols} rows={rows} chao={chao} />}
-      <Construcao tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.ganho || 1} />
-      <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} escuro={escuro} amb={amb} leve={leve} />
+      <LuzesMao leve={leve} />
+      <AquecerLanternas />
+      <Rastros key={'r' + chaveCena} tab={tab} H={H} cols={cols} rows={rows} chao={chao} leve={leve} />
+      <Construcao key={'c' + chaveCena} tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} escuro={escuro} abertas={abertas} espia={espia} leve={leve} ganho={amb.ganho || 1} />
+      <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} escuro={escuro} amb={amb} leve={leve} chave={chaveCena} />
       {tab.grade !== false && !limpo && <LinhasGrid cols={cols} rows={rows} escuro={escuro} H={H} />}
 
       {(tab.luzes || []).slice(0, 10).map((l) => <Tocha key={l.id} luz={l} cols={cols} rows={rows} H={H} onClicar={ferramenta === 'luz' ? onLuz : null} />)}

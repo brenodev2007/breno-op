@@ -1,6 +1,6 @@
 import { emitirPasso } from './Rastros.jsx';
-import { Component, Suspense, useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF, useTexture, useAnimations } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone as clonarComEsqueleto } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -9,6 +9,7 @@ import { acesa } from './lanterna.js';
 import { poseDeitada } from './relevo.js';
 import { useArquivo } from './arquivoLocal.js';
 import { RITMO } from './vento.js';
+import { LuzMovel } from './LuzesMao.jsx';
 
 // Converte célula do grid → posição no mundo (centro da célula)
 export const celulaParaMundo = (x, z, cols, rows) => [x - cols / 2 + 0.5, z - rows / 2 + 0.5];
@@ -172,7 +173,7 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       {token.lanterna && !caido && <Suspense fallback={null}><LanternaNaMao token={token} escala={escala} /></Suspense>}
 
       {/* luz carregada (tocha, lanterna) */}
-      {token.luz > 0 && <LuzViva raio={token.luz} cor={token.luzCor || '#ffb35c'} altura={1.1 * escala} tremula={(token.luzCor || '#ffb35c') === '#ffb35c'} />}
+      {token.luz > 0 && <LuzMovel raio={token.luz} cor={token.luzCor || '#ffb35c'} p={[0, 1.1 * escala, 0]} tremula={(token.luzCor || '#ffb35c') === '#ffb35c'} />}
 
       {verNome && token.tipo !== 'objeto' && <Html position={[0, caido ? 0.5 : (ALTURA_BASE + 0.15) * escala, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <div className={'g-rotulo' + (meu ? ' meu' : '') + (token.tipo === 'npc' ? ' npc' : '') + (caido ? ' caido' : '') + (agiu ? ' agiu' : '') + (token.oculto ? ' oculto' : '')}>
@@ -188,9 +189,6 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
 const PECA = { lampiao: ['vintage_oil_lamp', 0.5], lanterna: ['vintage_flashlight', 0.74] };
 function LanternaNaMao({ token, escala }) {
   const l = acesa(token), tipo = token.lanterna.tipo;
-  const alvo = useMemo(() => new THREE.Object3D(), []);
-  const facho = useRef();
-  useEffect(() => { if (facho.current) facho.current.target = alvo; }, [alvo, l]);
   return (
     <group scale={escala}>
       {tipo === 'tocha' ? (
@@ -200,15 +198,32 @@ function LanternaNaMao({ token, escala }) {
           {l && <><mesh position={[0, 0.47, 0]}><sphereGeometry args={[0.05, 12, 10]} /><meshBasicMaterial color="#ffd27a" /></mesh><mesh position={[0, 0.55, 0]}><coneGeometry args={[0.045, 0.2, 10]} /><meshBasicMaterial color="#ff8a2a" transparent opacity={0.85} /></mesh></>}
         </group>
       ) : <NaMao k={PECA[tipo][0]} s={PECA[tipo][1]} tipo={tipo} />}
-      {l && !l.cone && <group position={[0.3, 0, 0.15]}><LuzViva raio={l.alcance * 1.5} cor={l.cor} altura={l.altura + 0.15} forca={l.forca} tremula={tipo === 'tocha'} /></group>}
-      {l && l.cone && <><primitive object={alvo} position={[0, 0.1, 6]} /><spotLight ref={facho} position={[0.28, 0.72, 0.3]} color={l.cor} intensity={l.forca} angle={l.cone * 1.05} penumbra={0.45} distance={l.alcance * 1.6} decay={1.4} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0005} /><mesh position={[0.28, 0.6, 0.3]}><sphereGeometry args={[0.03, 10, 8]} /><meshBasicMaterial color="#ffffff" /></mesh></>}
+      {l && !l.cone && <LuzMovel key="p" p={[0.3, l.altura + 0.15, 0.15]} raio={l.alcance * 1.5} cor={l.cor} forca={l.forca * 6} tremula={tipo === 'tocha'} />}
+      {l && l.cone && <><LuzMovel key="f" p={[0.28, 0.72, 0.3]} cor={l.cor} forca={l.forca} cone={l.cone} raio={l.alcance} tremula={false} /><mesh position={[0.28, 0.6, 0.3]}><sphereGeometry args={[0.03, 10, 8]} /><meshBasicMaterial color="#ffffff" /></mesh></>}
     </group>
   );
 }
-function NaMao({ k, s, tipo }) {
+function NaMao({ k, s, tipo, sempre }) {
   const { scene } = useGLTF(import.meta.env.BASE_URL + 'pecas/' + k + '.glb');
-  const o = useMemo(() => { const c = scene.clone(true); c.traverse((m) => { if (m.isMesh) m.castShadow = true; }); return c; }, [scene]);
+  const o = useMemo(() => { const c = scene.clone(true); c.traverse((m) => { if (m.isMesh) { m.castShadow = true; if (sempre) m.frustumCulled = false; } }); return c; }, [scene, sempre]);
   return <primitive object={o} scale={s} position={tipo === 'lampiao' ? [0.3, 0.16, 0.12] : [0.28, 0.55, 0.16]} />;
+}
+
+// os modelos das lanternas são preparados em segundo plano, depois que a mesa abriu: acender não espera nada
+// e quem entra não espera por eles
+export function AquecerLanternas() {
+  const [vez, setVez] = useState(false);
+  useEffect(() => { let t = 0; const f = (e) => { if (e.detail) t = setTimeout(() => setVez(true), 600); }; window.addEventListener('rpg:cena', f); return () => { clearTimeout(t); window.removeEventListener('rpg:cena', f); }; }, []);
+  return vez ? <Suspense fallback={null}><Morno /></Suspense> : null;
+}
+function Morno() {
+  const g = useRef(), { gl, scene, camera } = useThree();
+  useEffect(() => {
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), antes = gl.getRenderTarget(), o = g.current; let vivo = true; // mesmas condições do desenho de verdade
+    o.visible = true; gl.setRenderTarget(rt); const p = gl.compileAsync(o, camera, scene); gl.setRenderTarget(antes); o.visible = false; p.catch(() => {}).then(() => { if (vivo && g.current) g.current.visible = true; rt.dispose(); });
+    return () => { vivo = false; };
+  }, [gl, scene, camera]);
+  return <group ref={g} visible={false} position={[0, -60, 0]} scale={0.001}><NaMao k={PECA.lampiao[0]} s={1} tipo="lampiao" sempre /><NaMao k={PECA.lanterna[0]} s={1} tipo="lanterna" sempre /></group>;
 }
 
 // Luz pontual que pode tremular como fogo

@@ -174,7 +174,7 @@ export default function Controles({ tab, editar, visual, limparOrfao = () => {},
                   <button type="button" role="radio" aria-checked={ferramenta === 'nevoa-'} className={ferramenta === 'nevoa-' ? 'on' : ''} onClick={() => setFerramenta(ferramenta === 'nevoa-' ? null : 'nevoa-')}>Revelar</button>
                 </div>
                 <span className="muted small">Escolha o pincel e arraste sobre as casas. Os jogadores não veem nada embaixo da fumaça. Botão direito ainda move a câmera.</span>
-                <label className="flex nowrap" style={{ gap: 8 }}><input type="checkbox" className="chk" checked={!!tab.fogLanterna} onChange={(e) => { const v = e.target.checked; editar((n) => { n.fogLanterna = v; }); }} />Permitir que as lanternas dissipem a fumaça</label>
+                <label className="flex nowrap" style={{ gap: 8 }}><input type="checkbox" className="chk" checked={!!tab.fogLanterna} onChange={(e) => { const v = e.target.checked; editar((n) => { n.fogLanterna = v; }); }} />A luz dos personagens abre a fumaça em volta (ela fecha de novo atrás deles)</label>
                 <div className="flex">
                   <button type="button" className="btn sm" onClick={() => editar((n) => { n.nevoa = []; for (let x = 0; x < n.cols; x++) for (let z = 0; z < n.rows; z++) n.nevoa.push(x + ',' + z); })}>Cobrir tudo</button>
                   <button type="button" className="btn sm" onClick={() => editar((n) => { n.nevoa = []; })}>Revelar tudo</button>

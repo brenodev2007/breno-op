@@ -30,6 +30,10 @@ export function alvoDoRaio(tab, H, chao, o, d) {
 }
 
 // Com a ferramenta ligada, clicar (ou segurar e arrastar) manda a seta para todos
+// cor fixa de cada pessoa (a mesma em todas as telas)
+const CORES = ['#ff7a59', '#4fc3f7', '#ffd54f', '#81c784', '#ba68c8', '#f06292', '#4db6ac', '#ffb74d', '#9fa8ff', '#e57373'];
+export function corDe(id = '') { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return CORES[h % CORES.length]; }
+
 export function Apontador({ ativo, onApontar, H, tab, chao }) {
   const { camera, gl } = useThree();
   const v = useRef(null); v.current = { onApontar, H, tab, chao };

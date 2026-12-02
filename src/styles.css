@@ -1456,9 +1456,6 @@ body.modo-leve .tt-cinema-tela::after{display:none}
 .tt-ab-pular{position:absolute;right:16px;top:70px;pointer-events:auto}
 
 /* mãozinha de cada pessoa na mesa */
-.g-mao{position:relative;display:flex;align-items:flex-start;gap:2px;transform:translate(-6px,-4px);pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
-.g-mao svg{fill:var(--cor);stroke:#111;stroke-width:1.2;stroke-linejoin:round;flex-shrink:0}
-.g-mao span{margin-top:18px;padding:2px 8px;border-radius:99px;background:var(--cor);color:#111;font:700 12px Barlow,sans-serif;white-space:nowrap}
 
 .tt-cor-mao{display:inline-block;width:14px;height:14px;flex-shrink:0;border-radius:50%;border:2px solid rgba(255,255,255,.75);background:#7fd36b;box-sizing:border-box}
 label.tt-cor-mao{cursor:pointer;width:18px;height:18px;pointer-events:auto}
@@ -1608,3 +1605,23 @@ a.ficha-token:hover .ficha-token-prev{border-color:var(--gold)}
 @keyframes tt-soma{0%{transform:scale(1.35);color:#ffd27a}100%{transform:none}}
 .tt.filme .tt-teste{top:calc(clamp(44px,11.5vh,130px) + 12px);background:none;border-color:transparent;text-shadow:0 1px 10px #000}
 @media (max-width:900px){.tt-teste{top:auto;bottom:150px}.tt.com-painel .tt-teste{display:none}}
+
+/* direção do mestre no modo cinema */
+.tt-direcao{position:absolute;left:50%;bottom:calc(clamp(44px,11.5vh,130px) + 14px);transform:translateX(-50%);z-index:61;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:calc(100vw - 24px);opacity:0;pointer-events:none;transition:opacity .35s}
+.tt-direcao.on,.tt-direcao:focus-within{opacity:1;pointer-events:auto}
+.tt-direcao nav{display:flex;gap:4px;padding:5px;border-radius:99px;background:rgba(10,12,13,.82);border:1px solid rgba(255,255,255,.16)}
+.tt-direcao nav button{display:flex;align-items:center;gap:8px;padding:10px 16px;border:0;border-radius:99px;background:none;color:#ece6d6;font:600 14px Barlow,sans-serif;white-space:nowrap;cursor:pointer}
+.tt-direcao nav button:hover{background:rgba(255,255,255,.09)}
+.tt-direcao nav button[aria-expanded=true]{background:#d9b46a;color:#171310}
+.tt-direcao nav i{min-width:20px;padding:1px 6px;border-radius:99px;background:#8f2f22;color:#fff;font:700 12px Barlow,sans-serif;text-align:center}
+.tt-direcao-caixa{display:flex;flex-direction:column;gap:10px;width:min(460px,calc(100vw - 24px));max-height:min(46vh,420px);overflow:auto;padding:16px;border-radius:12px;background:rgba(14,16,17,.94);border:1px solid rgba(255,255,255,.14);color:#ece6d6}
+.tt-direcao-caixa p{margin:0}
+.tt-direcao-caixa ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tt-direcao-caixa li{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px}
+.tt-direcao-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.tt-direcao-grade .btn{white-space:normal}
+.tt-direcao.on~.tt-sair-cinema{opacity:1;pointer-events:auto}
+@media (max-width:560px){.tt-direcao nav button{padding:10px;font-size:13px}}
+@media (prefers-reduced-motion:reduce){.tt-direcao{transition:none}}
+.ms-arte.brejo{background-size:cover;background-position:center;background-color:#16241f;background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-brejo.webp)}
+body:has(.tt.filme) .undo-toast{display:none}

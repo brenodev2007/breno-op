@@ -71,7 +71,7 @@ function laje(sem, r0 = 1.6, h = 0.09) {
 const Laje = ({ sem = 1, r = 1.6, h = 0.06, p = [0, 0, 0], rot = [0, 0, 0] }) => <mesh geometry={laje(sem, r, h)} material={matPedra('#ffe9c4', 0.18)} position={p} rotation={rot} castShadow receiveShadow />;
 
 // ---------- madeira contorcida ----------
-function tubo(pts, r0, r1, seg, lados, nos = 0) {
+export function tubo(pts, r0, r1, seg, lados, nos = 0) {
   const c = new THREE.CatmullRomCurve3(pts), f = c.computeFrenetFrames(seg, false), P = [], N = [], U = [], I = [], len = c.getLength();
   for (let i = 0; i <= seg; i++) { const t = i / seg, o = c.getPointAt(t), r = (r0 + (r1 - r0) * Math.pow(t, 0.75)) * (1 + nos * Math.sin(t * 31 + r0 * 90) * Math.sin(t * 13)); for (let j = 0; j <= lados; j++) { const a = (j / lados) * 6.283, n = f.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(f.binormals[i], Math.sin(a)); P.push(o.x + n.x * r, o.y + n.y * r, o.z + n.z * r); N.push(n.x, n.y, n.z); U.push((j / lados) * 2 * Math.max(0.35, r0 * 4), t * len * 0.9); } }
   for (let i = 0; i < seg; i++) for (let j = 0; j < lados; j++) { const a = i * (lados + 1) + j, b = a + lados + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
@@ -93,7 +93,7 @@ function contorcida({ sem, alt, raio, fios, giro, inclina, abre, finos, leve }) 
       const b = pts[0].clone(), s = V(Math.cos(a0), 0, Math.sin(a0)); // raízes
       gs.push(tubo([b.clone().add(V(0, 0.4, 0)), b.clone().addScaledVector(s, raio * 0.7).setY(0.12), b.clone().addScaledVector(s, raio * 1.8).add(V(r() - 0.5, 0, r() - 0.5)).setY(0.03), b.clone().addScaledVector(s, raio * 2.8).add(V((r() - 0.5) * 1.4, 0, (r() - 0.5) * 1.4)).setY(-0.12)], raio * 0.36, 0.03, leve ? 3 : 12, leve ? 3 : 6, 0.12));
     }
-    return mergeGeometries(gs.map((g) => g.toNonIndexed()));
+    return mergeGeometries(gs);
   });
 }
 const casca = (cor = '#5f6a60') => mat('casca', 1, 1, { color: cor });

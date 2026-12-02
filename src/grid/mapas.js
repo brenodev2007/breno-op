@@ -81,6 +81,7 @@ const calcularBloqueios = (tab) => (tab.muros || tab.agua || (tab.pecas || []).l
 const npc = (nome, cor, x, z, extra = {}) => ({ nome, cor, x, z, pele: (nome.length * 3) % 5, ...extra });
 export const MAPAS = {
   afogados: { nome: 'Pântano dos Afogados', desc: 'Uma ilha podre cercada de pântano, com a pira acesa no centro', editavel: true, cols: 76, rows: 62, ambiente: 'pantano', brilho: 1.25, som: 'pantano', entrada: [38, 53], npcs: [] },
+  brejo: { nome: 'Brejo Sem Fundo', desc: 'Só água parada, troncos velhos e névoa', editavel: true, cols: 84, rows: 66, ambiente: 'pantano', brilho: 0.95, som: 'pantano', entrada: [42, 60], npcs: [] },
   vila: { nome: 'Vila medieval', desc: 'Vilarejo de palha entre montanhas: praça, roças, cemitério, rio e mata', editavel: true, cols: 92, rows: 72, ambiente: 'entardecer', brilho: 1.1, som: 'vila', entrada: [46, 66], npcs: [npc('Aldeão', '#7a5233', 46, 37, { porte: 1.15 }), npc('Vigia', '#4a4a52', 47, 31), npc('Ferreiro', '#3c3a38', 60, 42)] },
   arquivo: { nome: 'Arquivo da investigação', desc: 'Escritório, sala, enfermaria e garagem', editavel: true, cols: 38, rows: 26, ambiente: 'noite', brilho: 1.6, som: 'zumbido', entrada: [18, 23], npcs: [npc('Arquivista', '#5a5a5a', 7, 8)] },
   taverna: { nome: 'Taverna', desc: 'Salão amplo com balcão, lareira e escada', cols: 32, rows: 24, ambiente: 'interior', som: 'taverna', entrada: [15, 22],

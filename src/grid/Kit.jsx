@@ -10,13 +10,16 @@ import { sorteio } from './mapas.js';
 // ---------- materiais PBR fotografados (ambientCG, CC0; em public/texturas) ----------
 const FOTO = { calcamento: 'pedra', terra: 'folhas', xadrez: 'azulejo', metalico: 'metal' };
 const TOM = { 'tabuas-62-40-25': ['madeira', '#a08a74'], 'tabuas-70-46-30': ['madeira', '#c9b299'], papel: ['papel', '#8a5b64'], ladrilho: ['concreto', '#c8ccd0'], casca: ['casca', '#8c7a66'], grama: ['grama', '#b9b598'], 'pedra-128-126-118': ['rocha', '#d0ccc2'] };
-const carregador = new THREE.TextureLoader();
+// a foto é decodificada fora da página (não trava); onde o navegador não sabe fazer isso, carrega do jeito comum
+const DIRETO = typeof createImageBitmap === 'function' && typeof navigator !== 'undefined' && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+let carregador;
+const carregar = (url, pronto) => { carregador = carregador || (DIRETO ? new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : new THREE.ImageLoader()); carregador.load(url, pronto); };
 const PROVISORIA = { c: '#77706a', n: '#8080ff', r: '#e6e6e6' };
 const provisoria = (canal) => { const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = PROVISORIA[canal]; g.fillRect(0, 0, 4, 4); return c; };
 const fotos = {};
 export function foto(nome, canal, rx, ry) {
   const k = nome + '_' + canal;
-  if (!fotos[k]) { const f = (fotos[k] = { copias: [], ok: false }); f.t = carregador.load(import.meta.env.BASE_URL + 'texturas/' + k + '.webp', () => { f.ok = true; f.copias.forEach((c) => c.dispose()); f.copias.forEach((c) => { c.needsUpdate = true; }); }); f.t.image = provisoria(canal); }
+  if (!fotos[k]) { const f = (fotos[k] = { copias: [], ok: false }); f.t = new THREE.Texture(provisoria(canal)); f.t.flipY = !DIRETO; carregar(import.meta.env.BASE_URL + 'texturas/' + k + '.webp', (img) => { f.ok = true; f.t.image = img; f.copias.forEach((c) => c.dispose()); f.copias.forEach((c) => { c.needsUpdate = true; }); }); }
   const f = fotos[k], t = f.t.clone(); // as cópias dividem a mesma imagem na placa de vídeo
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (canal === 'c') t.colorSpace = THREE.SRGBColorSpace;
   f.copias.push(t); t.needsUpdate = true;

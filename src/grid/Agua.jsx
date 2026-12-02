@@ -10,10 +10,11 @@ let ondas;
 export function normalOndas() {
   if (ondas) return ondas;
   const n = 256, r = sorteio(63), w = Array.from({ length: 48 }, () => [Math.round((r() - 0.5) * 30), Math.round((r() - 0.5) * 30), r() * 6.28]), d = new Uint8Array(n * n * 4);
+  const DX = new Float32Array(n * n), DY = new Float32Array(n * n), A = new Float32Array(n * n);
+  // a soma das ondas sai de tabelas de seno por linha e por coluna (dez vezes mais rápido que calcular cada ponto)
+  w.forEach(([a, b, f]) => { const k = 1 / (3 + Math.hypot(a, b)), tab = (c, o) => { const s = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const q = ((c * i) / n) * 6.2832 + o; s[i * 2] = Math.sin(q); s[i * 2 + 1] = Math.cos(q); } return s; }, X = tab(a, f), Y = tab(b, 0); for (let y = 0, i = 0; y < n; y++) { const sy = Y[y * 2] * k, cy = Y[y * 2 + 1] * k; for (let x = 0; x < n; x++, i++) { const sx = X[x * 2], cx = X[x * 2 + 1], co = cx * cy - sx * sy; DX[i] += a * co; DY[i] += b * co; A[i] += sx * cy + cx * sy; } } });
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let dx = 0, dy = 0, h = 0;
-    w.forEach(([a, b, f]) => { const q = ((a * x + b * y) / n) * 6.2832 + f, k = 1 / (3 + Math.hypot(a, b)); dx += a * Math.cos(q) * k; dy += b * Math.cos(q) * k; h += Math.sin(q) * k; });
-    const i = (y * n + x) * 4; d[i] = Math.max(0, Math.min(255, 128 + dx * 7)); d[i + 1] = Math.max(0, Math.min(255, 128 + dy * 7)); d[i + 2] = 235; d[i + 3] = Math.max(0, Math.min(255, 128 + h * 60));
+    const j = y * n + x, dx = DX[j], dy = DY[j], h = A[j], i = j * 4; d[i] = Math.max(0, Math.min(255, 128 + dx * 7)); d[i + 1] = Math.max(0, Math.min(255, 128 + dy * 7)); d[i + 2] = 235; d[i + 3] = Math.max(0, Math.min(255, 128 + h * 60));
   }
   ondas = new THREE.DataTexture(d, n, n); ondas.wrapS = ondas.wrapT = THREE.RepeatWrapping; ondas.magFilter = THREE.LinearFilter; ondas.minFilter = THREE.LinearMipmapLinearFilter; ondas.generateMipmaps = true; ondas.anisotropy = 8; ondas.needsUpdate = true;
   return ondas;

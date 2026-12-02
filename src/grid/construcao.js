@@ -93,6 +93,33 @@ function obra() {
   };
 }
 export const BASES = {
+  // só água e árvores: canais tortos entre a mata alagada e um lago no meio, com a árvore mais velha
+  brejo: () => {
+    const o = obra(), W = 84, D = 66, por = o.por; Object.assign(o.t, { piso: 'lama', entorno: 'pantano', entAlt: 0.4, mataDens: 2.6, mataTipo: 'retorcida', vegeta: 0, clima: 'mofo', tom: 'musgo' });
+    o.agua('pantano', 0, 0, W - 1, D - 1);
+    let sm = 4421; const rnd = () => { sm = (sm * 16807) % 2147483647; return (sm - 1) / 2147483646; };
+    // por onde se anda: o canal da chegada, o lago e os braços que saem dele
+    const vias = [[42, 64, 40, 52, 3], [40, 52, 45, 44, 2.6], [45, 44, 42, 33, 3], [42, 33, 24, 37, 2.2], [24, 37, 12, 49, 2.2], [42, 33, 60, 27, 2.2], [60, 27, 73, 14, 2.4], [42, 33, 33, 18, 2.1], [33, 18, 14, 13, 2.2], [60, 27, 68, 47, 2.1], [33, 18, 50, 8, 1.9], [68, 47, 55, 57, 1.9]];
+    const clareiras = [[42, 31, 8.5, 6.5], [12, 50, 5, 4.5], [73, 13, 5, 4.5], [14, 12, 5, 4], [69, 48, 4.6, 4.2], [50, 7, 3.6, 3], [42, 60, 4, 3.4]];
+    const livre = (x, z) => { const X = x + Math.sin(z * 0.33) * 1.2, Z = z + Math.cos(x * 0.29) * 1.1; return Math.max(...vias.map(([a, b, c, d, l]) => { const q = Math.max(0, Math.min(1, ((X - a) * (c - a) + (Z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))); return l - Math.hypot(X - a - (c - a) * q, Z - b - (d - b) * q); }), ...clareiras.map(([a, b, rx, rz]) => (1 - Math.hypot((x - a) / rx, (z - b) / rz)) * rx)); };
+    const ocup = [], cabe = (x, z, d) => ocup.every(([a, b, q]) => Math.hypot(a - x, b - z) >= (d + q) / 2), ok = (x, z) => x > 2 && z > 2 && x < W - 3 && z < D - 3;
+    const marco = (k, x, z, g, e, d = 3) => { por(k, x, z, g, e); ocup.push([x, z, d]); };
+    // as árvores mais velhas: a maior no meio do lago, as outras no fim de cada braço
+    marco('arvore_gigante', 42, 28, 0, { s: 2.1 }, 8); marco('arvore_figueira', 10, 52, 135, { s: 1.5 }, 5); marco('arvore_gigante', 76, 11, -55, { s: 1.45 }, 5); marco('arvore_figueira', 11, 10, 50, { s: 1.5 }, 5); marco('arvore_gigante', 72, 50, -115, { s: 1.3 }, 5); marco('arvore_figueira', 50, 4, 0, { s: 1.2 }, 4); marco('arvore_gigante', 37, 46, 95, { s: 1.1 }, 4); marco('arvore_figueira', 50, 38, -100, { s: 1.15 }, 4);
+    [[35, 25, 20], [51, 26, 200], [16, 46, 90], [69, 17, 30], [18, 16, 250], [64, 45, 140], [47, 52, 310]].forEach(([x, z, g], i) => marco('arvore_cipos', x, z, g, { s: 1.05 + (i % 3) * 0.15 }, 4));
+    // a mata alagada: beira dos canais mais rala, o resto fechado
+    const KS = ['cipreste', 'mangue', 'cipreste_torto', 'arvore_contorcida', 'cipreste', 'arvore_garra', 'mangue', 'arvore_espiral', 'cipreste', 'arvore_partida'];
+    for (let t = 0, n = 0; t < 6000 && n < 300; t++) { const x = 3 + Math.floor(rnd() * (W - 6)), z = 3 + Math.floor(rnd() * (D - 6)), l = livre(x, z), d = l > -2.5 ? 2.6 : 3.1; if (l > -1.2 || !ok(x, z) || !cabe(x, z, d)) continue; const k = KS[n % KS.length], gr = l < -4; marco(k, x, z, rnd() * 360, { s: /cipreste/.test(k) ? (gr ? 1.05 : 0.8) + rnd() * 0.45 : 0.8 + rnd() * 0.5 }, d); n++; }
+    // raízes que furam a água e troncos caídos: não fecham a passagem
+    for (let t = 0, n = 0; t < 4000 && n < 80; t++) { const x = 3 + Math.floor(rnd() * (W - 6)), z = 3 + Math.floor(rnd() * (D - 6)), l = livre(x, z); if (l > 0.4 || l < -4 || !cabe(x, z, 1.4)) continue; ocup.push([x, z, 1]); por(['joelhos_raiz', 'joelhos_raiz', 'raiz_arco', 'joelhos_raiz', 'tronco_fino'][n % 5], x, z, rnd() * 360, { s: 0.8 + rnd() * 0.7, ...(n % 5 === 4 ? { y: 0.28 } : {}) }); n++; }
+    for (let t = 0, n = 0; t < 3000 && n < 34; t++) { const x = 3 + Math.floor(rnd() * (W - 6)), z = 3 + Math.floor(rnd() * (D - 6)), l = livre(x, z); if (l > 0 || l < -3 || !cabe(x, z, 1.6)) continue; ocup.push([x, z, 1]); por('vinhas_negras', x, z, rnd() * 360, { s: 0.9 + rnd() * 0.5, y: 0.3 }); n++; }
+    // o que se mexe: mãos, corpos, bolhas, brilhos frios e névoa
+    [[39, 35], [46, 34], [36, 30], [44, 44], [27, 37], [14, 48], [66, 21], [34, 20], [18, 13], [67, 44], [41, 55]].forEach(([x, z], i) => { por('maos_afogadas', x, z, i * 67, { y: 0.3 }); if (i % 2) por('bolhas', x + 1, z + 1, 0, { y: 0.3 }); });
+    [[47, 31, 40], [30, 36, 200], [70, 16, 100], [12, 47, 300]].forEach(([x, z, g]) => por('afogado', x, z, g, { y: 0.33 })); [[38, 27, 30], [16, 14, 60], [66, 47, 250]].forEach(([x, z, g]) => por('afogado_erguido', x, z, g, { y: 0.25 }));
+    [[35, 35], [49, 30], [43, 50], [43, 33], [13, 49], [74, 14], [20, 40], [66, 22], [26, 16], [70, 44], [12, 46]].forEach(([x, z]) => por('fogo_fatuo', x, z, 0, { y: 0.35 }));
+    [[36, 34], [48, 28], [42, 57], [16, 45], [70, 18], [24, 16], [64, 40], [28, 36], [54, 12]].forEach(([x, z], i) => por('bruma', x, z, i * 50, { s: 1.25, y: 0.35 })); [[22, 24], [60, 18], [58, 48], [26, 52], [78, 34]].forEach(([x, z], i) => por('nuvem_grande', x, z, i * 70, { y: 0.4 })); [[40, 38], [14, 50], [72, 16]].forEach(([x, z]) => por('esporos', x, z, 0, { y: 0.4 })); [[37, 52], [52, 33], [30, 22], [62, 24]].forEach(([x, z], i) => por('corvo', x, z, i * 80, { y: 0.1, s: 1.15 }));
+    return o.t;
+  },
   afogados: () => {
     const o = obra(); Object.assign(o.t, { piso: 'terra', entorno: 'pantano', entAlt: 1, mataDens: 2, mataTipo: 'retorcida', vegeta: 1, clima: 'mofo' });
     const W = 76, D = 62, CX = 38, CZ = 30, cx = 24, ang = (x, z) => Math.atan2(z - CZ, x - CX), por = o.por;

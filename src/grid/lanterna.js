@@ -1,11 +1,12 @@
 import { MAN, RUA, LAB } from './mapas.js';
 
-// Lanternas: iluminam o escuro e, se o mestre permitir, dissipam a fumaça aos poucos.
+// Lanternas: iluminam o escuro e, se o mestre permitir, abrem a fumaça em volta. A fumaça não é apagada do mapa:
+// fecha de novo atrás de quem anda. alcance: até onde a luz chega; abre: até onde ela vence a fumaça.
 // token.lanterna = { tipo, ligada }
 export const LANTERNAS = {
-  tocha: { nome: 'Tocha', epoca: 'medieval', alcance: 5, cor: '#ff9a45', altura: 1.0, forca: 2.6 },
-  lampiao: { nome: 'Lampião', epoca: 'medieval', alcance: 6, cor: '#ffc27a', altura: 0.5, forca: 2.4 },
-  lanterna: { nome: 'Lanterna', epoca: 'contemporânea', alcance: 10, cone: Math.PI / 6, cor: '#eaf2ff', altura: 0.8, forca: 60 }
+  tocha: { nome: 'Tocha', epoca: 'medieval', alcance: 5, abre: 2.6, cor: '#ff9a45', altura: 1.0, forca: 2.6 },
+  lampiao: { nome: 'Lampião', epoca: 'medieval', alcance: 6, abre: 3, cor: '#ffc27a', altura: 0.5, forca: 2.4 },
+  lanterna: { nome: 'Lanterna', epoca: 'contemporânea', alcance: 10, abre: 4.6, cone: Math.PI / 6, cor: '#eaf2ff', altura: 0.8, forca: 60 }
 };
 export const acesa = (t) => (t.lanterna && t.lanterna.ligada && LANTERNAS[t.lanterna.tipo]) || null;
 
@@ -26,15 +27,29 @@ function ve(op, x0, z0, x1, z1) {
   }
   return true;
 }
-// casas com fumaça que a lanterna alcança, das mais próximas para as mais distantes
-export function revelaveis(tab, t) {
-  const l = acesa(t); if (!l || !(tab.nevoa || []).length) return [];
-  const op = opacos(tab), o = t.olhar || 0, r = [];
-  tab.nevoa.forEach((k) => {
-    const [x, z] = k.split(',').map(Number), dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz);
-    if (d > l.alcance) return;
-    if (l.cone && d > 1.5) { const a = Math.atan2(dx, dz) - o; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > l.cone) return; }
-    if (ve(op, t.x, t.z, x, z)) r.push([d, k]);
-  });
-  return r.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+// quanto cada casa está aberta (0 a 1) pela luz deste boneco
+export function aberturas(tab, t, op = opacos(tab)) {
+  const l = acesa(t), r = {}; if (!l) return r;
+  const o = t.olhar || 0, n = Math.ceil(l.abre + 1);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const x = t.x + i, z = t.z + j, d = Math.hypot(i, j); if (x < 0 || z < 0 || x >= tab.cols || z >= tab.rows) continue;
+    let a = Math.max(0, Math.min(1, l.abre + 0.5 - d));
+    if (l.cone && d > 1.5) { const g = Math.atan2(i, j) - o; a *= Math.max(0, Math.min(1, (l.cone + 0.22 - Math.abs(Math.atan2(Math.sin(g), Math.cos(g)))) / 0.22)); }
+    if (a > 0 && ve(op, t.x, t.z, x, z)) r[x + ',' + z] = a;
+  }
+  return r;
+}
+// a fumaça deste instante: o que o mestre cobriu, menos o que as luzes estão abrindo agora.
+// Guarda o último resultado: só refaz a conta se uma luz andou ou o mestre mexeu na fumaça.
+const VAZIO = { abertas: {}, fechadas: new Set() };
+const prontas = []; // a mesa e a cena perguntam com listas de bonecos diferentes
+export function fumacaViva(tab) {
+  const nevoa = tab.nevoa; if (!nevoa || !nevoa.length) return VAZIO;
+  const luzes = tab.fogLanterna ? (tab.tokens || []).filter(acesa) : [], k = tab.cols + 'x' + tab.rows + (tab.preset || '') + luzes.map((t) => [t.x, t.z, (t.olhar || 0).toFixed(2), t.lanterna.tipo].join()).join(';');
+  const ja = prontas.find((p) => p.nevoa === nevoa && p.muros === tab.muros && p.k === k); if (ja) return ja.v;
+  const abertas = {}, op = luzes.length ? opacos(tab) : null;
+  luzes.forEach((t) => Object.entries(aberturas(tab, t, op)).forEach(([c, a]) => { abertas[c] = Math.max(abertas[c] || 0, a); }));
+  const v = { abertas, fechadas: new Set(nevoa.filter((c) => !(abertas[c] >= 0.5))) };
+  prontas.unshift({ nevoa, muros: tab.muros, k, v }); prontas.length = Math.min(prontas.length, 4);
+  return v;
 }

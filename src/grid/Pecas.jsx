@@ -11,6 +11,7 @@ import { Lote, aplicarClima, materialChao, natural } from './Terreno.jsx';
 import { ELEMENTOS as EL } from './Elementos.jsx';
 import { ALDEIA } from './Aldeia.jsx';
 import { LUZ_NUVEM, PANTANO, TextoPlaca, VIVOS_PANTANO } from './Pantano.jsx';
+import { BREJO } from './Brejo.jsx';
 import { CASAS, fogosDe, moveisDe } from './Casas.jsx';
 import { Fogo, Relogio, foto, matPuro } from './Kit.jsx';
 import Fundido from './Fundir.jsx';
@@ -18,9 +19,11 @@ import { Fagulhas, Luzes } from './Fogos.jsx';
 import { ANIMAIS, Animal } from './Animais.jsx';
 import { useArquivo } from './arquivoLocal.js';
 
-const ELEMENTOS = { ...EL, ...ALDEIA, ...PANTANO, ...CASAS };
+const ELEMENTOS = { ...EL, ...ALDEIA, ...PANTANO, ...BREJO, ...CASAS };
 // estes se mexem ou usam linhas/brilhos: continuam um a um
 const VIVOS = new Set([...VIVOS_PANTANO, 'fogo_fatuo', 'nevoa_baixa', 'nevoa_toxica', 'tentaculos', 'casulo', 'olhos', 'portal', 'teia', 'ritual_sangue', 'ritual_brilho', 'ritual_velas']);
+// nomes que mudaram: mapas já salvos mostram a peça de hoje
+const ANTIGAS = { arvore: 'conifera', arvore_grito: 'arvore_gigante', arvore_lamento: 'arvore_figueira', arvore_pendurados: 'arvore_cipos' };
 const CONIFERA = { conifera: [1, 0], conifera_alta: [1.5, 0], conifera_jovem: [0.55, 0], conifera_esguia: [1.2, 1] };
 
 // Piso, paredes e elementos dos mapas montados pelo mestre
@@ -163,7 +166,7 @@ function Construcao({ tab, H, pecaSel, onPegar, escondidas, movendo, escuro, abe
   const { cols, rows } = tab, clima = tab.clima;
   const muros = useMemo(() => (escondidas && tab.muros ? Object.fromEntries(Object.entries(tab.muros).filter(([k]) => !escondidas.has(k))) : tab.muros), [tab.muros, escondidas]);
   // o que está na fumaça nem é desenhado para o jogador; o elemento arrastado segue o cursor
-  const vistas = useMemo(() => (tab.pecas || []).filter((p) => !(escondidas && escondidas.has(p.x + ',' + p.z))).map((p) => ({ ...p, k: p.k === 'arvore' ? 'conifera' : p.k })), [tab.pecas, escondidas]);
+  const vistas = useMemo(() => (tab.pecas || []).filter((p) => !(escondidas && escondidas.has(p.x + ',' + p.z))).map((p) => ({ ...p, k: ANTIGAS[p.k] || p.k })), [tab.pecas, escondidas]);
   const pecas = useMemo(() => (movendo ? vistas.map((p) => (p.id === movendo.id ? { ...p, x: movendo.x, z: movendo.z } : p)) : vistas), [vistas, movendo]);
   const pos = useMemo(() => (p) => { if (p._p) return p._p; const c = CATALOGO[p.k], [x, z] = celulaParaMundo(...centroDaPeca(p), cols, rows); return [x, (c && c.ponte ? H.solo(x, z) : H.em(x, z)) + (p.y || 0), z]; }, [H, cols, rows]);
   const grupos = useMemo(() => { const g = {}; pecas.forEach((p) => { if (CATALOGO[p.k] && !ELEMENTOS[p.k] && !CONIFERA[p.k] && !ANIMAIS[p.k]) (g[p.k] = g[p.k] || []).push(p); if (ELEMENTOS[p.k + '_topo']) moveisDe(p, pos(p)).forEach((q) => (g[q.k] = g[q.k] || []).push(q)); }); return Object.entries(g); }, [pecas, pos]);
