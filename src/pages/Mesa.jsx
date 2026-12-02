@@ -771,7 +771,8 @@ function Tabuleiro(props) {
       </header>
       {erro && <div className="backup-banner tt-erro" role="alert"><span>{erro}</span><button type="button" className="btn sm" onClick={limparErro}>Ok</button></div>}
 
-      <Carregando />
+      {/* cortina fechada: o jogador não monta a cena, então o aviso de "pronta" nunca viria */}
+      {(!cortina || euMestre) && <Carregando />}
       {grupo && (
         <aside className="tt-painel" aria-label={grupo[1]}>
           <div className="tt-painel-topo"><button type="button" className="btn sm" onClick={voltarPainel}>← Voltar</button><b className="disp">{grupo[1]}</b><button type="button" className="x" aria-label="Fechar painel" onClick={() => { setFerramenta(null); setPendente(null); setPondo(null); setAba(null); }}>✕</button></div>
