@@ -6,3 +6,4 @@
 [] - Arrumar display do lesão de traumas
 [] - O mestre nao consegue ver os players quando a névoa ta ativa
 [] - Travar de fazer dois movimentos (apertar W e D o personagem volta pra traas ou teleporta)
+[] - melhorar fogo tocha
