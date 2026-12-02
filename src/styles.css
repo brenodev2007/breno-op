@@ -1368,7 +1368,12 @@ body.modo-leve .g-giro,body.modo-leve .tt-bandeja{backdrop-filter:none}
 .ms-joga b.disp{font-size:22px}
 .mais{position:relative}.mais summary{list-style:none;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line3);border-radius:6px;cursor:pointer;font-size:20px}.mais summary::-webkit-details-marker{display:none}
 .mais>div{position:absolute;right:0;top:44px;z-index:9;min-width:190px;display:flex;flex-direction:column;background:var(--panel2);border:1px solid var(--line3);border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
-.mais>div button{padding:11px 14px;background:none;border:0;color:var(--tx);font:inherit;text-align:left;cursor:pointer}.mais>div button:hover{background:var(--bg2)}.mais>div .perigo{color:var(--err)}
+.mais>div{padding:4px}
+.mais>div button{padding:10px 12px;background:none;border:0;border-radius:6px;color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:background .12s}
+.mais>div button:hover,.mais>div button:focus-visible{background:color-mix(in srgb,var(--tx) 9%,transparent);outline:none}
+.mais>div .perigo{color:var(--err);margin-top:4px;position:relative}
+.mais>div .perigo::before{content:'';position:absolute;left:-4px;right:-4px;top:-3px;border-top:1px solid var(--line3)}
+.mais>div .perigo:hover,.mais>div .perigo:focus-visible{background:color-mix(in srgb,var(--err) 14%,transparent)}
 .mais-pers summary{cursor:pointer;padding:8px 0}
 .passos-inicio{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0;padding:0;counter-reset:p}.passos-inicio li{counter-increment:p;list-style:none;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:20px;background:var(--panel);border:1px solid var(--line2);border-radius:10px}.passos-inicio li::before{content:counter(p);font:400 28px 'Special Elite',monospace;color:var(--gold)}
 @media (max-width:860px){.home-dupla,.passos-inicio{grid-template-columns:1fr}.cod-rapido{margin-left:0;flex-wrap:wrap}.home-agora-acoes{width:100%}.home-agora-acoes .btn{flex:1}.home-linha{flex-wrap:wrap}}

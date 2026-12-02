@@ -1,5 +1,5 @@
 import { EntrarMesa, sairOuApagar } from '../components/CampanhaBar.jsx';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SISTEMA, uid, nomeCompleto } from '../store.js';
 import { Avatar } from '../ui.jsx';
 import InstalarApp from '../components/InstalarApp.jsx';
@@ -11,7 +11,17 @@ export default function Inicio(props) {
   return props.modo === 'mestre' ? <DoMestre {...props} /> : <DoJogador {...props} />;
 }
 
-const Menu = ({ rotulo, children }) => <details className="mais"><summary aria-label={rotulo} title={rotulo}>⋯</summary><div onClick={(e) => { e.currentTarget.parentElement.open = false; }}>{children}</div></details>;
+// Menu "⋯": fecha ao escolher, ao clicar fora ou com Esc
+function Menu({ rotulo, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const fora = (e) => { const d = ref.current; if (d && d.open && !d.contains(e.target)) d.open = false; };
+    const esc = (e) => { const d = ref.current; if (e.key === 'Escape' && d && d.open) { d.open = false; d.querySelector('summary').focus(); } };
+    document.addEventListener('pointerdown', fora); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', fora); document.removeEventListener('keydown', esc); };
+  }, []);
+  return <details className="mais" ref={ref}><summary aria-label={rotulo} title={rotulo}>⋯</summary><div onClick={(e) => { e.currentTarget.parentElement.open = false; }}>{children}</div></details>;
+}
 
 // Mestre: as campanhas dele. Escolher uma leva direto para as sessões e mapas dela.
 function DoMestre({ db, setDb, nuvem, camp }) {
