@@ -1,4 +1,4 @@
-import { PERICIAS_BASE, PRONTOS } from './data.js';
+import { PERICIAS_BASE } from './data.js';
 import { apagarDado, gravarDado, lerDado } from './armazem.js';
 
 const KEY = 'grimorio:v1';
@@ -47,16 +47,8 @@ export function loadDB() {
   let db = { ativo: null, lista: [] };
   try { const r = lerDado(KEY); if (r) db = JSON.parse(r); } catch (e) { /* sem storage */ }
   db = migrar(db);
-  // Na primeira vez, já deixa a ficha do Irmão Cavan pronta no sistema
-  if (!db.seeded) {
-    db.seeded = true;
-    if (!db.lista.some((c) => c.id === 'cavan')) {
-      const cavan = Object.assign(vazio(), clone(PRONTOS.find((p) => p.nome === 'Cavan')), { id: 'cavan', campanhaId: db.campanhaAtiva });
-      cavan.notas = [{ id: 1, tag: 'Histórico', titulo: 'Quem é o Irmão Cavan', texto: 'Irmão do Mosteiro do Olmo Cinzento. Professor, erudito e curandeiro da vila.' }];
-      db.lista.push(cavan);
-    }
-    if (!db.ativo) db.ativo = 'cavan';
-  }
+  // começa sem nenhum personagem: o jogador cria o seu (ou escolhe um pronto) quando quiser
+  db.seeded = true;
   return db;
 }
 

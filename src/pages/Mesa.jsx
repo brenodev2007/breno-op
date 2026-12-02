@@ -541,6 +541,7 @@ function Tabuleiro(props) {
   const visiveis = euMestre && !cinema ? tabCheio.tokens : tab.tokens.filter((t) => souDono(t) || (euMestre && t.tipo === 'pj') || (!nevoaSet.has(t.x + ',' + t.z) && (euMestre || visivelNaCasa(tab, t, abertasL))));
   const tokensVivos = { ...tab, tokens: visiveis.map((t) => (t.ref && vivo[t.ref] ? { ...t, ...vivo[t.ref] } : t)) };
   const combate = tab.combate && tab.combate.ativo ? tab.combate : null;
+  const cortina = !!tab.cortina; // mestre monta a cena sem os jogadores verem
   const agiram = new Set(combate ? combate.agiram || [] : []);
   const onlineIds = new Set(aoVivo.online.filter((o) => !o.espera).map((o) => o.id));
 
@@ -697,7 +698,9 @@ function Tabuleiro(props) {
           {vidaBaixa > 0 && <div className="horror-camada tema-vida" aria-hidden="true" style={{ '--v': vidaBaixa.toFixed(2) }} />}
           {sanBaixa > 0 && <div className="horror-camada tema-sanidade" aria-hidden="true" style={{ '--s': sanBaixa.toFixed(2) }} />}
           {pavor > 0 && <div className="horror-camada horror-pavor" aria-hidden="true" style={{ '--pavor': Math.min(1, pavor / 12) }} />}
-          <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
+          {cortina && !euMestre && <div className="tt-cortina" role="status"><i className="e" /><i className="d" /><span><b className="disp">A cortina está fechada</b><span className="small">O mestre está preparando a cena. Ela abre em instantes.</span></span></div>}
+          {euMestre && !cinema && <div className={'tt-cortina-mestre' + (cortina ? ' on' : '')}>{cortina && <span className="small"><b>Cortina fechada.</b> Os jogadores não veem o mapa: monte a cena à vontade.</span>}<button type="button" className={'btn sm' + (cortina ? ' solid' : '')} onClick={() => editar((n) => { n.cortina = !n.cortina; })}>{cortina ? 'Abrir cortina' : 'Fechar cortina'}</button></div>}
+          {(!cortina || euMestre) && <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
             limpo={cinema} filme={filme} espia={euMestre && !cinema} abertas={abertasL.join(' ')} marcos={euMestre && !cinema && aba === 'lugares' ? [...(tab.entrada ? [{ id: 'ent', x: tab.entrada[0], z: tab.entrada[1], nome: 'Chegada' }] : []), ...pessoas.filter((p) => (tab.lugares || {})[p.ref] && !tab.tokens.some((t) => t.ref === p.ref)).map((p) => ({ id: p.ref, ...tab.lugares[p.ref], nome: p.nome }))] : null}
             onGirar={girarT} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
             ferramenta={euMestre || ferramenta === 'colocar' || ferramenta === 'apontar' ? ferramenta : null} setas={Object.values(setas)} onApontar={ferramenta === 'apontar' ? apontar : null} verCasas={verCasas} verNomes={verNomes} onPose={enviarPose} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
@@ -705,7 +708,7 @@ function Tabuleiro(props) {
             verNevoa={euMestre && !cinema ? 'mestre' : 'jogador'}
             onPing={(c) => pode('ping') && aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
             onLuz={(id) => editar((n) => { n.luzes = (n.luzes || []).filter((l) => l.id !== id); })}
-            onErroMapa={() => dialog.avisar({ titulo: 'Cenário 3D não carregou', mensagem: 'O arquivo pode estar corrompido ou o link expirou.' })} />
+            onErroMapa={() => dialog.avisar({ titulo: 'Cenário 3D não carregou', mensagem: 'O arquivo pode estar corrompido ou o link expirou.' })} />}
 
           {combate && (
             <div className="sessao-combate" role="status">
@@ -783,7 +786,8 @@ function Tabuleiro(props) {
             </> : <button type="button" className="btn solid" onClick={irCriar}>Criar personagem</button>)}
             {aba === 'lanterna' && (meuToken ? <Lanterna token={meuToken} onMudar={lanterna} /> : <p className="muted small" style={{ margin: 0 }}>Entre no mapa para usar uma lanterna.</p>)}
             {aba === 'construir' && <Construir tab={tab} editar={editar} ferramenta={ferramenta} setFerramenta={setFerramenta} obra={obra} setObra={setObra} pecaSel={pecaSel} setPecaSel={setPecaSel} pecaAtiva={pecaAtiva} tirarPeca={tirarComAviso} naNuvem={naNuvem} eu={eu} />}
-            {aba === 'mesa' && <ListaMesa tab={tokensVivos} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
+            {aba === 'mesa' && cortina && !euMestre && <p className="muted small" style={{ margin: 0 }}>A cortina está fechada.</p>}
+            {aba === 'mesa' && !(cortina && !euMestre) && <ListaMesa tab={tokensVivos} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
             {(aba === 'pedidos' || aba === 'pedir') && <Pedidos perm={perm} sessao={sessao} mestre={euMestre} />}
             {aba === 'pedir' && <PedirPermissao perm={perm} pedir={pedir} tokens={visiveis.filter((t) => !souDono(t))} legado={sessao.legado} />}
             {aba === 'boneco' && !euMestre && sessao.id && perm.paraMim.some((p) => p.estado === 'aceito') && <Pedidos perm={perm} sessao={sessao} mestre={false} soPermitidos />}
