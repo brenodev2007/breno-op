@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { LUZ } from './luzCeu.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { HDRIS, LUZ } from './luzCeu.js';
 import { sorteio } from './mapas.js';
 
 // Luz das chamas. Um número fixo de luzes pula para as fontes mais próximas de onde a câmera olha, então o mapa
@@ -83,16 +84,21 @@ export function Fagulhas({ fontes, leve }) {
   return <><Camada fogos={fogos} n={16} tipo={0} leve={leve} /><Camada fogos={fogos} n={7} tipo={1} leve={leve} /></>;
 }
 
-// reflexo do céu deste ambiente (antes era o de um estúdio, igual em todo mapa)
+// fotos HDRI reais (já normalizadas): baixadas uma vez só, quando o ambiente que as usa aparece
+const fotos = {}, VAZIA = new THREE.DataTexture(new Uint8Array(4), 1, 1); VAZIA.needsUpdate = true;
+let prontas = 0;
+const pedirFoto = (k) => { if (fotos[k]) return; const f = (fotos[k] = { t: null }); new RGBELoader().load(`${import.meta.env.BASE_URL}panoramas/hdri-${k}.hdr`, (t) => { t.wrapS = THREE.RepeatWrapping; f.t = t; prontas++; }, undefined, () => { /* sem a foto, fica o céu calculado */ }); };
+// reflexo do céu deste ambiente: a cor vem do ambiente e o detalhe, da foto
 export function ReflexoCeu({ leve }) {
   const { gl, scene } = useThree(), refaz = useRef(null), visto = useRef('');
   useEffect(() => {
-    const c = new THREE.Scene(), u = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, s: { value: new THREE.Color() }, d: { value: new THREE.Vector3() }, f: { value: 1 } }, m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: u,
-      vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 v; uniform vec3 a,b,c,s,d; uniform float f; void main(){ vec3 n = normalize(v); vec3 k = mix(b*1.5, a*1.3, smoothstep(0.,.65,n.y)); k = mix(k, c*.55, smoothstep(.03,-.12,n.y)); float q = max(dot(n,d),0.); k += s*f*(pow(q,220.)*16. + pow(q,18.)*.75); gl_FragColor = vec4(k,1.); }' });
+    const c = new THREE.Scene(), u = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, s: { value: new THREE.Color() }, d: { value: new THREE.Vector3() }, f: { value: 1 }, w: { value: new THREE.Vector4() }, dentro: { value: 0 }, h0: { value: VAZIA }, h1: { value: VAZIA }, h2: { value: VAZIA }, h3: { value: VAZIA } }, m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: u,
+      vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 v; uniform vec3 a,b,c,s,d; uniform float f, dentro; uniform vec4 w; uniform sampler2D h0,h1,h2,h3; void main(){ vec3 n = normalize(v); vec3 k = mix(b*1.5, a*1.3, smoothstep(0.,.65,n.y)); k = mix(k, c*.55, smoothstep(.03,-.12,n.y)); float W = dot(w, vec4(1.)); if (W > .001) { vec2 e = vec2(atan(n.z,n.x)*.1591549+.5, asin(clamp(n.y,-1.,1.))*.3183099+.5); vec3 h = (texture2D(h0,e).rgb*w.x + texture2D(h1,e).rgb*w.y + texture2D(h2,e).rgb*w.z + texture2D(h3,e).rgb*w.w)/W, md = mix(b*1.5, a*1.3, .5); vec3 L = mix(vec3(dot(md, vec3(.2126,.7152,.0722))), md, .5); k = mix(k, h*L, .65*min(W,1.)*mix(smoothstep(-.1,.05,n.y), 1., dentro)); } float q = max(dot(n,d),0.); k += s*f*(pow(q,220.)*16. + pow(q,18.)*.75); gl_FragColor = vec4(k,1.); }' });
     const g = new THREE.SphereGeometry(20, 40, 24); c.add(new THREE.Mesh(g, m));
     const pm = new THREE.PMREMGenerator(gl); let rt = null;
     refaz.current = () => {
-      u.a.value.copy(LUZ.topo); u.b.value.copy(LUZ.fundo); u.c.value.copy(LUZ.base); u.s.value.copy(LUZ.sol); u.d.value.copy(LUZ.solPos).normalize(); u.f.value = LUZ.forca;
+      u.a.value.copy(LUZ.topo); u.b.value.copy(LUZ.fundo); u.c.value.copy(LUZ.base); u.s.value.copy(LUZ.sol); u.d.value.copy(LUZ.solPos).normalize(); u.f.value = LUZ.forca; u.dentro.value = LUZ.dentro;
+      HDRIS.forEach((h, i) => { const t = fotos[h] && fotos[h].t; u['h' + i].value = t || VAZIA; u.w.value.setComponent(i, t ? LUZ['h_' + h] : 0); });
       const velho = rt; rt = pm.fromScene(c, 0.02); scene.environment = rt.texture; if (velho) velho.dispose();
     };
     visto.current = '';
@@ -101,7 +107,8 @@ export function ReflexoCeu({ leve }) {
   // o reflexo é caro: durante a passagem, refaz em poucas etapas
   useFrame(() => {
     scene.environmentIntensity = LUZ.reflexo * 1.9 * LUZ.brilho;
-    const k = LUZ.vez + ':' + Math.floor(LUZ.k * (leve ? 6 : 24));
+    HDRIS.forEach((h) => { if (LUZ['h_' + h] > 0) pedirFoto(h); });
+    const k = prontas + ':' + LUZ.vez + ':' + Math.floor(LUZ.k * (leve ? 6 : 24));
     if (refaz.current && k !== visto.current) { visto.current = k; refaz.current(); }
   }, -0.9);
   return null;
