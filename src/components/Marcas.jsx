@@ -31,18 +31,20 @@ export default function Marcas({ c, mudar }) {
   };
 
   const Item = ({ m }) => (
-    <div className={'marca fade' + (m.curada ? ' curada' : '')}>
-      <span className={'tipo-tag ' + m.tipo}>{m.tipo === 'trauma' ? 'Trauma' : 'Lesão'}</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <b>{m.nome}</b>
-        {m.efeito && <div className="muted small">{m.efeito}</div>}
-        {m.atr && m.passos ? <div className="small neg-t">{m.passos} passo{Math.abs(m.passos) > 1 ? 's' : ''} em {m.atr === 'Todos' ? 'todos os testes' : 'testes de ' + m.atr}</div> : null}
-        <div className="muted" style={{ fontSize: 11 }}>{m.quando}{m.curadaEm ? ' · curada em ' + m.curadaEm : ''}</div>
+    <div className={'marca fade ' + m.tipo + (m.curada ? ' curada' : '')}>
+      <div className="marca-topo">
+        <span className={'tipo-tag ' + m.tipo}>{m.tipo === 'trauma' ? 'Trauma' : 'Lesão'}</span>
+        <b className="marca-titulo">{m.nome}</b>
       </div>
-      <div className="flex nowrap" style={{ gap: 4 }}>
-        {!m.curada && <button type="button" className="btn sm" onClick={() => setForm({ ...m })}>Editar</button>}
-        <button type="button" className="btn sm" onClick={() => curar(m)}>{m.curada ? 'Reabrir' : 'Curar'}</button>
-        <button type="button" className="x" aria-label={'Apagar ' + m.nome} onClick={() => apagar(m)}>✕</button>
+      {m.efeito && <p className="marca-efeito">{m.efeito}</p>}
+      {m.atr && m.passos ? <span className="marca-pena">{m.passos} passo{Math.abs(m.passos) > 1 ? 's' : ''} em {m.atr === 'Todos' ? 'todos os testes' : 'testes de ' + m.atr}</span> : null}
+      <div className="marca-rodape">
+        <span className="muted small">{m.quando}{m.curadaEm ? ' · curada em ' + m.curadaEm : ''}</span>
+        <span className="marca-acoes">
+          {!m.curada && <button type="button" className="btn sm" onClick={() => setForm({ ...m })}>Editar</button>}
+          <button type="button" className="btn sm" onClick={() => curar(m)}>{m.curada ? 'Reabrir' : 'Curar'}</button>
+          <button type="button" className="btn sm danger" aria-label={'Apagar ' + m.nome} onClick={() => apagar(m)}>Apagar</button>
+        </span>
       </div>
     </div>
   );

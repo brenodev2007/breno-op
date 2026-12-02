@@ -27,6 +27,7 @@ import { fumacaViva } from './lanterna.js';
 import { falhaLuz, forcaHorror } from './horror.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
 import { Fogo } from './Kit.jsx';
+import { ChamaTocha } from './ChamaTocha.jsx';
 import { ReflexoCeu } from './Fogos.jsx';
 
 export const METROS_POR_CASA = 1.5;
@@ -125,7 +126,8 @@ function Tocha({ luz, cols, rows, H, onClicar }) {
   return (
     <group position={[x, H.em(x, z), z]} onPointerDown={(e) => { if (onClicar) { e.stopPropagation(); onClicar(luz.id); } }}>
       <mesh castShadow position={[0, 0.35, 0]}><cylinderGeometry args={[0.035, 0.05, 0.7, 8]} /><meshStandardMaterial color="#3b2a1c" roughness={0.9} /></mesh>
-      <Fogo p={[0, 0.98, 0]} s={0.5} />
+      <mesh position={[0, 0.74, 0]} castShadow><cylinderGeometry args={[0.07, 0.045, 0.12, 8]} /><meshStandardMaterial color="#2a1d13" roughness={0.95} /></mesh>
+      <ChamaTocha p={[0, 0.79, 0]} s={0.55} />
       <LuzMovel raio={luz.raio || 5} cor={cor} p={[0, 0.85, 0]} tremula={cor === '#ffb35c'} forca={7.2} />
     </group>
   );
@@ -233,7 +235,7 @@ function CameraTeclado({ limite, semAndar, onPasso, filme }) {
     if (t.has('d')) mov.add(aux.d); if (t.has('a')) mov.sub(aux.d);
     if (semAndar) { // seguindo: WASD anda com o boneco
       espera.current -= dt;
-      if (mov.lengthSq() && espera.current <= 0) { mov.normalize(); espera.current = 0.27; onPasso(Math.abs(mov.x) > 0.38 ? Math.sign(mov.x) : 0, Math.abs(mov.z) > 0.38 ? Math.sign(mov.z) : 0); }
+      if (mov.lengthSq() && espera.current <= 0) { mov.normalize(); const px = Math.abs(mov.x) > 0.38 ? Math.sign(mov.x) : 0, pz = Math.abs(mov.z) > 0.38 ? Math.sign(mov.z) : 0; espera.current = px && pz ? 0.4 : 0.29; onPasso(px, pz); } // diagonal é mais longa: espera mais para não atropelar
       inercia.set(0, 0, 0);
     } else {
       if (mov.lengthSq()) mov.normalize().multiplyScalar(vel);

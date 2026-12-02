@@ -208,7 +208,8 @@ export default function Ficha({ ativo: c, mudar, salvar, setDb, nuvem }) {
   };
 
   return (
-    <div className={'ficha vida-' + e.vida + (e.mente === 'colapso' ? ' vida-morto' : '')}>
+    <div className={'ficha vida-' + e.vida + (e.mente === 'colapso' ? ' vida-morto' : '') + (+c.pv > 0 && e.pv > 0 && e.pv / c.pv <= 0.5 ? ' tema-vida-baixa' : '') + (+c.pd > 0 && e.pd / c.pd <= 0.5 ? ' tema-san-baixa' : '')}
+      style={{ '--vb': +c.pv > 0 ? Math.max(0, Math.min(1, (0.5 - e.pv / c.pv) / 0.5)).toFixed(2) : 0, '--sb': +c.pd > 0 ? Math.max(0, Math.min(1, (0.5 - e.pd / c.pd) / 0.5)).toFixed(2) : 0 }}>
       {/* ---------- Cabeçalho ---------- */}
       <section className="hero">
         <Avatar c={c} size={96} />

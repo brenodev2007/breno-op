@@ -27,6 +27,21 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
   const canal = useRef(null);
   const relogio = useRef(null);
   const gravando = useRef(false);
+  // movimentos do jogador ainda não confirmados pelo banco: o estado antigo que chega não "puxa o boneco de volta"
+  const pend = useRef({}), voando = useRef({});
+  const sobrepor = (n) => {
+    const ids = Object.keys(pend.current); if (!ids.length || !n || !n.tokens) return n;
+    const agora = Date.now(); let m = null;
+    ids.forEach((id) => {
+      const p = pend.current[id], i = n.tokens.findIndex((k) => k.id === id);
+      if (i < 0 || agora - p.em > 6000) { if (!voando.current[id]) delete pend.current[id]; return; }
+      const k = n.tokens[i];
+      if (k.x === p.x && k.z === p.z) { if (!voando.current[id]) delete pend.current[id]; return; }
+      if (!m) m = { ...n, tokens: [...n.tokens] };
+      m.tokens[i] = { ...k, x: p.x, z: p.z, olhar: p.olhar };
+    });
+    return m || n;
+  };
   const por = useCallback((x) => { const n = compartilhar(tabRef.current, x); tabRef.current = n; setTab(n); }, []);
   const hist = useRef(null); if (!hist.current) hist.current = criarHistorico();
   const [passos, setPassos] = useState({ volta: 0, ida: 0 });
@@ -46,7 +61,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     const agora = Date.now();
     fila.current = fila.current.filter((f) => f.seq > seq && (!f.salvo || agora - f.em < 15000));
     const falta = tabRef.current && enviado.current ? diferenca(enviado.current, tabRef.current) : null;
-    const n = abrir(reaplicar(dados, fila.current));
+    const n = sobrepor(abrir(reaplicar(dados, fila.current)));
     enviado.current = n;
     por(falta ? aplicar(n, falta) : n);
   }, [por]);
@@ -61,6 +76,8 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     gravando.current = false;
     if (error) { setErro('Não foi possível salvar o mapa (' + error.message + '). Tentando de novo…'); setTimeout(gravar, 2500); return; }
     lote.forEach((f) => { f.salvo = true; });
+    // troca de mapa e outras mudanças enormes não cabem na mensagem ao vivo: depois de gravar, manda todos buscarem
+    if (lote.some((f) => f.grande) && canal.current) canal.current.send({ type: 'broadcast', event: 'recarregar', payload: { seq } }).catch(() => {});
     setTimeout(gravar, 120);
   }, [camp.nuvemId]);
   const despachar = useCallback(() => {
@@ -70,7 +87,7 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     const f = { seq: Math.max(Date.now(), seqBanco.current + 1, (fila.current[fila.current.length - 1] || {}).seq + 1 || 0), p, em: Date.now(), salvo: false };
     fila.current.push(f);
     // o canal tem limite por mensagem; mudanças enormes chegam pela gravação
-    if (canal.current && JSON.stringify(p).length < 200000) canal.current.send({ type: 'broadcast', event: 'mud', payload: { seq: f.seq, p } }).catch(() => {});
+    if (canal.current) { if (JSON.stringify(p).length < 200000) canal.current.send({ type: 'broadcast', event: 'mud', payload: { seq: f.seq, p } }).catch(() => {}); else f.grande = true; }
     gravar();
   }, [gravar]);
 
@@ -104,11 +121,12 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     })();
     const ch = supabase.channel('tab-' + camp.nuvemId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tabuleiros', filter: 'campanha_id=eq.' + camp.nuvemId }, (p) => {
-        if (p.new && p.new.dados) receber(p.new.dados);
+        if (p.new && p.new.dados) receber(p.new.dados); else buscar(); // linha grande demais chega sem os dados: busca direto
       })
       .subscribe((s) => { if (s === 'SUBSCRIBED') { if (caiu) buscar(); caiu = false; } else caiu = true; }); // voltou a conexão: pega o que perdeu
     // canal privado: o jogador recebe a mudança antes mesmo de ela ser gravada
     const cv = supabase.channel('mesa:' + camp.nuvemId, { config: { private: true, broadcast: { self: false } } });
+    cv.on('broadcast', { event: 'recarregar' }, () => { buscar(); setTimeout(buscar, 1500); });
     cv.on('broadcast', { event: 'mud' }, ({ payload }) => {
       if (!payload || !payload.p || payload.seq <= seqBanco.current) return;
       fila.current.push({ ...payload, em: Date.now(), salvo: true });
@@ -155,15 +173,24 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
       return n;
     });
     if (!naNuvem) return;
-    let { error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: x, nz: z, nolhar: novoOlhar });
-    // banco sem o 006: só andar ainda funciona (sem guardar para onde olha)
-    const semFuncao = error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message));
-    if (semFuncao && olhar === undefined) ({ error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: x, nz: z }));
-    else if (semFuncao) error = { message: 'Para girar o boneco, rode o supabase/006_girar_boneco.sql no Supabase.' };
-    if (error) {
-      setErro(/não é seu/i.test(error.message) ? 'Você só pode mexer no seu personagem.' : error.message);
-      mudar((t) => { const n = copiaTokens(t); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, antes); return n; });
+    pend.current[id] = { x, z, olhar: novoOlhar, em: Date.now(), antes: (pend.current[id] && pend.current[id].antes) || antes };
+    if (voando.current[id]) return; // já tem um envio a caminho: ele leva o destino mais novo quando terminar
+    voando.current[id] = true;
+    let enviado = null, error = null;
+    while (pend.current[id] && (!enviado || enviado.x !== pend.current[id].x || enviado.z !== pend.current[id].z || enviado.olhar !== pend.current[id].olhar)) {
+      enviado = { ...pend.current[id] };
+      ({ error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: enviado.x, nz: enviado.z, nolhar: enviado.olhar }));
+      // banco sem o 006: só andar ainda funciona (sem guardar para onde olha)
+      const semFuncao = error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message));
+      if (semFuncao) ({ error } = await supabase.rpc('mover_token', { c: camp.nuvemId, t: id, nx: enviado.x, nz: enviado.z }));
+      if (error) break;
     }
+    voando.current[id] = false;
+    if (error) {
+      const volta = (pend.current[id] || {}).antes || antes; delete pend.current[id];
+      setErro(/não é seu/i.test(error.message) ? 'Você só pode mexer no seu personagem.' : error.message);
+      mudar((t) => { const n = copiaTokens(t); const tok = n.tokens.find((k) => k.id === id); if (tok) Object.assign(tok, { x: volta.x, z: volta.z, olhar: volta.olhar }); return n; });
+    } else if (pend.current[id]) pend.current[id].em = Date.now(); // confirmado: o banco logo chega igual
   }, [naNuvem, mestre, editar, mudar, camp.id, camp.nuvemId]);
 
   // girar no lugar (passo em radianos; positivo = sentido anti-horário visto de cima)

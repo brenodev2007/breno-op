@@ -262,6 +262,15 @@ function Tabuleiro(props) {
   const assustar = (efeito, extra) => { const h = { efeito, hid: uid('hr'), ...extra }; aoVivo.enviar('horror', h); editar((n) => { n.horror = { ...h, escuro: efeito === 'blackout' ? !!h.ligado : !!horror.blackout }; }); };
   // pavor do meu personagem: quanto maior o dado, mais forte a vinheta
   const pavor = !euMestre && ativo ? (estadoDe(ativo).pavor || 0) : 0;
+  // tema de vida baixa e sanidade baixa do meu personagem (só na minha tela)
+  const meuEstado = !euMestre && ativo ? estadoDe(ativo) : null;
+  const vidaBaixa = meuEstado && +ativo.pv > 0 ? Math.max(0, Math.min(1, (0.5 - meuEstado.pv / +ativo.pv) / 0.5)) : 0;
+  const sanBaixa = meuEstado && +ativo.pd > 0 ? Math.max(0, Math.min(1, (0.5 - meuEstado.pd / +ativo.pd) / 0.5)) : 0;
+  const seguirRef = useRef(null);
+  useEffect(() => {
+    const f = (e) => { if (e.key.toLowerCase() !== 'c' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.overlay') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return; if (seguirRef.current) { e.preventDefault(); seguirRef.current(); } };
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
+  }, []);
   useEffect(() => aoVivo.ouvir('doc', (p) => { if (p.doc) setDoc(p.doc); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => aoVivo.ouvir('rolagem', (r) => {
     setToastRol(r);
@@ -529,7 +538,7 @@ function Tabuleiro(props) {
   const nevoaSet = fumacaViva(tab).fechadas;
   // telhados abertos: onde está o meu personagem (para o mestre, onde há personagem de jogador ou o boneco escolhido)
   const abertasL = casasAbertas(tab, tabCheio.tokens.filter((t) => (euMestre ? (t.tipo === 'pj' && !cinema) || t.id === sel : souDono(t))));
-  const visiveis = euMestre && !cinema ? tabCheio.tokens : tab.tokens.filter((t) => souDono(t) || (!nevoaSet.has(t.x + ',' + t.z) && (euMestre || visivelNaCasa(tab, t, abertasL))));
+  const visiveis = euMestre && !cinema ? tabCheio.tokens : tab.tokens.filter((t) => souDono(t) || (euMestre && t.tipo === 'pj') || (!nevoaSet.has(t.x + ',' + t.z) && (euMestre || visivelNaCasa(tab, t, abertasL))));
   const tokensVivos = { ...tab, tokens: visiveis.map((t) => (t.ref && vivo[t.ref] ? { ...t, ...vivo[t.ref] } : t)) };
   const combate = tab.combate && tab.combate.ativo ? tab.combate : null;
   const agiram = new Set(combate ? combate.agiram || [] : []);
@@ -652,6 +661,7 @@ function Tabuleiro(props) {
   const tirarPeca = (id) => { editar((n) => { n.pecas = (n.pecas || []).filter((k) => k.id !== id); }); if (pecaSel === id) setPecaSel(null); if (ultima === id) setUltima(null); };
   const tirarComAviso = (id) => { const p = (tab.pecas || []).find((k) => k.id === id); if (!p) return; tirarPeca(id); setPecaTirada({ ...p, nome: (CATALOGO[p.k] || {}).nome || p.nome || 'Elemento' }); };
   const pecaAtiva = construindo ? (tab.pecas || []).find((k) => k.id === (pecaSel || (ferramenta === 'peca' ? ultima : null))) : null;
+  seguirRef.current = (meuToken || (selTok && podeMover(selTok))) ? () => setSeguindo((v) => !v) : null;
   const alvoSeguir = seguindo ? (selTok && podeMover(selTok) ? selTok : meuToken) : null;
   const irCriar = () => { location.hash = '#mesas/' + (camp.nuvemId || camp.id); };
 
@@ -684,6 +694,8 @@ function Tabuleiro(props) {
           {horror.sussurro ? <div key={'s' + horror.sussurro} className="horror-camada horror-sussurro" aria-hidden="true" /> : null}
           {horror.tremor ? <div key={'t' + horror.tremor} className="horror-camada horror-po" aria-hidden="true" /> : null}
           {horror.blackout && <div className={"horror-camada horror-blackout" + (euMestre && !cinema ? " mestre" : "")} aria-hidden="true">{euMestre && <span className="small">Blackout ligado (os jogadores não veem nada)</span>}</div>}
+          {vidaBaixa > 0 && <div className="horror-camada tema-vida" aria-hidden="true" style={{ '--v': vidaBaixa.toFixed(2) }} />}
+          {sanBaixa > 0 && <div className="horror-camada tema-sanidade" aria-hidden="true" style={{ '--s': sanBaixa.toFixed(2) }} />}
           {pavor > 0 && <div className="horror-camada horror-pavor" aria-hidden="true" style={{ '--pavor': Math.min(1, pavor / 12) }} />}
           <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
             limpo={cinema} filme={filme} espia={euMestre && !cinema} abertas={abertasL.join(' ')} marcos={euMestre && !cinema && aba === 'lugares' ? [...(tab.entrada ? [{ id: 'ent', x: tab.entrada[0], z: tab.entrada[1], nome: 'Chegada' }] : []), ...pessoas.filter((p) => (tab.lugares || {})[p.ref] && !tab.tokens.some((t) => t.ref === p.ref)).map((p) => ({ id: p.ref, ...tab.lugares[p.ref], nome: p.nome }))] : null}
@@ -749,7 +761,7 @@ function Tabuleiro(props) {
         <div className="tt-dir">
           <button type="button" onClick={() => setConfig(true)} title="Configurações da mesa" aria-label="Configurações da mesa"><Icone d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></button>
           <button type="button" className={verNomes ? 'on' : ''} aria-pressed={verNomes} onClick={alternarNomes} title={verNomes ? 'Esconder nomes e vida (N)' : 'Mostrar nomes e vida (N)'} aria-label={verNomes ? 'Esconder nomes e vida' : 'Mostrar nomes e vida'}><Icone d={'M3 8h18v8H3zM6 12h7' + (verNomes ? '' : 'M3 21L21 3')} /></button>
-          {(meuToken || (selTok && podeMover(selTok))) && <button type="button" className={seguindo ? 'on' : ''} aria-pressed={seguindo} onClick={() => setSeguindo(!seguindo)} title={seguindo ? 'Câmera livre' : 'Seguir: câmera perto do boneco; WASD anda com ele'} aria-label={seguindo ? 'Câmera livre' : 'Seguir'}><Icone d="M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 22l2-8-3-3 2-5h4l2 4 3 1M14 14l3 8" /></button>}
+          {(meuToken || (selTok && podeMover(selTok))) && <button type="button" className={seguindo ? 'on' : ''} aria-pressed={seguindo} onClick={() => setSeguindo(!seguindo)} title={seguindo ? 'Câmera livre (C)' : 'Seguir: câmera perto do boneco; WASD anda com ele (C)'} aria-label={seguindo ? 'Câmera livre' : 'Seguir'}><Icone d="M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 22l2-8-3-3 2-5h4l2 4 3 1M14 14l3 8" /></button>}
           <button type="button" onClick={alternarSom} aria-pressed={somLigado} title={somLigado ? 'Silenciar (só para você)' : 'Ligar o som'} aria-label={somLigado ? 'Silenciar' : 'Ligar o som'}><Icone d={somLigado ? 'M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14' : 'M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6'} /></button>
           <button type="button" onClick={alternarCheia} title={cheia ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'}><Icone d={cheia ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} /></button>
         </div>
@@ -772,8 +784,9 @@ function Tabuleiro(props) {
             {aba === 'lanterna' && (meuToken ? <Lanterna token={meuToken} onMudar={lanterna} /> : <p className="muted small" style={{ margin: 0 }}>Entre no mapa para usar uma lanterna.</p>)}
             {aba === 'construir' && <Construir tab={tab} editar={editar} ferramenta={ferramenta} setFerramenta={setFerramenta} obra={obra} setObra={setObra} pecaSel={pecaSel} setPecaSel={setPecaSel} pecaAtiva={pecaAtiva} tirarPeca={tirarComAviso} naNuvem={naNuvem} eu={eu} />}
             {aba === 'mesa' && <ListaMesa tab={tokensVivos} sel={sel} setSel={setSel} souDono={souDono} vivo={vivo} />}
-            {aba === 'pedir' && <PedirPermissao perm={perm} pedir={pedir} tokens={visiveis.filter((t) => !souDono(t))} legado={sessao.legado} />}
             {(aba === 'pedidos' || aba === 'pedir') && <Pedidos perm={perm} sessao={sessao} mestre={euMestre} />}
+            {aba === 'pedir' && <PedirPermissao perm={perm} pedir={pedir} tokens={visiveis.filter((t) => !souDono(t))} legado={sessao.legado} />}
+            {aba === 'boneco' && !euMestre && sessao.id && perm.paraMim.some((p) => p.estado === 'aceito') && <Pedidos perm={perm} sessao={sessao} mestre={false} soPermitidos />}
             {aba === 'codigos' && <section className="panel stack s"><span className="plate">Código da mesa</span><div className="ms-cod"><b>{camp.virtual ? '—' : codigoMesa(camp)}</b></div><span className="small">{sessao.id ? 'Sessão aberta: os jogadores entram com este código.' : 'Nenhuma sessão aberta. Inicie uma em Sessões e mapas para os jogadores entrarem.'}</span>{!camp.virtual && <button type="button" className="btn solid" onClick={async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigoMesa(camp)); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1600); } catch { dialog.avisar({ titulo: 'Código da mesa', mensagem: codigoMesa(camp) }); } }}>Copiar código</button>}<span className="muted small">Inicie e encerre sessões em Sessões e mapas.</span>{sessao.id && <><button type="button" className="btn" onClick={pausar}>Pausar e preparar o mapa</button><span className="muted small">Os jogadores vão para a sala de espera até você iniciar de novo.</span></>}<a className="btn" href="#mesas">Gerenciar sessões</a></section>}
             {aba === 'grupo' && <Grupo fichas={fichas} local={local} alterar={alterar} eu={eu} online={onlineIds} />}
             {aba === 'rolagens' && <Rolagens lista={aoVivo.rolagens} />}
@@ -1076,19 +1089,27 @@ function MeuBoneco({ ativo, meuToken, formas, onMudar, nuvemOk, eu, entrando, pr
 }
 
 // Mestre: pedidos dos jogadores
-function Pedidos({ perm, sessao, mestre }) {
+function Pedidos({ perm, sessao, mestre, soPermitidos }) {
   const dialog = useDialog();
   const responder = async (id, e) => { try { await perm.responder(id, e); } catch (x) { dialog.avisar({ titulo: 'Não foi possível', mensagem: x.message }); } };
   if (!sessao.id) return <section className="panel"><p className="muted small" style={{ margin: 0 }}>{mestre ? 'Inicie uma sessão para receber pedidos.' : 'Nenhuma sessão aberta.'}</p></section>;
   const pend = perm.paraMim.filter((p) => p.estado === 'pendente'), ok = perm.paraMim.filter((p) => p.estado === 'aceito');
   const texto = (p) => (p.tipo === 'boneco' ? 'Mover ' + (p.alvo || 'um boneco') : TIPOS_PEDIDO[p.tipo]);
+  const retirarTodos = async () => { for (const p of ok) await responder(p.id, 'negado'); };
+  const permitidos = ok.length > 0 && <section className="panel stack s"><span className="plate">{mestre ? 'Permitidos nesta sessão' : 'Podem mexer no seu personagem'}</span>
+    {!mestre && <span className="muted small">Você deu essas permissões. Retire quando quiser: a pessoa para de mexer na hora.</span>}
+    {ok.map((p) => <div key={p.id} className="tt-pedido"><span><b>{p.nome}</b><span className="muted small">{texto(p)}</span></span><button type="button" className="btn sm danger" onClick={() => responder(p.id, 'negado')}>Retirar</button></div>)}
+    {ok.length > 1 && <button type="button" className="btn sm" onClick={retirarTodos}>Retirar de todos</button>}
+  </section>;
+  if (soPermitidos) return permitidos || null;
   return <>
+    {!mestre && permitidos}
     <section className="panel stack s"><span className="plate">Esperando resposta</span>
       <span className="muted small">{mestre ? 'Pedidos para mover NPCs e marcar o mapa. Mover o personagem de um jogador, só ele pode permitir.' : 'Outros jogadores só movem o seu personagem se você permitir. Dá para retirar quando quiser.'}</span>
       {!pend.length && <span className="muted small">Nenhum pedido.</span>}
       {pend.map((p) => <div key={p.id} className="tt-pedido"><span><b>{p.nome}</b><span className="muted small">{texto(p)}</span></span><button type="button" className="btn sm solid" onClick={() => responder(p.id, 'aceito')}>Permitir</button><button type="button" className="btn sm" onClick={() => responder(p.id, 'negado')}>Negar</button></div>)}
     </section>
-    {ok.length > 0 && <section className="panel stack s"><span className="plate">Permitidos nesta sessão</span>{ok.map((p) => <div key={p.id} className="tt-pedido"><span><b>{p.nome}</b><span className="muted small">{texto(p)}</span></span><button type="button" className="btn sm" onClick={() => responder(p.id, 'negado')}>Retirar</button></div>)}</section>}
+    {mestre && permitidos}
   </>;
 }
 

@@ -71,7 +71,7 @@ void main(){
         if (dens < .002) continue;
         float cl = mix(.35, smoothstep(.2,.8,n), smoothstep(.03,.2,abs(dir.y))); vec3 l = corF * (.16 + 1.15*cl*cl) * (.6+.4*clamp(p.y/alto,0.,1.));
         for (int k=0;k<6;k++){ if (k>=nLuz) break; vec3 v = p - luzPos[k].xyz; l += luzCor[k]*exp(-dot(v,v)/(luzPos[k].w*luzPos[k].w*.16))*.16; }
-        float al = 1. - exp(-dens*passo*mix(5.5, 1.5, mestre)*mix(1., .003, vista)); ac += T*al*l; T *= 1.-al; if (T < .01) break;
+        float al = 1. - exp(-dens*passo*mix(5.5, 0.45, mestre)*mix(1., .003, vista)); ac += T*al*l; T *= 1.-al; if (T < .01) break;
       }
     }
     // nada do que está sob a fumaça escapa para o jogador
@@ -192,7 +192,7 @@ export default function Fumaca({ tab, H, mestre, escuro, amb: ceu, leve, chave }
     ACESAS.forEach((a, i) => { u.fogo.value[i].set(a.v.x, a.v.y, a.v.z, a.ar ? a.forca : 0); u.fogoCor.value[i].copy(a.cor); });
     if (ceu) { u.solDir.value.set(...ceu.solPos).normalize(); u.solCor.value.set(ceu.sol).multiplyScalar(Math.min(1.2, ceu.forca * 0.28) * (CLIMAS[tab.clima] || CLIMAS.limpo).sol); }
     u.tCor.value = alvo.texture; u.tProf.value = alvo.depthTexture; u.tMasc.value = masc.t; u.invProj.value.copy(camera.projectionMatrixInverse); u.mundo.value.copy(camera.matrixWorld); u.cam.value.setFromMatrixPosition(camera.matrixWorld);
-    u.corF.value.set(escuro ? '#5b636f' : '#b9bcc0'); u.tam.value.set(cols, rows); u.px.value.set(size.width, size.height); u.t.value = s.clock.elapsedTime; u.opac.value = mestre ? 0.62 : 1; u.mestre.value = mestre ? 1 : 0; u.temF.value = algum;
+    u.corF.value.set(escuro ? '#5b636f' : '#b9bcc0'); u.tam.value.set(cols, rows); u.px.value.set(size.width, size.height); u.t.value = s.clock.elapsedTime; u.opac.value = mestre ? 0.4 : 1; u.mestre.value = mestre ? 1 : 0; u.temF.value = algum;
     const c = CLIMAS[tab.clima] || CLIMAS.limpo, amb = tab.ambiente || 'dia', dentro = amb === 'interior' || amb === 'masmorra';
     u.nebC.value.set(NEBC[amb] || NEBC.dia).multiplyScalar(0.55 + 0.45 * (tab.brilho ?? 1)); const tom = TONS[tab.tom] || TONS.natural; u.veu.value = CINE.veu; u.foco.value = CINE.foco; u.dof.value = leve ? 0 : CINE.filme; u.nebP.value.set(c.neb * (dentro ? 0.35 : 1), c.sat * tom.sat); u.tomC.value.set(c.tom[0] * tom.tom[0], c.tom[1] * tom.tom[1], c.tom[2] * tom.tom[2]); u.abismo.value = tab.entorno === 'abismo' ? 1 : 0; u.alto.value = H.topo + 8.5;
     gl.render(cena, cam);

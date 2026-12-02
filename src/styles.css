@@ -1625,3 +1625,33 @@ a.ficha-token:hover .ficha-token-prev{border-color:var(--gold)}
 @media (prefers-reduced-motion:reduce){.tt-direcao{transition:none}}
 .ms-arte.brejo{background-size:cover;background-position:center;background-color:#16241f;background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-brejo.webp)}
 body:has(.tt.filme) .undo-toast{display:none}
+
+/* ---------- lesões e traumas ---------- */
+.marca{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line3);border-left:3px solid #b5523f;border-radius:6px;background:var(--bg2);border-bottom:1px solid var(--line3)}
+.marca.trauma{border-left-color:#9a5a85}
+.marca-topo{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.marca-titulo{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.marca .tipo-tag{margin-top:1px}
+.marca-efeito{margin:0;color:var(--tx2);font-size:13px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-line}
+.marca-pena{align-self:flex-start;font:600 12px Barlow,sans-serif;color:var(--err);border:1px solid color-mix(in srgb,var(--err) 45%,transparent);border-radius:99px;padding:2px 8px}
+.marca-rodape{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed var(--line3)}
+.marca-acoes{display:flex;gap:6px;flex-wrap:wrap}
+.marca.curada{opacity:.6}.marca.curada .marca-titulo{text-decoration:line-through}
+
+/* ---------- tema de vida baixa e sanidade baixa (mesa) ---------- */
+.tema-vida{background:radial-gradient(ellipse at center,transparent calc(70% - var(--v) * 28%),rgba(120,0,0,calc(.25 + var(--v) * .5)) 100%);box-shadow:inset 0 0 calc(40px + var(--v) * 90px) rgba(140,0,0,calc(.3 + var(--v) * .45));animation:tema-batida calc(1.3s - var(--v) * .55s) ease-in-out infinite}
+@keyframes tema-batida{0%,100%{opacity:.55}10%{opacity:1}20%{opacity:.7}30%{opacity:.95}}
+.tema-sanidade{background:radial-gradient(ellipse at 50% 50%,transparent calc(66% - var(--s) * 26%),rgba(40,10,70,calc(.2 + var(--s) * .5)) 100%);mix-blend-mode:normal;animation:tema-delirio calc(7s - var(--s) * 3s) ease-in-out infinite}
+.tema-sanidade::before,.tema-sanidade::after{content:'';position:absolute;inset:-4%;pointer-events:none;opacity:calc(var(--s) * .55);background:radial-gradient(ellipse at 30% 40%,rgba(64,224,208,.12),transparent 45%),radial-gradient(ellipse at 72% 62%,rgba(255,40,90,.12),transparent 45%);animation:tema-vulto calc(9s - var(--s) * 4s) ease-in-out infinite alternate}
+.tema-sanidade::after{animation-direction:alternate-reverse;filter:blur(18px)}
+@keyframes tema-delirio{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.015) rotate(.25deg)}}
+@keyframes tema-vulto{from{transform:translate(-2%,1%) scale(1)}to{transform:translate(2%,-1%) scale(1.06)}}
+body.modo-leve .tema-sanidade::after{filter:none}
+@media (prefers-reduced-motion:reduce){.tema-vida,.tema-sanidade,.tema-sanidade::before,.tema-sanidade::after{animation:none}}
+
+/* ---------- tema na ficha ---------- */
+.ficha.tema-vida-baixa .hero{box-shadow:inset 0 0 0 1px rgba(170,30,20,calc(.25 + var(--vb) * .5)),0 0 calc(10px + var(--vb) * 26px) rgba(170,20,10,calc(.15 + var(--vb) * .35));animation:tema-batida calc(1.6s - var(--vb) * .6s) ease-in-out infinite}
+.ficha.tema-vida-baixa .bar-fill.pv{background:linear-gradient(90deg,#7a0d08,#d33a22)}
+.ficha.tema-san-baixa .hero{background-image:radial-gradient(ellipse at 85% 0%,rgba(110,60,160,calc(var(--sb) * .28)),transparent 60%)}
+.ficha.tema-san-baixa .bar-fill.pd{background:linear-gradient(90deg,#3c1d5e,#8f5cc9)}
+.ficha.tema-san-baixa .ficha-nome{text-shadow:calc(var(--sb) * 2px) 0 rgba(64,224,208,.45),calc(var(--sb) * -2px) 0 rgba(255,40,90,.45)}

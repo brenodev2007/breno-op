@@ -119,7 +119,8 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       // acelera na saída e freia na chegada ao fim do caminho
       const resto = dist + rota.current.length;
       vel.current = Math.min(3.6, vel.current + dt * 9);
-      const passo = Math.min(dist, dt * Math.max(0.6, Math.min(vel.current, resto * 3)));
+      // seguindo (WASD) não freia a cada casa: o próximo passo emenda no anterior
+      const passo = Math.min(dist, dt * Math.max(0.6, posRef ? vel.current : Math.min(vel.current, resto * 3)));
       r.position.x += (dx / dist) * passo;
       r.position.z += (dz / dist) * passo;
       // pisadas: a cada meio passo, um pé (esquerdo e direito) marca o chão
@@ -134,7 +135,7 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
       r.rotation.y += diff * Math.min(1, dt * 12);
       mov.current.fase += dt * 11;
     } else {
-      r.position.x = alvoX; r.position.z = alvoZ; mov.current.fase *= 0.85; vel.current = 0;
+      r.position.x = alvoX; r.position.z = alvoZ; mov.current.fase *= 0.85; vel.current = Math.max(0, vel.current - dt * 14); // perde o embalo aos poucos
       // parado: vira com calma para onde o boneco deve olhar (pelo caminho mais curto)
       let diff = (token.olhar || 0) - r.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
