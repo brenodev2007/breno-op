@@ -4,6 +4,7 @@ import { gravarDado, lerDado } from '../armazem.js';
 import { ajustarMapa, VERSAO_MAPA } from './mapas.js';
 import { criarHistorico, compartilhar } from './historico.js';
 import { diferenca, aplicar, reaplicar } from './sincronia.js';
+import { criarBancoVivo } from './bancoVivo.js';
 
 // cópia leve: só a lista de bonecos (o resto do tabuleiro é reaproveitado)
 const copiaTokens = (t) => ({ ...t, tokens: t.tokens.map((k) => ({ ...k })) });
@@ -123,16 +124,26 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     }
     let vivo = true, caiu = false;
     tabRef.current = null; enviado.current = null; fila.current = []; seqBanco.current = 0;
-    const buscar = async () => { const { data } = await supabase.from('tabuleiros').select('dados').eq('campanha_id', camp.nuvemId).maybeSingle(); if (vivo && data) receber(data.dados); return !!data; };
+    // lê a linha com a versão (supabase/019); banco sem a coluna: lê só os dados, como antes
+    let semVersao = false;
+    const ler = async () => {
+      const q = () => supabase.from('tabuleiros').select(semVersao ? 'dados' : 'dados, versao').eq('campanha_id', camp.nuvemId).maybeSingle();
+      let r = await q();
+      if (r.error && !semVersao && (r.error.code === '42703' || /versao/i.test(r.error.message || ''))) { semVersao = true; r = await q(); }
+      return r;
+    };
+    // o banco transmite só a diferença (evento "banco" no canal mesa:); aqui se remonta o tabuleiro inteiro
+    const banco = criarBancoVivo({ buscar: () => buscar(), receber: (d) => { if (vivo) receber(d); } });
+    const buscar = async () => { const { data } = await ler(); if (vivo && data && banco.definir(data.dados, data.versao)) receber(data.dados); return !!data; };
     // jogador: sem resposta do banco ainda não dá para saber se o personagem está no mapa; tenta de novo em vez de mostrar um mapa vazio
     let tentar = null; const insistir = () => { tentar = setTimeout(async () => { if (!vivo || tabRef.current) return; try { await buscar(); } catch { /* tenta de novo */ } if (vivo && !tabRef.current) insistir(); }, 2000); };
     (async () => {
-      const { data, error } = await supabase.from('tabuleiros').select('dados').eq('campanha_id', camp.nuvemId).maybeSingle();
+      const { data, error } = await ler();
       if (!vivo) return;
       if (error && error.code !== 'PGRST205' && !mestre) { setErro('Não foi possível carregar o mapa (' + error.message + '). Tentando de novo…'); insistir(); return; }
       if (error) { setErro(error.code === 'PGRST205' ? 'O tabuleiro ainda não foi criado no banco (rode o supabase/005_tabuleiro.sql).' : error.message); por({ ...TAB0 }); return; }
       if (data) {
-        receber(data.dados); const n = tabRef.current;
+        banco.definir(data.dados, data.versao); receber(data.dados); const n = tabRef.current;
         if (mestre && n.vMapa !== data.dados.vMapa) await supabase.from('tabuleiros').update({ dados: n }).eq('campanha_id', camp.nuvemId); // guarda o mapa já ampliado
       }
       else if (mestre) {
@@ -142,12 +153,14 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     })();
     const ch = supabase.channel('tab-' + camp.nuvemId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tabuleiros', filter: 'campanha_id=eq.' + camp.nuvemId }, (p) => {
-        if (p.new && p.new.dados) receber(p.new.dados); else buscar(); // linha grande demais chega sem os dados: busca direto
+        // (banco sem o 019: é por aqui que chegam as alterações; com ele, a tabela sai desta transmissão)
+        if (p.new && p.new.dados) { if (banco.definir(p.new.dados, p.new.versao)) receber(p.new.dados); } else buscar(); // linha grande demais chega sem os dados: busca direto
       })
       .subscribe((s) => { if (s === 'SUBSCRIBED') { if (caiu) buscar(); caiu = false; } else caiu = true; }); // voltou a conexão: pega o que perdeu
     // canal privado: o jogador recebe a mudança antes mesmo de ela ser gravada
     const cv = supabase.channel('mesa:' + camp.nuvemId, { config: { private: true, broadcast: { self: false } } });
     cv.on('broadcast', { event: 'recarregar' }, () => { buscar(); setTimeout(buscar, 1500); });
+    cv.on('broadcast', { event: 'banco' }, (m) => banco.ouvir(m));
     cv.on('broadcast', { event: 'mud' }, ({ payload }) => {
       if (!payload || !payload.p || payload.seq <= seqBanco.current) return;
       fila.current.push({ ...payload, em: Date.now(), salvo: true });
@@ -168,7 +181,8 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     });
     Promise.resolve(supabase.realtime.setAuth()).catch(() => {}).then(() => {
       if (!vivo) return;
-      cv.subscribe((s) => { canal.current = s === 'SUBSCRIBED' ? cv : null; });
+      let cvCaiu = false; // voltou a conexão: pega o que perdeu (as diferenças do banco chegam por aqui)
+      cv.subscribe((s) => { canal.current = s === 'SUBSCRIBED' ? cv : null; if (s === 'SUBSCRIBED') { if (cvCaiu && vivo) buscar(); cvCaiu = false; } else cvCaiu = true; });
       cm.subscribe((s) => { canalMov.current = s === 'SUBSCRIBED' ? cm : null; });
     });
     const voltou = () => { if (document.visibilityState === 'visible') buscar(); };
