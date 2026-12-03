@@ -25,7 +25,7 @@ import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCena
 import { AMBIENTES } from '../grid/Cena.jsx';
 import { MAPAS, aplicarPreset, casaLivre } from '../grid/mapas.js';
 import { abrirSessao, encerrarSessao, minhaSessao, lerSessoes, usePedidos, codigoMesa, TIPOS_PEDIDO } from '../grid/sessaoMesa.js';
-import Espera, { Comecou } from '../grid/Espera.jsx';
+import Espera, { AberturaSessao } from '../grid/Espera.jsx';
 import Elenco, { LugaresJogadores, useArquivosNoElenco } from '../grid/Elenco.jsx';
 import { casasAbertas, ehOculto, elencoDe, fantasmas, mudarElenco, PREFIXO, proximoNumero, tokenDoElenco, visivelNaCasa } from '../grid/elenco.js';
 import { textoDaPlaca } from '../grid/construcao.js';
@@ -69,8 +69,6 @@ export default function Mesa(props) {
   const sairRef = useRef(null);
   useEffect(() => () => { if (sairRef.current) sairRef.current(); }, []);
   if (!sessao || !sessao.dentro) sairRef.current = null; // na espera (o mestre pausou) ninguém perde o lugar
-  const esperou = useRef(false);
-  if (sessao && !sessao.dentro) esperou.current = true;
   if (erro && !sessao) return <Aviso txt={'Não foi possível abrir a mesa: ' + erro} link="#mesas" botao="← Voltar" />;
   if (outra && erro) return <Aviso txt={'A outra sessão ainda está aberta e não foi possível fechá-la: ' + erro} link="#mesas" botao="← Voltar" />;
   if (!sessao || outra) return <p className="muted">Abrindo a mesa…</p>;
@@ -83,7 +81,7 @@ export default function Mesa(props) {
       {local && !sessao.entrou && <EntrarMesa db={db} nuvem={nuvem} aoEntrar={ver} />}
     </div>
   );
-  return <><Tabuleiro {...props} sairRef={sairRef} sessao={sessao} sessaoId={euMestre ? sessaoId : null} euMestre={euMestre} local={local} verSessao={ver} />{!euMestre && esperou.current && <Comecou camp={camp} sessao={sessao} />}</>;
+  return <><Tabuleiro {...props} sairRef={sairRef} sessao={sessao} sessaoId={euMestre ? sessaoId : null} euMestre={euMestre} local={local} verSessao={ver} /></>;
 }
 
 // Mesa: o cenário ocupa a tela; no topo, poucos botões que abrem um painel por vez.
@@ -92,6 +90,10 @@ function Tabuleiro(props) {
   const dialog = useDialog();
   const eu = nuvem.user && nuvem.user.id;
   const { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, sair, deitar, limparOrfao: limparOrfao0, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  // abertura da sessão: o jogador vê ao entrar na sessão; o mestre, ao apertar Iniciar sessão
+  const [intro, setIntro] = useState(() => (!euMestre && sessao.id ? { numero: sessao.numero, titulo: sessao.titulo } : null));
+  const [cenaPronta, setCenaPronta] = useState(false);
+  useEffect(() => { const f = (e) => setCenaPronta(!!e.detail); window.addEventListener('rpg:cena', f); return () => window.removeEventListener('rpg:cena', f); }, []);
   const limparOrfao = (u, o = '') => limparOrfao0(u, o + JSON.stringify(camp.admin || {})); // o elenco preparado também usa imagens
   const [tirado, setTirado] = useState(null); // último monstro tirado do tabuleiro (para desfazer)
   useEffect(() => { if (!tirado) return undefined; const t = setTimeout(() => setTirado(null), 6000); return () => clearTimeout(t); }, [tirado]);
@@ -464,7 +466,8 @@ function Tabuleiro(props) {
   const tirarJogador = (id, ref) => { editar((n) => { n.tokens = n.tokens.filter((t) => t.id !== id); if (n.lugares) { n.lugares = { ...n.lugares }; delete n.lugares[ref]; } }); if (sel === id) setSel(null); };
   const preparando = euMestre && !sessao.id && adminM.sessoes.find((s) => s.id === (sessaoId || sidElenco));
   const pausar = async () => { try { await encerrarSessao(camp, nuvem.user, sessao.id); aoVivo.enviar('sessao', { on: 0 }); verSessao(); } catch (e) { dialog.avisar({ titulo: 'Não foi possível pausar', mensagem: e.message }); } };
-  const iniciarSessao = async () => { try { await abrirSessao(camp, nuvem.user, preparando); aoVivo.enviar('sessao', { on: 1 }); verSessao(); } catch (e) { dialog.avisar({ titulo: 'Não foi possível iniciar', mensagem: e.message }); } };
+  // a sessão começa com a cortina aberta: a espera é a sala de espera; a cortina é só para pausar no meio da sessão
+  const iniciarSessao = async () => { try { if (tab && tab.cortina) editar((n) => { n.cortina = false; }); await abrirSessao(camp, nuvem.user, preparando); setIntro({ numero: preparando.numero, titulo: preparando.titulo }); aoVivo.enviar('sessao', { on: 1 }); verSessao(); } catch (e) { dialog.avisar({ titulo: 'Não foi possível iniciar', mensagem: e.message }); } };
   // só o mestre, e só monstros/NPCs (personagens dos jogadores ficam)
   const apagarToken = (id) => {
     if (ehOculto(id)) { salvarElenco((it) => ({ ...it, lugares: (it.lugares || []).filter((l) => PREFIXO + l.id !== id) })); if (sel === id) setSel(null); return; }
@@ -699,7 +702,8 @@ function Tabuleiro(props) {
           {sanBaixa > 0 && <div className="horror-camada tema-sanidade" aria-hidden="true" style={{ '--s': sanBaixa.toFixed(2) }} />}
           {pavor > 0 && <div className="horror-camada horror-pavor" aria-hidden="true" style={{ '--pavor': Math.min(1, pavor / 12) }} />}
           {cortina && !euMestre && <div className="tt-veludo" role="status"><i className="e" /><i className="d" /><span><b className="disp">A cortina está fechada</b><span className="small">O mestre está preparando a cena. Ela abre em instantes.</span></span></div>}
-          {euMestre && !cinema && <div className={'tt-cortina-mestre' + (cortina ? ' on' : '')}>{cortina && <span className="small"><b>Cortina fechada.</b> Os jogadores não veem o mapa: monte a cena à vontade.</span>}<button type="button" className={'btn sm' + (cortina ? ' solid' : '')} onClick={() => editar((n) => { n.cortina = !n.cortina; })}>{cortina ? 'Abrir cortina' : 'Fechar cortina'}</button></div>}
+          {/* cortina: só dentro da sessão aberta (antes dela os jogadores já estão na sala de espera) */}
+          {euMestre && !cinema && sessao.id && <div className={'tt-cortina-mestre' + (cortina ? ' on' : '')}>{cortina && <span className="small"><b>Cortina fechada.</b> Os jogadores não veem o mapa: monte a cena à vontade.</span>}<button type="button" className={'btn sm' + (cortina ? ' solid' : '')} onClick={() => editar((n) => { n.cortina = !n.cortina; })}>{cortina ? 'Abrir cortina' : 'Fechar cortina'}</button></div>}
           {(!cortina || euMestre) && <Cena tab={tokensVivos} selecionado={sel} podeMover={podeMover} souDono={souDono} onSelecionar={setSel} onMover={moverT}
             limpo={cinema} filme={filme} espia={euMestre && !cinema} abertas={abertasL.join(' ')} marcos={euMestre && !cinema && aba === 'lugares' ? [...(tab.entrada ? [{ id: 'ent', x: tab.entrada[0], z: tab.entrada[1], nome: 'Chegada' }] : []), ...pessoas.filter((p) => (tab.lugares || {})[p.ref] && !tab.tokens.some((t) => t.ref === p.ref)).map((p) => ({ id: p.ref, ...tab.lugares[p.ref], nome: p.nome }))] : null}
             onGirar={girarT} onApagar={euMestre ? apagarToken : null} onVariar={variar} telaRef={telaRef}
@@ -741,6 +745,8 @@ function Tabuleiro(props) {
           {euMestre && ferramenta === 'elenco' && pondo && <div className="sessao-ferramenta">{pondo.nome}: clique nas casas onde ele fica{escondido ? ' (escondido)' : ''} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPondo(null); }}>Pronto</button></div>}
           {euMestre && ((ferramenta === 'jogador' && pondo) || ferramenta === 'chegada') && <div className="sessao-ferramenta">{ferramenta === 'chegada' ? 'Clique onde o grupo chega neste mapa' : 'Clique onde ' + pondo.nome + ' fica'} <button type="button" className="btn sm" onClick={() => { setFerramenta(null); setPondo(null); }}>Cancelar</button></div>}
           {preparando && !ferramenta && !grupo && !cinema && <div className="sessao-entrar"><span><b>Preparando a sessão {preparando.numero}.</b> {'Os jogadores estão na espera e não veem nada.'}{(() => { const q = aoVivo.online.filter((o) => o.espera); return q.length ? <b className="tt-esperando">{q.length === 1 ? (q[0].pers || q[0].nome) + ' está na espera.' : q.length + ' jogadores na espera: ' + q.map((o) => o.pers || o.nome).join(', ') + '.'}</b> : null; })()}</span><button type="button" className="btn solid" onClick={iniciarSessao}>Iniciar sessão</button></div>}
+          {/* com a cortina fechada o jogador não monta o mapa: a abertura não espera por ele */}
+          {intro && <AberturaSessao numero={intro.numero} titulo={intro.titulo} mapa={nomeCenaAtiva(tab) || camp.nome} pronto={cenaPronta || (cortina && !euMestre)} onFim={() => setIntro(null)} />}
           {transicao && <div className="sessao-transicao" aria-live="polite"><span className="cap">Novo lugar</span><b className="disp">{transicao}</b></div>}
           {ferramenta === 'luz' && euMestre && <div className="sessao-ferramenta">Pondo tochas: clique numa casa · clique numa tocha para tirar <button type="button" className="btn sm" onClick={() => setFerramenta(null)}>Pronto</button></div>}
 

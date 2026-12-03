@@ -61,6 +61,25 @@ export default function Espera({ camp, nuvem, ativo, sessao, local, ver }) {
   );
 }
 
+// Abertura da sessão: "Sessão N", o nome do mapa e o título surgem no escuro; quando o mapa termina
+// de carregar (e passou o tempo mínimo da animação), tudo se dissolve e revela o cenário.
+export function AberturaSessao({ numero, titulo, mapa, pronto, onFim }) {
+  const [fase, setFase] = useState('entra'); // entra → sai → fim
+  const [minimo, setMinimo] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setMinimo(true), 5200), m = setTimeout(() => setMinimo('max'), 25000); return () => { clearTimeout(t); clearTimeout(m); }; }, []);
+  useEffect(() => { if (fase === 'entra' && minimo && (pronto || minimo === 'max')) setFase('sai'); }, [fase, minimo, pronto]);
+  useEffect(() => { if (fase !== 'sai') return undefined; const t = setTimeout(() => onFim && onFim(), 1700); return () => clearTimeout(t); }, [fase]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={'ab-sessao' + (fase === 'sai' ? ' sai' : '')} role="status" aria-live="polite">
+      <span className="ab-num">{numero ? 'Sessão ' + numero : 'A sessão começa'}</span>
+      <i className="ab-linha" aria-hidden="true" />
+      <b className="disp ab-mapa">{mapa}</b>
+      {titulo && titulo !== mapa && <em className="ab-titulo">{titulo}</em>}
+      {!pronto && minimo && <span className="ab-espera">Preparando o cenário…</span>}
+    </div>
+  );
+}
+
 // cortina entre a espera e a mesa
 export function Comecou({ camp, sessao }) {
   const [vivo, setVivo] = useState(true);

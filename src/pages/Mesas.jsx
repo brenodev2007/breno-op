@@ -4,7 +4,7 @@ import { Avatar } from '../ui.jsx';
 import { Modal, useDialog } from '../components/Modal.jsx';
 import { useAdmin } from './Escudo.jsx';
 import { MAPAS } from '../grid/mapas.js';
-import { lerSessoes, abrirSessao, encerrarSessao, apagarSessao, trocarCodigo, codigoMesa, useSituacao } from '../grid/sessaoMesa.js';
+import { lerSessoes, encerrarSessao, apagarSessao, trocarCodigo, codigoMesa, useSituacao } from '../grid/sessaoMesa.js';
 import Elenco, { useArquivosNoElenco } from '../grid/Elenco.jsx';
 import { useBiblioteca } from '../grid/biblioteca.js';
 import { elencoDe } from '../grid/elenco.js';
@@ -40,9 +40,6 @@ function UmaMesa({ mesa, setDb, nuvem }) {
   const fazer = async (f) => { setOcupado(true); try { await f(); await carregar(); return true; } catch (e) { dialog.avisar({ titulo: 'Não foi possível', mensagem: e.message }); return false; } finally { setOcupado(false); } };
   // conta na nuvem mas a mesa ainda não subiu: espera o id para não abrir a sessão só neste aparelho
   const enviando = !!(user && !mesa.nuvemId);
-  const iniciar = async (s) => {
-    if (await fazer(() => abrirSessao(mesa, user, s))) location.hash = '#mesa/' + s.id;
-  };
   const preparar = async (s) => { if (Object.entries(estado).some(([id, x]) => x.aberta && id !== s.id) && !(await dialog.confirmar({ titulo: 'Outra sessão está aberta', ok: 'Fechar e preparar', mensagem: 'A sessão aberta será fechada e os jogadores vão para a sala de espera. Eles entram de novo quando você iniciar.' }))) return; if (await fazer(() => fecharTodas())) location.hash = '#mesa/' + s.id; };
   const fecharTodas = async () => { for (const [id, x] of Object.entries(estado)) if (x.aberta) await encerrarSessao(mesa, user, id); };
   const prepararMapa = async () => { const viva = sessoes.find((s) => (estado[s.id] || {}).aberta); if (viva && !(await dialog.confirmar({ titulo: 'A sessão está aberta', ok: 'Pausar e preparar', mensagem: 'Os jogadores vão para a sala de espera enquanto você prepara o mapa. Eles entram quando você iniciar de novo.' }))) return; if (!viva || await fazer(() => fecharTodas())) location.hash = viva ? '#mesa/' + viva.id : '#mesa'; };
@@ -90,9 +87,8 @@ function UmaMesa({ mesa, setDb, nuvem }) {
               <div className="ms-acoes">
                 {st.aberta
                   ? <><a className="btn solid" href={'#mesa/' + s.id}>Entrar na mesa</a><button type="button" className="btn" disabled={ocupado} onClick={() => fazer(() => encerrarSessao(mesa, user, s.id))}>Encerrar</button></>
-                  : <button type="button" className="btn solid" disabled={ocupado || enviando} onClick={() => iniciar(s)}>{enviando ? 'Enviando mesa…' : 'Iniciar sessão'}</button>}
+                  : <button type="button" className="btn solid" disabled={ocupado || enviando} title="Você entra na mesa para preparar a cena; os jogadores ficam na sala de espera até você apertar Iniciar sessão lá dentro" onClick={() => preparar(s)}>{enviando ? 'Enviando mesa…' : 'Iniciar sessão'}</button>}
                 <button type="button" className="btn" onClick={() => setElenco({ sid: s.id, aba: 'inimigo' })}>Inimigos e NPCs{(s.elenco || []).length ? ' · ' + s.elenco.length : ''}</button>
-                {!st.aberta && <button type="button" className="btn" disabled={enviando} onClick={() => preparar(s)}>Preparar mapa</button>}
                 <button type="button" className="btn" onClick={() => setEdit({ ...s })}>Editar</button>
               </div>
             </article>

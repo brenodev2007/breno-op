@@ -68,7 +68,9 @@ export async function minhaSessao(camp, user) {
     const { data, error } = await supabase.rpc('minha_sessao', { c: camp.nuvemId });
     if (semSql(error)) return { dentro: true, legado: true };
     if (error) throw error;
-    return data;
+    // o banco diz "dentro" para o dono da campanha mesmo sem sessão aberta;
+    // no modo jogador, sem sessão aberta é sempre a sala de espera
+    return data && data.dentro && !data.id ? { ...data, dentro: false } : data;
   }
   const a = Object.entries(ler(kSes(camp), {})).find(([, s]) => s.aberta);
   return a ? { id: a[0], numero: a[1].numero, titulo: a[1].titulo, dentro: ler(kDentro(camp), '') === codigoMesa(camp) } : { dentro: false, entrou: ler(kDentro(camp), '') === codigoMesa(camp) };

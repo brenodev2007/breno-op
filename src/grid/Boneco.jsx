@@ -10,6 +10,7 @@ import { poseDeitada } from './relevo.js';
 import { useArquivo } from './arquivoLocal.js';
 import { RITMO } from './vento.js';
 import { LuzMovel } from './LuzesMao.jsx';
+import { ChamaTocha, CorpoTocha } from './ChamaTocha.jsx';
 
 // Converte célula do grid → posição no mundo (centro da célula)
 export const celulaParaMundo = (x, z, cols, rows) => [x - cols / 2 + 0.5, z - rows / 2 + 0.5];
@@ -194,9 +195,11 @@ function LanternaNaMao({ token, escala }) {
     <group scale={escala}>
       {tipo === 'tocha' ? (
         <group position={[0.3, 0.62, 0.14]} rotation={[0.25, 0, -0.12]}>
-          <mesh castShadow position={[0, 0.12, 0]}><cylinderGeometry args={[0.028, 0.02, 0.5, 10]} /><meshStandardMaterial color="#4a3220" roughness={0.95} /></mesh>
-          <mesh position={[0, 0.38, 0]}><cylinderGeometry args={[0.045, 0.035, 0.1, 12]} /><meshStandardMaterial color="#1d1611" roughness={1} /></mesh>
-          {l && <><mesh position={[0, 0.47, 0]}><sphereGeometry args={[0.05, 12, 10]} /><meshBasicMaterial color="#ffd27a" /></mesh><mesh position={[0, 0.55, 0]}><coneGeometry args={[0.045, 0.2, 10]} /><meshBasicMaterial color="#ff8a2a" transparent opacity={0.85} /></mesh></>}
+          {/* a mesma tocha do chão, menor: cabo, anel de ferro, pano com piche e o fogo animado */}
+          <group position={[0, -0.15, 0]} scale={0.75}>
+            <CorpoTocha h={0.8} acesa={!!l} />
+            {l && <ChamaTocha p={[0, 0.79, 0]} s={0.55} />}
+          </group>
         </group>
       ) : <NaMao k={PECA[tipo][0]} s={PECA[tipo][1]} tipo={tipo} />}
       {l && !l.cone && <LuzMovel key="p" p={[0.3, l.altura + 0.15, 0.15]} raio={l.alcance * 1.5} cor={l.cor} forca={l.forca * 6} tremula={tipo === 'tocha'} />}

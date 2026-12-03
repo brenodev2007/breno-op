@@ -27,7 +27,7 @@ import { fumacaViva } from './lanterna.js';
 import { falhaLuz, forcaHorror } from './horror.js';
 import { Ceu, MataLonge, Rasteira, Terreno, natural } from './Terreno.jsx';
 import { Fogo } from './Kit.jsx';
-import { ChamaTocha } from './ChamaTocha.jsx';
+import { ChamaTocha, CorpoTocha } from './ChamaTocha.jsx';
 import { ReflexoCeu } from './Fogos.jsx';
 import { LUZ, abrirLuz, andarLuz } from './luzCeu.js';
 
@@ -151,8 +151,7 @@ function Tocha({ luz, cols, rows, H, onClicar }) {
   const cor = luz.cor || '#ffb35c';
   return (
     <group position={[x, H.em(x, z), z]} onPointerDown={(e) => { if (onClicar) { e.stopPropagation(); onClicar(luz.id); } }}>
-      <mesh castShadow position={[0, 0.35, 0]}><cylinderGeometry args={[0.035, 0.05, 0.7, 8]} /><meshStandardMaterial color="#3b2a1c" roughness={0.9} /></mesh>
-      <mesh position={[0, 0.74, 0]} castShadow><cylinderGeometry args={[0.07, 0.045, 0.12, 8]} /><meshStandardMaterial color="#2a1d13" roughness={0.95} /></mesh>
+      <CorpoTocha h={0.8} />
       <ChamaTocha p={[0, 0.79, 0]} s={0.55} />
       <LuzMovel raio={luz.raio || 5} cor={cor} p={[0, 0.85, 0]} tremula={cor === '#ffb35c'} forca={7.2} />
     </group>
@@ -634,7 +633,7 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
           <planeGeometry args={[0.86, 0.86]} /><meshBasicMaterial color="#5f9fc9" transparent opacity={0.09} depthWrite={false} />
         </mesh>); })}
       {tab.tokens.map((t) => (
-        <Boneco key={t.id} token={t} cols={cols} rows={rows} selecionado={!limpo && t.id === selecionado} meu={souDono(t)} podeMover={podeMover(t)}
+        <Boneco key={chaveCena + ':' + t.id} token={t} cols={cols} rows={rows} selecionado={!limpo && t.id === selecionado} meu={souDono(t)} podeMover={podeMover(t)}
           arrasto={arrasto && arrasto.id === t.id ? arrasto : null} verNome={verNomes && !limpo} agiu={!!(agiram && agiram.has(t.id))} onSelecionar={ferramenta ? () => {} : onSelecionar} onArrastar={iniciarArraste} mapa={tab} chao={chao} posRef={t.id === seguirId ? posSeguir : null}
           gravidade={tab.gravidade ?? GRAVIDADE_PADRAO} cairAoEntrar={Date.now() - montadaEm.current > 1200} />
       ))}
