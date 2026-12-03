@@ -635,6 +635,8 @@ kbd{font:600 12px Barlow,sans-serif;border:1px solid var(--line3);border-bottom-
 
 /* ================= Responsivo (revisão) ================= */
 html,body{max-width:100%;overflow-x:hidden}
+/* clip (e não hidden) no body: esconde a sobra lateral sem cortar menus que passam do fim da página */
+body{overflow-x:clip}
 img,svg,video{max-width:100%}
 .panel,.pcard,.mesa-pcard{min-width:0}
 input,select,textarea{max-width:100%}
