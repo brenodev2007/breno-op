@@ -443,7 +443,7 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
     if (c) onMover(seguido.id, c.x, c.z);
   };
   // casas alcançáveis do boneco selecionado (6 casas = 9 m)
-  const alcancaveis = useMemo(() => (verCasas && !limpo && sel && !ferramenta && !seguirId && podeMover(sel) ? alcance(tab, sel, sel.deslocamento || 6) : []), [verCasas, limpo, sel && sel.id, sel && sel.x, sel && sel.z, ferramenta, tab.tokens, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const alcancaveis = useMemo(() => (verCasas && !limpo && sel && sel.tipo !== 'objeto' && !ferramenta && !seguirId && podeMover(sel) ? alcance(tab, sel, sel.deslocamento || 6) : []), [verCasas, limpo, sel && sel.id, sel && sel.x, sel && sel.z, ferramenta, tab.tokens, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   // sem arrastar, o boneco só vai aonde existe caminho
   const alcanca = (t, c) => !!caminho(tab, t, c);
   const livre = (id, c) => !bloq.has(c.x + ',' + c.z) && !tab.tokens.some((t) => t.id !== id && t.x === c.x && t.z === c.z);

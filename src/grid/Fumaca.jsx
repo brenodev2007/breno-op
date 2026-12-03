@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LUZ } from './luzCeu.js';
-import { acesa, fumacaViva } from './lanterna.js';
+import { acesa, fumacaViva, CALOR, tochaNaNevoa } from './lanterna.js';
 import { celulaParaMundo } from './Boneco.jsx';
 import { sorteio } from './mapas.js';
 import { CLIMAS } from './clima.js';
@@ -20,7 +20,9 @@ uniform sampler2D tAO; uniform float aoOn, con; uniform vec3 gSom, gCla;
 uniform sampler2D tCor, tProf, tMasc, tRuido, tBri; uniform vec4 fogo[7]; uniform vec3 fogoCor[7]; uniform vec3 solDir, solCor; uniform float bri, veu, foco, dof;
 uniform mat4 invProj, mundo;
 uniform vec3 cam, corF, nebC, tomC, luzCor[6]; uniform vec2 nebP; uniform float abismo; uniform vec4 luzPos[6];
-uniform vec2 tam, px; uniform float t, opac, temF, alto, mestre; uniform int nLuz;
+uniform vec2 tam, px; uniform float t, opac, temF, alto, mestre; uniform int nLuz; uniform float calor[6];
+// calor da chama no ar: a pluma quente sobe, então o bolsão é mais alto que largo e quase não desce abaixo da chama
+float quente(vec3 p){ float h = 0.; for (int k=0;k<6;k++){ if (k>=nLuz) break; if (calor[k] <= 0.) continue; vec3 v = p - luzPos[k].xyz; v.y *= v.y > 0. ? .45 : 1.5; h += calor[k]*exp(-dot(v,v)/4.); } return h; }
 vec3 noMundo(vec2 uv, float d){ vec4 c = invProj * vec4(uv*2.-1., d*2.-1., 1.); return (mundo * vec4(c.xyz/c.w, 1.)).xyz; }
 // fora do mapa a fumaça da borda continua, para não revelar o que está em volta
 float fora(vec2 p){ return length(max(abs(p)-tam*.5, 0.)); }
@@ -59,7 +61,7 @@ void main(){
   if (temF > 0.) {
     vec3 fim = noMundo(vUv, d), dir = fim - cam; float L = length(dir); dir /= L; if (d >= 1.) L = 1e4;
     // superfície coberta: a fumaça segue até o chão, sem revelar o contorno do que está dentro
-    float mf = d < 1. ? mascF(fim.xz) : 0., cob = d < 1. ? smoothstep(.18,.78, mf)*(1.-mestre) : 0.;
+    float mf = d < 1. ? mascF(fim.xz) : 0., cob = d < 1. ? smoothstep(.18,.78, mf)*(1.-mestre)*(1.-smoothstep(.35,.95, quente(fim + vec3(0.,.4,0.)))) : 0.;
     if (cob > .5 && dir.y < -.01) L = min((cam.y+1.)/-dir.y, 42.);
     // o que já foi revelado continua visível mesmo com fumaça no meio do caminho
     float vista = d < 1. ? (1.-mestre)*smoothstep(.45,.08, mf) : 0.;
@@ -72,10 +74,17 @@ void main(){
         float q = (float(i)+ign)/float(N), tt = a + (b-a)*pow(q, 1.7), passo = max(.02, tt-antes); antes = tt; vec3 p = cam + dir*tt; float m = masc(p.xz);
         if (m < .01) continue;
         float n = rn(vec3(p.x*.045+t*.006, p.y*.16-t*.03, p.z*.045+t*.004))*.5 + rn(vec3(p.x*.13-t*.012, p.y*.3-t*.05, p.z*.13+t*.009))*.32 + rn(vec3(p.x*.37+t*.02, p.y*.7-t*.09, p.z*.37-t*.017))*.18;
+        // perto da chama o ar quente sobe e arrasta a névoa em fiapos (convecção), e o calor a evapora:
+        // o bolsão aberto tem borda viva, que respira com a chama, em vez de um círculo liso
+        // colada no olho (primeira pessoa) a névoa não tem forma: é um véu liso. Os fiapos só aparecem a alguns passos
+        float perto = smoothstep(.3, 3.5, tt);
+        float h = quente(p);
+        if (h > .02) { float hc = clamp(h, 0., 1.); n = mix(n, rn(vec3(p.x*.3+t*.01, p.y*.3-t*.16, p.z*.3-t*.012))*.65 + rn(vec3(p.x*.7, p.y*.7-t*.3, p.z*.7))*.35, hc*.45*perto); }
+        n = mix(.5, n, .35 + .65*perto);
         // a borda é comida pelo ruído: vira fiapo de fumaça em vez de quadrado
-        float dens = smoothstep(.0,.5, m*1.6 - (1.-n)*.8) * smoothstep(alto*(.75+.25*n), alto*.6, p.y) * (.7+1.2*n);
+        float dens = smoothstep(.0,.5, m*1.6 - (1.-n)*.8) * smoothstep(alto*(.75+.25*n), alto*.6, p.y) * (.7+1.2*n) * (1. - smoothstep(.25, .95, h*(.6+.8*n))) * mix(.25, 1., perto);
         if (dens < .002) continue;
-        float cl = mix(.35, smoothstep(.2,.8,n), smoothstep(.03,.2,abs(dir.y))); vec3 l = corF * (.16 + 1.15*cl*cl) * (.6+.4*clamp(p.y/alto,0.,1.));
+        float cl = mix(.35, smoothstep(.2,.8,n), smoothstep(.03,.2,abs(dir.y))*perto); vec3 l = corF * (.16 + 1.15*cl*cl) * (.6+.4*clamp(p.y/alto,0.,1.));
         for (int k=0;k<6;k++){ if (k>=nLuz) break; vec3 v = p - luzPos[k].xyz; l += luzCor[k]*exp(-dot(v,v)/(luzPos[k].w*luzPos[k].w*.16))*.16; }
         float al = 1. - exp(-dens*passo*mix(5.5, 0.45, mestre)*mix(1., .003, vista)); ac += T*al*l; T *= 1.-al; if (T < .01) break;
       }
@@ -137,15 +146,18 @@ export default function Fumaca({ tab, H, mestre, leve, chave }) {
   }, []);
   useEffect(() => () => { alvo.depthTexture.dispose(); alvo.dispose(); }, [alvo]);
   useEffect(() => { alvo.setSize(Math.max(1, Math.floor(size.width * viewport.dpr)), Math.max(1, Math.floor(size.height * viewport.dpr))); }, [alvo, size, viewport.dpr]);
-  const masc = useMemo(() => { const t = new THREE.DataTexture(new Uint8Array(cols * rows), cols, rows, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; return { t, v: new Float32Array(cols * rows), q: new Float32Array(cols * rows), nova: true }; }, [cols, rows]);
+  const masc = useMemo(() => { const t = new THREE.DataTexture(new Uint8Array(cols * rows), cols, rows, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; return { t, v: new Float32Array(cols * rows), q: new Float32Array(cols * rows), b: new Float32Array(cols * rows), nova: true, calor: -1 }; }, [cols, rows]);
+  // b: a névoa que o mestre pôs, menos o que a chama deixa ver na hora; q: isso menos o que o calor já evaporou
+  const comCalor = () => { masc.q.set(masc.b); CALOR.m.forEach((e, k) => { const [x, z] = k.split(',').map(Number); if (x < cols && z < rows) { const i = z * cols + x; masc.q[i] = Math.min(masc.q[i], 1 - e * e * (3 - 2 * e)); } }); masc.calor = CALOR.v; masc.vivo = true; };
   useEffect(() => {
-    masc.q.fill(0); masc.vivo = true;
-    (tab.nevoa || []).forEach((k) => { const [x, z] = k.split(',').map(Number); if (x < cols && z < rows) masc.q[z * cols + x] = 1 - (viva.abertas[k] || 0); });
+    masc.b.fill(0);
+    (tab.nevoa || []).forEach((k) => { const [x, z] = k.split(',').map(Number); if (x < cols && z < rows) masc.b[z * cols + x] = 1 - (viva.abertas[k] || 0); });
+    comCalor();
     if (masc.nova) { masc.v.set(masc.q); masc.nova = false; } // ao abrir o mapa, sem transição
-  }, [tab.nevoa, viva, masc, cols, rows]);
+  }, [tab.nevoa, viva, masc, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const { cena, cam, m } = useMemo(() => {
     const mt = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fragmentShader: FRAG, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      uniforms: { tAO: { value: null }, aoOn: { value: 0 }, con: { value: 1 }, gSom: { value: new THREE.Color(1, 1, 1) }, gCla: { value: new THREE.Color(1, 1, 1) }, tCor: { value: null }, tProf: { value: null }, tMasc: { value: null }, tRuido: { value: ruido() }, tBri: { value: null }, bri: { value: 0 }, veu: { value: 0 }, foco: { value: 10 }, dof: { value: 0 }, fogo: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) }, fogoCor: { value: Array.from({ length: 7 }, () => new THREE.Color()) }, solDir: { value: new THREE.Vector3(0, 1, 0) }, solCor: { value: new THREE.Color() }, invProj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, corF: { value: new THREE.Color() }, nebC: { value: new THREE.Color() }, tomC: { value: new THREE.Vector3(1, 1, 1) }, nebP: { value: new THREE.Vector2() }, abismo: { value: 0 }, tam: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, t: { value: 0 }, opac: { value: 1 }, temF: { value: 0 }, alto: { value: 3.6 }, mestre: { value: 0 }, nLuz: { value: 0 }, luzPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, luzCor: { value: Array.from({ length: 6 }, () => new THREE.Color()) } } });
+      uniforms: { tAO: { value: null }, aoOn: { value: 0 }, con: { value: 1 }, gSom: { value: new THREE.Color(1, 1, 1) }, gCla: { value: new THREE.Color(1, 1, 1) }, tCor: { value: null }, tProf: { value: null }, tMasc: { value: null }, tRuido: { value: ruido() }, tBri: { value: null }, bri: { value: 0 }, veu: { value: 0 }, foco: { value: 10 }, dof: { value: 0 }, fogo: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) }, fogoCor: { value: Array.from({ length: 7 }, () => new THREE.Color()) }, solDir: { value: new THREE.Vector3(0, 1, 0) }, solCor: { value: new THREE.Color() }, invProj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, corF: { value: new THREE.Color() }, nebC: { value: new THREE.Color() }, tomC: { value: new THREE.Vector3(1, 1, 1) }, nebP: { value: new THREE.Vector2() }, abismo: { value: 0 }, tam: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, t: { value: 0 }, opac: { value: 1 }, temF: { value: 0 }, alto: { value: 3.6 }, mestre: { value: 0 }, nLuz: { value: 0 }, calor: { value: [0, 0, 0, 0, 0, 0] }, luzPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, luzCor: { value: Array.from({ length: 6 }, () => new THREE.Color()) } } });
     const c = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mt); q.frustumCulled = false; c.add(q);
     return { cena: c, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), m: mt };
   }, []);
@@ -206,11 +218,14 @@ export default function Fumaca({ tab, H, mestre, leve, chave }) {
     if (!preparado()) return;
     if (aviso.current < 2 && ++aviso.current === 2) window.dispatchEvent(new CustomEvent('rpg:cena', { detail: true }));
     const u = m.uniforms, d = masc.t.image.data; let mudou = false, algum = 0;
+    if (masc.calor !== CALOR.v) comCalor();
     // abre quando a luz chega e torna a fechar, mais devagar, quando ela passa
     if (!masc.vivo) algum = masc.algum; else { for (let i = 0; i < masc.v.length; i++) { const dif = masc.q[i] - masc.v[i]; if (dif) { const p = Math.min(dt, 0.1) * (dif < 0 ? 1.7 : 0.75); masc.v[i] += Math.sign(dif) * Math.min(Math.abs(dif), p); mudou = true; } if (masc.v[i] > 0.01) algum = 1; d[i] = masc.v[i] * 255; } masc.vivo = mudou; masc.algum = algum; }
     if (mudou || !ultimo.current) { masc.t.needsUpdate = true; ultimo.current = 1; }
     let n = 0;
-    tab.tokens.forEach((t) => { const l = acesa(t); if (!l || n >= 6) return; const [x, z] = celulaParaMundo(t.x, t.z, cols, rows), f = l.cone ? 1.6 : 0; u.luzPos.value[n].set(x + Math.sin(t.olhar || 0) * f, H.em(x, z) + 1, z + Math.cos(t.olhar || 0) * f, l.abre * 1.15); u.luzCor.value[n].set(l.cor); n++; });
+    // a chama tremula: o calor (e o buraco que ele abre na névoa) pulsa junto
+    const tr = s.clock.elapsedTime, pulso = 1 + 0.06 * Math.sin(tr * 8.3) + 0.04 * Math.sin(tr * 21.7 + 1.3) + 0.03 * Math.sin(tr * 3.1);
+    tab.tokens.forEach((t) => { const l = acesa(t); if (!l || n >= 6) return; const [x, z] = celulaParaMundo(t.x, t.z, cols, rows), f = l.cone ? 1.6 : 0, fogo = tochaNaNevoa(tab) && l.calor; u.luzPos.value[n].set(x + Math.sin(t.olhar || 0) * f, H.em(x, z) + (l.altura || 1) + 0.3, z + Math.cos(t.olhar || 0) * f, (fogo ? 2.9 * pulso : l.alcance * 0.42)); u.luzCor.value[n].set(l.cor); u.calor.value[n] = fogo ? l.calor * pulso : 0; n++; });
     u.nLuz.value = n;
     gl.setRenderTarget(alvo); gl.render(scene, camera); gl.setRenderTarget(null);
     if (!leve) { const auto = gl.autoClear; gl.autoClear = false; brilhar(); ocluir(); u.tAO.value = B.a[0].texture; gl.autoClear = auto; u.tBri.value = B.u[0].texture; } u.aoOn.value = leve ? 0 : 1; u.bri.value = leve ? 0 : LUZ.bri; u.con.value = LUZ.con; u.gSom.value.copy(LUZ.gSom); u.gCla.value.copy(LUZ.gCla);

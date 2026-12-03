@@ -19,7 +19,7 @@ import Ambiente from '../grid/Ambiente.jsx';
 import { ALT_MAX, ALT_MIN } from '../grid/relevo.js';
 import Construir from '../grid/Construir.jsx';
 import Bandeja from '../components/Bandeja.jsx';
-import { fumacaViva } from '../grid/lanterna.js';
+import { fumacaViva, aquecer, CALOR } from '../grid/lanterna.js';
 import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
@@ -89,7 +89,7 @@ function Tabuleiro(props) {
   const { camp, nuvem, db, ativo, sessao, sessaoId, euMestre, local, verSessao, sairRef } = props;
   const dialog = useDialog();
   const eu = nuvem.user && nuvem.user.id;
-  const { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, sair, deitar, limparOrfao: limparOrfao0, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
+  const { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, sair, deitar, limparOrfao: limparOrfao0, erro, limparErro, naNuvem } = useTabuleiro({ camp, nuvem, mestre: euMestre });
   // abertura da sessão: o jogador vê ao entrar na sessão; o mestre, ao apertar Iniciar sessão
   const [intro, setIntro] = useState(() => (!euMestre && sessao.id ? { numero: sessao.numero, titulo: sessao.titulo } : null));
   const [cenaPronta, setCenaPronta] = useState(false);
@@ -270,7 +270,7 @@ function Tabuleiro(props) {
   const sanBaixa = meuEstado && +ativo.pd > 0 ? Math.max(0, Math.min(1, (0.5 - meuEstado.pd / +ativo.pd) / 0.5)) : 0;
   const seguirRef = useRef(null);
   useEffect(() => {
-    const f = (e) => { if (e.key.toLowerCase() !== 'c' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.overlay') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return; if (seguirRef.current) { e.preventDefault(); seguirRef.current(); } };
+    const f = (e) => { if (e.key.toLowerCase() !== 'p' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.overlay') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return; if (seguirRef.current) { e.preventDefault(); seguirRef.current(); } };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
   }, []);
   useEffect(() => aoVivo.ouvir('doc', (p) => { if (p.doc) setDoc(p.doc); }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -395,7 +395,25 @@ function Tabuleiro(props) {
 
   const admH = adminDe(camp), sidH = euMestre && tab ? [sessaoId, sessao.id, ((tab.cenas || []).find((c) => c.id === tab.cenaAtiva) || {}).sessaoId, (admH.sessoes[0] || {}).id].find((s) => s && admH.sessoes.some((x) => x.id === s)) : null;
   useArquivosNoElenco(euMestre ? bib : null, sidH, sidH ? elencoDe(admH, sidH) : [], salvarAdmin);
-  // lanternas dissipam a fumaça aos poucos
+  // o calor da tocha evapora a névoa aos poucos (física em grid/lanterna.js). Todo aparelho simula, para ver a névoa
+  // ralear; grava quem leva a tocha, e o mestre grava pelos NPCs e por quem não está online
+  const calorRef = useRef({ tab: null, meu: () => false, pend: new Set(), pausa: 0, fila: new Map(), envio: 0, nevoa: null });
+  calorRef.current.revelar = revelar;
+  useEffect(() => {
+    let antes = performance.now();
+    const passo = () => {
+      const c = calorRef.current, t = c.tab, agora = performance.now(), dt = Math.min(0.5, (agora - antes) / 1000); antes = agora;
+      if (!t) return;
+      if (c.nevoa !== t.nevoa) { c.nevoa = t.nevoa; const tem = new Set(t.nevoa || []); c.pend.forEach((cs) => { if (!tem.has(cs)) c.pend.delete(cs); }); } // o mestre pode cobrir de novo
+      Object.entries(aquecer(t, dt)).forEach(([id, casas]) => { const k = t.tokens.find((x) => x.id === id); if (k && c.meu(k)) casas.forEach((cs) => { if (!c.pend.has(cs)) { c.pend.add(cs); c.fila.set(cs, id); } }); });
+      if (!c.fila.size || agora < c.pausa || agora - c.envio < 900) return;
+      c.envio = agora;
+      const porDono = new Map(); c.fila.forEach((id, cs) => { if (!porDono.has(id)) porDono.set(id, []); if (porDono.get(id).length < 50) porDono.get(id).push(cs); });
+      porDono.forEach((casas, id) => { casas.forEach((cs) => c.fila.delete(cs)); c.revelar(id, casas).then((ok) => { if (!ok) { c.pausa = performance.now() + 15000; casas.forEach((cs) => c.pend.delete(cs)); } }); });
+    };
+    const i = setInterval(passo, 120);
+    return () => { clearInterval(i); CALOR.m.clear(); CALOR.v++; };
+  }, []);
 
   // volta do jogador: o personagem reaparece onde estava, com a lanterna que carregava
   const voltarRef = useRef(null), meuNoMapa = tab && meuRef ? tab.tokens.find((t) => t.ref === meuRef) : null;
@@ -547,6 +565,7 @@ function Tabuleiro(props) {
   const cortina = !!tab.cortina; // mestre monta a cena sem os jogadores verem
   const agiram = new Set(combate ? combate.agiram || [] : []);
   const onlineIds = new Set(aoVivo.online.filter((o) => !o.espera).map((o) => o.id));
+  calorRef.current.tab = tab; calorRef.current.meu = (t) => souDono(t) || (euMestre && !(t.dono && onlineIds.has(t.dono)));
 
   // cliques com ferramenta: tochas e marcações
   const clicarCasa = (c) => {
@@ -665,8 +684,8 @@ function Tabuleiro(props) {
   const tirarPeca = (id) => { editar((n) => { n.pecas = (n.pecas || []).filter((k) => k.id !== id); }); if (pecaSel === id) setPecaSel(null); if (ultima === id) setUltima(null); };
   const tirarComAviso = (id) => { const p = (tab.pecas || []).find((k) => k.id === id); if (!p) return; tirarPeca(id); setPecaTirada({ ...p, nome: (CATALOGO[p.k] || {}).nome || p.nome || 'Elemento' }); };
   const pecaAtiva = construindo ? (tab.pecas || []).find((k) => k.id === (pecaSel || (ferramenta === 'peca' ? ultima : null))) : null;
-  seguirRef.current = (meuToken || (selTok && podeMover(selTok))) ? () => setSeguindo((v) => !v) : null;
-  const alvoSeguir = seguindo ? (selTok && podeMover(selTok) ? selTok : meuToken) : null;
+  seguirRef.current = (meuToken || (selTok && selTok.tipo !== 'objeto' && podeMover(selTok))) ? () => setSeguindo((v) => !v) : null;
+  const alvoSeguir = seguindo ? (selTok && selTok.tipo !== 'objeto' && podeMover(selTok) ? selTok : meuToken) : null;
   const irCriar = () => { location.hash = '#mesas/' + (camp.nuvemId || camp.id); };
 
   return (
@@ -770,7 +789,7 @@ function Tabuleiro(props) {
         <div className="tt-dir">
           <button type="button" onClick={() => setConfig(true)} title="Configurações da mesa" aria-label="Configurações da mesa"><Icone d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></button>
           <button type="button" className={verNomes ? 'on' : ''} aria-pressed={verNomes} onClick={alternarNomes} title={verNomes ? 'Esconder nomes e vida (N)' : 'Mostrar nomes e vida (N)'} aria-label={verNomes ? 'Esconder nomes e vida' : 'Mostrar nomes e vida'}><Icone d={'M3 8h18v8H3zM6 12h7' + (verNomes ? '' : 'M3 21L21 3')} /></button>
-          {(meuToken || (selTok && podeMover(selTok))) && <button type="button" className={seguindo ? 'on' : ''} aria-pressed={seguindo} onClick={() => setSeguindo(!seguindo)} title={seguindo ? 'Câmera livre (C)' : 'Seguir: câmera perto do boneco; WASD anda com ele (C)'} aria-label={seguindo ? 'Câmera livre' : 'Seguir'}><Icone d="M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 22l2-8-3-3 2-5h4l2 4 3 1M14 14l3 8" /></button>}
+          {(meuToken || (selTok && selTok.tipo !== 'objeto' && podeMover(selTok))) && <button type="button" className={seguindo ? 'on' : ''} aria-pressed={seguindo} onClick={() => setSeguindo(!seguindo)} title={seguindo ? 'Câmera livre (P)' : 'Primeira pessoa: câmera no boneco; WASD anda com ele (P)'} aria-label={seguindo ? 'Câmera livre' : 'Seguir'}><Icone d="M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 22l2-8-3-3 2-5h4l2 4 3 1M14 14l3 8" /></button>}
           <button type="button" onClick={alternarSom} aria-pressed={somLigado} title={somLigado ? 'Silenciar (só para você)' : 'Ligar o som'} aria-label={somLigado ? 'Silenciar' : 'Ligar o som'}><Icone d={somLigado ? 'M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14' : 'M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6'} /></button>
           <button type="button" onClick={alternarCheia} title={cheia ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'}><Icone d={cheia ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} /></button>
         </div>
@@ -901,7 +920,7 @@ function Tabuleiro(props) {
         {dadosAbertos && <section className="tt-bandeja" aria-label="Rolar dados"><div className="tt-painel-topo"><b className="disp">Dados</b><button type="button" className="x" aria-label="Fechar dados" onClick={() => setDadosAbertos(false)}>✕</button></div><Bandeja secreta={euMestre} onRolar={(r) => aoVivo.enviar('rolagem', { quem: euMestre ? 'Mestre' : (ativo && ativo.nome) || nomeUser, ...r })} /></section>}
         <button type="button" className="tt-dado-btn" aria-expanded={dadosAbertos} onClick={() => setDadosAbertos(!dadosAbertos)}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d={ICONES.dados} /></svg>Rolar dados</button>
       </div>
-      <details className="tt-ajuda"><summary aria-label="Ajuda">?</summary><p>Clique no boneco e depois na casa, ou arraste. Botão direito ou Esc solta o boneco. Arraste o chão para girar, arraste com o botão direito para deslizar, roda para aproximar. WASD move a câmera (ou anda, em Seguir), Q/E gira, G mostra ou esconde as casas ao andar, N mostra ou esconde nomes e vida, R vira o boneco, L acende ou apaga a lanterna.{euMestre ? ' Delete tira um NPC. C liga o modo cinema: mexa o mouse para revelar criaturas e mudar o cenário.' : ''}</p></details>
+      <details className="tt-ajuda"><summary aria-label="Ajuda">?</summary><p>Clique no boneco e depois na casa, ou arraste. Botão direito ou Esc solta o boneco. Arraste o chão para girar, arraste com o botão direito para deslizar, roda para aproximar. WASD move a câmera (ou anda, em primeira pessoa: tecla P liga e desliga), Q/E gira, G mostra ou esconde as casas ao andar, N mostra ou esconde nomes e vida, R vira o boneco, L acende ou apaga a lanterna.{euMestre ? ' Delete tira um NPC. C liga o modo cinema: mexa o mouse para revelar criaturas e mudar o cenário.' : ''}</p></details>
 
       {doc && <Apresentacao doc={doc} fechar={() => setDoc(null)} />}
 

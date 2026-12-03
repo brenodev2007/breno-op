@@ -280,6 +280,17 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     if (error) setErro(falta9(error));
   }, [naNuvem, mestre, editar, camp.nuvemId]);
 
+  // o calor da tocha evaporou a névoa destas casas. Vai por uma função do banco (e não gravando o tabuleiro inteiro)
+  // para não atropelar o movimento de outro jogador.
+  const revelar = useCallback(async (id, casas) => {
+    const tirar = (n) => { const s = new Set(casas); n.nevoa = (n.nevoa || []).filter((k) => !s.has(k)); };
+    if (!naNuvem) { editar(tirar); return true; }
+    const { error } = await supabase.rpc('revelar_nevoa', { c: camp.nuvemId, t: id, casas });
+    if (error) { setErro(falta9(error)); return false; }
+    mudar((t) => { const n = { ...t }; tirar(n); return n; });
+    return true;
+  }, [naNuvem, editar, camp.nuvemId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // o jogador tira o próprio personagem do mapa (o mestre usa "remover")
   const falta11 = (e) => (e.code === 'PGRST202' || /could not find the function/i.test(e.message) ? 'Isso precisa do supabase/011_personagem_no_mapa.sql. Peça ao mestre para rodar esse arquivo no Supabase.' : e.message);
   const sair = useCallback(async (id) => {
@@ -309,5 +320,5 @@ export function useTabuleiro({ camp, nuvem, mestre }) {
     }, 2500);
   }, [naNuvem, nuvem.user]);
 
-  return { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, sair, deitar, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
+  return { tab, editar, desfazer, refazer, passos, mover, girar, remover, visual, imagens, lanterna, revelar, sair, deitar, limparOrfao, erro, limparErro: () => setErro(''), naNuvem };
 }

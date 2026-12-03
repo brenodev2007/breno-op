@@ -56,11 +56,14 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
   const casa = useRef({ x: token.x, z: token.z });
   useEffect(() => {
     const c = casa.current; if (c.x === token.x && c.z === token.z) return;
-    rota.current = arrastou.current ? [] : (caminho(mapa, c, token) || []).slice(0, -1);
+    // objeto de cenário não anda: é levado em linha reta (sem procurar caminho)
+    rota.current = arrastou.current || token.tipo === 'objeto' ? [] : (caminho(mapa, c, token) || []).slice(0, -1);
+    leva.current = null;
     arrastou.current = false;
     casa.current = { x: token.x, z: token.z };
   }, [token.x, token.z]); // eslint-disable-line react-hooks/exhaustive-deps
   const arrastou = useRef(false);
+  const leva = useRef(null); // objeto sendo levado: de onde saiu, há quanto tempo e quanto vai demorar
   const vel = useRef(0);
   const andou = useRef(0), pe = useRef(1); // distância desde a última pisada / qual pé // velocidade de caminhada (acelera/desacelera)
   const vy = useRef(0); // velocidade vertical (queda)
@@ -115,6 +118,22 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
     }
     const dx = ax - r.position.x, dz = az - r.position.z;
     const dist = Math.hypot(dx, dz);
+    if (token.tipo === 'objeto') { // elemento 3D: alguém o ergue, leva reto sem girar e pousa (com um baque leve)
+      if (dist > 0.02) {
+        if (!leva.current) leva.current = { x0: r.position.x, z0: r.position.z, y0: r.position.y, t: 0, dur: 0.3 + Math.min(0.9, dist * 0.09) };
+        const L = leva.current; L.t = Math.min(1, L.t + dt / L.dur);
+        const k = L.t < 0.5 ? 2 * L.t * L.t : 1 - Math.pow(-2 * L.t + 2, 2) / 2; // sai devagar, acelera e freia
+        r.position.x = L.x0 + (alvoX - L.x0) * k; r.position.z = L.z0 + (alvoZ - L.z0) * k;
+        const arco = Math.min(0.5, 0.15 + Math.hypot(alvoX - L.x0, alvoZ - L.z0) * 0.04);
+        r.position.y = L.y0 + (chao(r.position.x, r.position.z) - L.y0) * k + arco * Math.sin(Math.PI * k);
+        vy.current = 0;
+        if (L.t >= 1) { r.position.x = alvoX; r.position.z = alvoZ; leva.current = null; impacto.current = Math.max(impacto.current, 0.05); }
+      } else { r.position.x = alvoX; r.position.z = alvoZ; leva.current = null; }
+      let diff = (token.olhar || 0) - r.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (Math.abs(diff) > 0.001) r.rotation.y += diff * Math.min(1, dt * 9);
+      mov.current.andando = false; mov.current.fase = 0; vel.current = 0;
+      return;
+    }
     const andando = dist > 0.02 && !caido;
     if (andando) {
       // acelera na saída e freia na chegada ao fim do caminho
