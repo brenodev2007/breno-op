@@ -20,7 +20,13 @@ function Menu({ rotulo, children }) {
     document.addEventListener('pointerdown', fora); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', fora); document.removeEventListener('keydown', esc); };
   }, []);
-  return <details className="mais" ref={ref}><summary aria-label={rotulo} title={rotulo}>⋯</summary><div onClick={(e) => { e.currentTarget.parentElement.open = false; }}>{children}</div></details>;
+  // abre para o lado em que cabe na tela (o "⋯" pode estar à esquerda ou à direita do cartão)
+  const ajustar = () => {
+    const d = ref.current, m = d && d.open && d.querySelector(':scope > div'); if (!m) return;
+    m.style.left = '0'; m.style.right = 'auto';
+    if (m.getBoundingClientRect().right > document.documentElement.clientWidth - 8) { m.style.left = 'auto'; m.style.right = '0'; }
+  };
+  return <details className="mais" ref={ref} onToggle={ajustar}><summary aria-label={rotulo} title={rotulo}>⋯</summary><div onClick={(e) => { e.currentTarget.parentElement.open = false; }}>{children}</div></details>;
 }
 
 // Mestre: as campanhas dele. Escolher uma leva direto para as sessões e mapas dela.
