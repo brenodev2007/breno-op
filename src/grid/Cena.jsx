@@ -44,6 +44,9 @@ export const AMBIENTES = {
   pantano: { nome: 'Pântano', sol: '#a8efe4', forca: 1.0, ceu: 0.55, hemi: '#6fbfba', hemiBaixo: '#141f16', fundo: '#4aa3a0', topo: '#0e3f4c', chao: '#2c4a42', reflexo: 0.22, solPos: [-0.35, 0.75, -0.55] }
 };
 
+// Neutral (Khronos) mantém o tom das cores e segura chama e céu sem estourar nem puxar tudo para o laranja;
+// a exposição devolve o brilho que o ACES dava
+const EXPOSICAO = 1.25;
 const GRADE_NOITE = new THREE.Color('#c9b48a');
 function LinhasGrid({ cols, rows, H }) {
   const geo = useMemo(() => {
@@ -88,8 +91,23 @@ function LuzDoDia({ amb, nome, brilho, cl, chave, passagem, maior, sombra }) {
     if (geral.current) geral.current.intensity = 0.08 * l.brilho;
   };
   useLayoutEffect(() => { abrirLuz(nome, chave); passo(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useFrame(({ scene }) => {
-    passo();
+  // a sombra do sol cobre só o que a câmera vê: de perto, a mesma resolução fica bem mais nítida
+  const foco = useRef({ x: NaN, z: NaN, r: 0 });
+  const seguir = (s) => {
+    const l = sol.current; if (!l) return;
+    const alvo = s.controls ? s.controls.target : s.camera.position, todo = maior * 0.65;
+    // raio em degraus, para não refazer a sombra a cada giro da roda
+    const r = Math.min(todo, Math.max(12, 2 ** Math.ceil(Math.log2(s.camera.position.distanceTo(alvo) * 1.5))));
+    const px = (2 * r) / sombra, lim = todo - r; // cada casa da sombra: o centro anda de casa em casa, sem a borda tremer
+    const x = Math.round(Math.max(-lim, Math.min(lim, alvo.x)) / px) * px, z = Math.round(Math.max(-lim, Math.min(lim, alvo.z)) / px) * px, f = foco.current;
+    if (r !== f.r) { const c = l.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); }
+    if (x !== f.x || z !== f.z || r !== f.r) { f.x = x; f.z = z; f.r = r; l.target.position.set(x, 0, z); l.target.updateMatrixWorld(); pedirSombra(60); }
+    l.position.x += x; l.position.z += z;
+  };
+  useEffect(() => { foco.current.r = 0; }, [sombra, maior]); // a luz foi refeita: monta a câmera da sombra de novo
+  useFrame((s) => {
+    const { scene } = s;
+    passo(); seguir(s);
     if (scene.background && scene.background.isColor) scene.background.copy(LUZ.fundo);
     if (LUZ.k < 1 && performance.now() > prox.current) { prox.current = performance.now() + 160; pedirSombra(40); } // a sombra acompanha o sol
   }, -1);
@@ -568,7 +586,7 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
   const corCasa = ferramenta === 'nevoa+' ? '#6b4fb8' : ferramenta === 'nevoa-' ? '#7dff9b' : ferramenta === 'area' ? '#d9b46a' : ferramenta === 'luz' ? '#ffb35c' : arrasto ? (hover && livre(arrasto.id, hover) ? '#d9b46a' : '#c8644a') : sel && podeMover(sel) ? '#d9b46a' : '#ffffff';
 
   return (
-    <Canvas key={leve ? 'L' : 'C'} shadows={!leve} dpr={Math.min(leve ? Math.min(dpr, 1) : dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: !leve, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; }}
+    <Canvas key={leve ? 'L' : 'C'} shadows={!leve} dpr={Math.min(leve ? Math.min(dpr, 1) : dpr, window.devicePixelRatio || 1)} camera={{ position: [maior * 0.08, maior * 0.33, rows * 0.8], fov: 45, near: 0.1, far: 1200 }} gl={{ antialias: !leve, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV; gl.toneMapping = THREE.NeutralToneMapping; gl.toneMappingExposure = EXPOSICAO; }}
       onPointerMissed={() => { if (!ferramenta) onSelecionar(null); }}>
       <color attach="background" args={[amb.fundo]} />
       <LuzDoDia amb={amb} nome={AMBIENTES[tab.ambiente] ? tab.ambiente : 'dia'} brilho={brilho} cl={cl} chave={chaveCena} passagem={tab.passagem} maior={maior} sombra={sombra} />
