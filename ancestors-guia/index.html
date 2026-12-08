@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guia Ancestors</title>
+<meta name="claude:search" content="Guia interativo em português para o jogo Ancestors: The Humankind Odyssey, feito para um segundo monitor ou celular. Tem checklist do loop de progresso, efeitos de tela, HUD, rede neural, clã, tabela pesquisável de alimentos e remédios com filtro por problema, predadores, mapa esquemático clicável e FAQ. Tema escuro, abas e busca global.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: guia de campo direto, lido de relance durante o jogo.
+   IDEA: caderno de expedição de um primatólogo — abas, fichas, mapa rabiscado.
+   PICTURE: o checklist do loop no topo é a peça principal; mapa SVG da selva.
+   COLOUR/TYPE: noite na selva (verde muito escuro), texto creme, acento coral p/ perigo, lima p/ feito. Barlow + Barlow Condensed.
+   LAYOUT: barra fixa com busca + abas roláveis; uma aba por vez; coluna única legível. */
+:root{color-scheme:dark;--bg:#0d1611;--bg2:#14211a;--bg3:#1c2e24;--ink:#e9efe3;--mut:#a9b8a8;--line:#2b4234;--acc:#ff7a59;--ok:#b5e05a;--warn:#f2c14e;--uv:#c9a0ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.08;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(26px,4vw,36px)}h2{font-size:clamp(26px,3.4vw,34px);margin-top:.2em}h3{font-size:21px;margin-top:1.2em}
+a{color:var(--ok)}p{max-width:72ch}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(4vw,12px) 0}
+.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.top h1{flex:1 1 220px;margin:0}
+#q{flex:1 1 260px;font:16px Barlow,sans-serif;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);min-height:44px}
+input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 0;scrollbar-width:thin}
+nav a{flex:none;text-decoration:none;color:var(--mut);padding:9px 12px;border-radius:999px;border:1px solid var(--line);font-weight:600;font-size:15px;min-height:40px;display:flex;align-items:center}
+nav a.on{background:var(--ok);color:#13200f;border-color:var(--ok)}
+main{max-width:1100px;margin:0 auto;padding:20px max(4vw,14px) 60px}
+section{display:none}section.on{display:block}
+#res{display:none;max-width:1100px;margin:0 auto;padding:14px max(4vw,14px)}
+#res.on{display:block}
+.hit{display:block;width:100%;text-align:left;background:var(--bg2);border:1px solid var(--line);color:var(--ink);padding:10px 12px;border-radius:10px;margin:6px 0;font:15px Barlow,sans-serif;cursor:pointer}
+.hit b{color:var(--ok);font-weight:600;margin-right:6px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.grid .card{margin:0}
+.card h3{margin-top:0}
+.k{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:2px 10px;font-size:15px}.k dt{color:var(--mut)}.k dd{margin:0}
+.uv{display:inline-block;font-size:13px;font-weight:600;color:var(--uv);border:1px solid var(--uv);border-radius:6px;padding:0 6px;margin-left:4px;white-space:nowrap}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:999px;background:var(--bg3);color:var(--mut);white-space:nowrap}
+.danger{color:var(--acc)}.note{color:var(--mut);font-size:14px}
+kbd{font:600 14px Barlow,sans-serif;background:var(--bg3);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;white-space:nowrap}
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0}
+.steps li.done{border-color:var(--ok)}.steps li.done h3{text-decoration:line-through;color:var(--mut)}
+.steps input,.chk input{width:28px;height:28px;accent-color:var(--ok);margin:4px 0 0}
+.steps h3{margin:0 0 4px}
+.bar{height:12px;background:var(--bg3);border-radius:999px;overflow:hidden;margin:8px 0 4px}.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.err{border-left:3px solid var(--acc);padding-left:10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--bg)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.filters input,.filters select,button.b{font:16px Barlow,sans-serif;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink)}
+.filters input{flex:1 1 220px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{font:600 15px Barlow,sans-serif;min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);cursor:pointer}
+.chips button.on{background:var(--acc);border-color:var(--acc);color:#1b0d08}
+.mapw{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:start}
+.mapw svg{width:100%;height:auto;background:#0a120d;border:1px solid var(--line);border-radius:12px}
+.rg{cursor:pointer}.rg path{stroke:#0a120d;stroke-width:3;transition:filter .2s}.rg:hover path,.rg.on path{filter:brightness(1.35)}.rg:focus{outline:none}.rg:focus-visible path{stroke:#b5e05a}
+.rg text{font:700 21px "Barlow Condensed",sans-serif;fill:#0c140f;pointer-events:none}
+details{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.mark{outline:2px solid var(--warn);outline-offset:3px}
+html{scroll-padding-top:140px}
+@media(max-width:760px){.mapw{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}.k{grid-template-columns:6em minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+ <div class="top">
+  <h1>Ancestors — guia de campo</h1>
+  <input id="q" type="search" placeholder="Buscar: sangramento, mel, hiena, Q…" aria-label="Busca global" autocomplete="off">
+ </div>
+ <nav id="nav"></nav>
+</header>
+<div id="res"></div>
+<main>
+
+<section id="comece" data-t="Comece aqui">
+ <h2>Loop de progresso</h2>
+ <p>Isto é o que realmente faz o jogo andar. Explorar sem isso só gasta tempo e mata o clã. Marque conforme for fazendo (salva no navegador).</p>
+ <div class="bar"><i id="pb"></i></div><p class="note" id="pt"></p>
+ <ol class="steps" id="loop"></ol>
+ <h3>Erros clássicos de iniciante</h3>
+ <div class="card err"><b>Explorar sozinho e longe.</b> O medo do desconhecido drena a dopamina e leva à histeria. Ande em grupo e volte pra base.</div>
+ <div class="card err"><b>Ignorar os bebês.</b> Sem bebê por perto você não tem acesso à energia neuronal — você até age, mas não evolui.</div>
+ <div class="card err"><b>Trocar de geração sem reforçar.</b> Neurônios não reforçados são perdidos (ou resetados, segundo outra fonte) na troca.</div>
+ <div class="card err"><b>Deixar sangramento rolar.</b> É o único problema que não passa sozinho. Trate na hora.</div>
+ <div class="card err"><b>Lutar sem nada na mão.</b> Contra-ataque só sai com arma (pedra, galho, graveto afiado) na mão.</div>
+</section>
+
+<section id="efeitos" data-t="Efeitos e estados">
+ <h2>Efeitos na tela e estados</h2>
+ <p>Formato: <b>causa → sinal → o que fazer</b>.</p>
+ <div class="grid" id="fx"></div>
+</section>
+
+<section id="hud" data-t="HUD">
+ <h2>HUD explicada</h2>
+ <p class="note">O jogo não tem legenda completa dos ícones. Abra <b>Pausa → Ajuda</b> para a explicação oficial.</p>
+ <div class="grid" id="hudg"></div>
+ <h3>Controles</h3>
+ <p class="note">PC: padrão citado por vários guias (pode ter sido remapeado — confira em Opções). Controle: só o que foi confirmado.</p>
+ <table class="stack"><thead><tr><th>Ação</th><th>PC</th><th>Controle (Xbox / PS)</th></tr></thead><tbody id="ctl"></tbody></table>
+</section>
+
+<section id="neural" data-t="Rede neural">
+ <h2>Rede neural (árvore de habilidades)</h2>
+ <div class="grid">
+  <div class="card"><h3>Como abrir</h3>Vá até um <b>local de dormir</b> (cama/ninho), deite e abra o menu de Evolução (no controle: <kbd>Y</kbd> deitado). Tecla no PC <span class="uv">não verificado</span> — o prompt aparece na tela.</div>
+  <div class="card"><h3>Como ganhar energia neuronal</h3>Fazendo coisas: usar inteligência, sentidos (ouvir/cheirar), ficar em pé nas duas pernas, andar na água, descobrir e fabricar. <b>Só acumula com bebê por perto</b>; carregar 1 bebê nas costas aumenta, 2 bebês (máximo) aumenta mais.</div>
+  <div class="card"><h3>Como gastar</h3>No menu, a energia acumulada vai para os neurônios que estão "crescendo". Cada ramo amadurece pelas ações ligadas a ele (ex.: comunicação interagindo com o clã; motricidade se movendo e manipulando itens).</div>
+  <div class="card"><h3>Reforços</h3>Reforçar um neurônio o "trava" para as próximas gerações. O número de reforços vem dos bebês (até 6 por geração); meteorito dá +1 por bebê vivo da expedição (até 12).</div>
+  <div class="card"><h3>Mutações</h3>Bebês ganham mutação genética ao inspecionar meteorito com eles. A mutação só vira permanente com <b>salto evolutivo</b> e se o portador estiver vivo como adulto/ancião. Mutação em bebê no momento do salto não conta.</div>
+ </div>
+ <h3>Ramos</h3>
+ <table class="stack"><thead><tr><th>Ramo</th><th>O que cobre</th><th>Como evolui</th></tr></thead><tbody>
+  <tr><td>Motricidade (Motricity)</td><td>Velocidade, ficar em pé, balançar, trocar mãos, andar em 2 pernas. Sub-ramos: Ambulação e <b>Destreza</b> (manipulação de itens).</td><td>Movendo-se e usando itens. 1º neurônio: trocar item de mão.</td></tr>
+  <tr><td>Comunicação</td><td>Medo em combate, intimidação, imitação; interação com o clã.</td><td>Interagindo com o clã (grooming, chamar).</td></tr>
+  <tr><td>Inteligência</td><td>Foco, identificar, memorizar.</td><td>Usando o modo inteligência.</td></tr>
+  <tr><td>Sentidos</td><td>Ouvir/cheirar mais longe. <span class="uv">detalhes não verificados</span></td><td>Usando os sentidos.</td></tr>
+  <tr><td>Autocontrole / emoções</td><td>Controle emocional (um jogador cita <kbd>Shift</kbd> após o neurônio). <span class="uv">não verificado</span></td><td>—</td></tr>
+  <tr><td>Onívoro</td><td>Permite comer mais tipos de comida sem efeito negativo.</td><td>Comendo coisas novas.</td></tr>
+ </tbody></table>
+ <h3>Prioridades no início <span class="uv">recomendação, não regra do jogo</span></h3>
+ <ol><li>Os nós iniciais de Motricidade (trocar mãos → manipulação de itens): sem isso não fabrica ferramenta direito.</li><li>Inteligência (identificar/memorizar): acelera tudo e acalma o medo.</li><li>Comunicação: clã mais calmo e intimidação contra predadores.</li><li>Onívoro: mais comida segura.</li></ol>
+</section>
+
+<section id="sentidos" data-t="Sentidos e inteligência">
+ <h2>Sentidos e inteligência</h2>
+ <div class="grid">
+  <div class="card"><h3>Sentidos — <kbd>Q</kbd></h3>Mostra sons e nuvens de cheiro ao redor. Acha predadores, forasteiros (outsiders) e membros mortos do clã mais rápido que a inteligência sozinha. Controle: segurar <kbd>X</kbd>/<kbd>□</kbd>.</div>
+  <div class="card"><h3>Inteligência — <kbd>E</kbd></h3>Foca em algo marcado pelos sentidos para <b>identificar</b> (itens, animais) e <b>memorizar</b> (locais/marcos). Gera energia neuronal.</div>
+  <div class="card"><h3>Memorizar locais</h3>Foque o marco ou o local de dormir com inteligência até memorizar. Área conhecida = sem medo do desconhecido ali. Marcos importantes ainda disparam meteoritos.</div>
+  <div class="card"><h3>Aprender coisas novas</h3>Pegue itens, examine, combine dois itens nas duas mãos (modificar). Primeira vez que você faz algo conta como descoberta e dá dopamina.</div>
+ </div>
+</section>
+
+<section id="cla" data-t="Clã">
+ <h2>Clã</h2>
+ <div class="grid">
+  <div class="card"><h3>Recrutar forasteiro</h3>Aparece quando o clã tem <b>menos de 6 adultos</b>, geralmente perto da base. Ache com sentidos (<kbd>Q</kbd>). Pela linguagem corporal ele mostra um problema (ex.: sangrando, com fome); <b>resolva o problema</b> para ele se juntar.</div>
+  <div class="card"><h3>Grooming</h3>Ação de catar o outro. É o que cria vínculo e forma o casal.</div>
+  <div class="card"><h3>Formar casal</h3>Chegue no parceiro e faça grooming. Só adultos/anciãos <b>sem parentesco</b> formam casal.</div>
+  <div class="card"><h3>Acasalar</h3>Só casal formado acasala (no local de dormir). Use "Chamar parceiro" para trazer o par; se estiver carregando bebê, coloque-o no chão antes.</div>
+  <div class="card"><h3>Bebês</h3>Leve sempre nas costas (até 2) — é o que libera a energia neuronal. Grávida aparece com pontinho laranja no HUD do clã.</div>
+  <div class="card"><h3>Papéis</h3>Bebê → adulto → ancião a cada troca de geração. Limite citado por jogadores: 6 bebês / 6 adultos / 6 anciãos <span class="uv">não verificado</span>.</div>
+  <div class="card"><h3>Ordens ao clã</h3>Comunicação = botão direito do mouse (chamar/levar o clã). Grupo grande intimida predadores com mais facilidade. Detalhes de cada ordem <span class="uv">não verificado</span>.</div>
+ </div>
+</section>
+
+<section id="itens" data-t="Alimentos e itens">
+ <h2>Alimentos e itens</h2>
+ <p class="note">Nomes em inglês como aparecem no jogo. Fontes de 2019–2020; o efeito pode mudar por versão. Item sem confirmação aparece marcado.</p>
+ <h3>Curar por problema</h3>
+ <div class="chips" id="prob"></div>
+ <div class="filters">
+  <input id="fi" type="search" placeholder="Filtrar nesta tabela…" aria-label="Filtrar itens">
+  <select id="ft" aria-label="Tipo"><option value="">Todos os tipos</option><option>comida</option><option>remédio</option><option>material</option><option>ferramenta</option><option>especial</option></select>
+ </div>
+ <p class="note" id="ic"></p>
+ <table class="stack"><thead><tr><th>Item</th><th>Tipo</th><th>Onde</th><th>Uso</th><th>Efeito</th><th>Riscos</th></tr></thead><tbody id="it"></tbody></table>
+</section>
+
+<section id="ferramentas" data-t="Ferramentas">
+ <h2>Ferramentas e armas</h2>
+ <p><b>Modificar</b> = segurar um item em cada mão e usar um no outro. Exige os neurônios iniciais de motricidade/destreza.</p>
+ <table class="stack"><thead><tr><th>Ferramenta</th><th>Como fazer</th><th>Para que serve</th></tr></thead><tbody id="tl"></tbody></table>
+ <h3>Contra quem usar</h3>
+ <p>Qualquer arma na mão transforma a esquiva em contra-ataque. Pedra de meteorito é citada como especialmente forte contra píton e javali. Mamba verde morre com 1 golpe; javali e píton precisam de vários.</p>
+</section>
+
+<section id="predadores" data-t="Predadores">
+ <h2>Predadores e perigos</h2>
+ <div class="card"><b>Esquiva:</b> segure <kbd>Espaço</kbd> (controle <kbd>A</kbd>/<kbd>X</kbd>) quando o animal ataca e solte no som/flash. <b>Contra-ataque:</b> mesma coisa com arma na mão e indo na direção do animal (ex.: segure <kbd>W</kbd> + <kbd>Espaço</kbd>). Predadores só param de perseguir depois de um contra-ataque.</div>
+ <div class="grid" id="pd"></div>
+</section>
+
+<section id="mapa" data-t="Mapa">
+ <h2>Mapa esquemático</h2>
+ <p class="note">Desenho simplificado: as posições são aproximadas, não é o mapa oficial. Toque numa região.</p>
+ <div class="mapw">
+  <svg viewBox="0 0 600 460" id="svg" role="img" aria-label="Mapa esquemático das regiões"></svg>
+  <div class="card" id="mi"><h3>Escolha uma região</h3><p>Selva é onde você começa.</p></div>
+ </div>
+ <h3>Marcos que disparam meteoritos</h3>
+ <ul><li>Descobrir a <b>Hidden Waterfall</b> (selva) → cai o <b>Swamp Meteorite</b>.</li><li>Descobrir o <b>Highland Peak</b> → caem o <b>Rockslide</b> e o <b>Lakeside Meteorite</b>.</li><li>Descobrir a <b>Father Tree</b> revela vários locais de meteorito.</li><li>Mapas de fãs marcam 12 locais de impacto e 36 oásis.</li></ul>
+</section>
+
+<section id="geracoes" data-t="Gerações">
+ <h2>Gerações e evolução</h2>
+ <div class="grid">
+  <div class="card"><h3>Troca de geração</h3>Avança o tempo: bebês viram adultos, adultos viram anciãos. Neurônios <b>não reforçados</b> são perdidos (outra fonte: ficam revelados e mais baratos de reaprender). Bebês não nascidos são perdidos.</div>
+  <div class="card"><h3>Quando trocar</h3>Quando já usou todos os reforços disponíveis e tem bebês saudáveis (de preferência com mutação de meteorito). Antes: reforce, inspecione 1 meteorito com os bebês.</div>
+  <div class="card"><h3>Salto evolutivo</h3>Usado quando você trava na árvore: libera novos níveis de neurônios e torna as mutações permanentes (só de adultos/anciãos vivos).</div>
+  <div class="card"><h3>Mantém × perde</h3><dl class="k"><dt>Mantém</dt><dd>Neurônios reforçados; mutações de adultos/anciãos (no salto); locais memorizados <span class="uv">não verificado</span></dd><dt>Perde</dt><dd>Neurônios não reforçados; mutações de bebês e de quem morreu; gravidezes</dd></dl></div>
+ </div>
+</section>
+
+<section id="faq" data-t="FAQ">
+ <h2>FAQ rápido</h2>
+ <div id="fq"></div>
+</section>
+
+<section id="fontes" data-t="Fontes">
+ <h2>Fontes</h2>
+ <p>Informação cruzada de guias e da comunidade (2019–2024). Itens com <span class="uv">não verificado</span> tiveram só uma fonte fraca ou nenhuma.</p>
+ <ul id="src"></ul>
+</section>
+</main>
+
+<script>
+{
+const UV='<span class="uv">não verificado</span>';
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const LOOP=[
+['Inspecione um meteorito','Leve bebês junto. Todo bebê da expedição ganha uma mutação e +1 reforço nesta geração. Vale 1 vez por local. No primeiro, inspecione o local e depois pegue e examine a pedra. Fique com arma na mão: você fica vulnerável.'],
+['Recrute forasteiros','Com menos de 6 adultos aparece um forasteiro perto da base. Ache com Q, veja o problema dele e resolva. Mais adultos = mais casais e mais força contra predadores.'],
+['Forme casal e acasale','Grooming num adulto sem parentesco forma o casal. No local de dormir, acasalem. Mais bebês = mais reforços (até 6).'],
+['Junte energia neuronal','Com bebê nas costas (até 2), use sentidos, inteligência, ande em pé, fabrique, descubra coisas. Sem bebê perto, não acumula.'],
+['Durma e desbloqueie neurônios','Deite no local de dormir e abra a Evolução. Gaste a energia nos neurônios em crescimento.'],
+['Reforce neurônios','Use todos os reforços nos neurônios mais úteis. Só os reforçados passam pra próxima geração.'],
+['Troque de geração','Avança o tempo: bebês viram adultos. Faça só depois de reforçar tudo.'],
+['Salto evolutivo','Quando travar na árvore, evolua: abre novos neurônios e torna mutações permanentes (de adultos/anciãos vivos).']];
+
+const FX=[
+['Tela piscando / pulsando com imagens de animais','Medo do desconhecido: você está longe de área conhecida.','Tela escurece/acinzenta, embaça e pisca com imagens de predadores; sons estranhos.','Volte para área conhecida, identifique objetos com inteligência (E) para se acalmar, coma algo. Siga até a luz/orbe para vencer o medo. Subir/ir pelas árvores parece segurar a perda (relato de jogadores).'],
+['Neblina / embaçamento','Mesmo medo do desconhecido, ou dopamina baixa.','Visão turva nas bordas, cores lavadas.','Ande com o clã, memorize locais de dormir na região, recupere dopamina comendo/descobrindo.'],
+['Histeria / pânico','Dopamina chegou a zero.','Olho do HUD em "Pânico"; círculo vermelho forte sobre a vitalidade.','Saia da área. Se entrar em histeria, o personagem pode voltar pra base. Evite indo em grupo.'],
+['Alerta / predador por perto','Animal perigoso detectou você.','Olho muda Calmo → Vigilante → Alerta; som de tensão.','Pegue arma, fique pronto pra esquivar (Espaço). Ctrl = vigilante, Caps Lock = alerta. Use Q para localizar.'],
+['Dopamina','Medidor de confiança, compartilhado pela expedição.','Barra/medidor ligado ao olho de humor.','Ganha: comendo, fabricando, descobrindo coisas novas. Medo drena (mais rápido sozinho). Alta = mais chance de contra-atacar e intimidar.'],
+['Fome','Sem comer.','Ícone de fome; vigor (stamina) cai.','Coma frutas, coco, ovos, mel, insetos. Remédios e comida "não onívora" não tiram fome.'],
+['Sede','Sem beber.','Ícone de sede.','Beba água doce (rio, lago) ou água de coco.'],
+['Sono / exaustão','Muito tempo acordado.','Energia esgota; orbe central do minimapa mistura fome, sede e cansaço.','Durma num local de dormir. Parar parado 1 segundo recupera um pouco de energia.'],
+['Cansaço (energia)','Correr/escalar sem parar.','Orbe de energia vazio.','Pare um instante. Esforço com energia zerada reduz a vitalidade.'],
+['Sangramento','Ataque de predador, queda.','Ícone de sangramento; não some sozinho.','TRATE JÁ: fibra de Kapok (aplicar), pasta de cavalinha (moer e aplicar), babosa (aplicar). Mel e lama também citados.'],
+['Veneno','Picada de cobra ou centopeia.','Personagem segura a cabeça.','Passa sozinho em pouco tempo; beber água cura na hora (segundo guia). Mel aumenta resistência.'],
+['Fratura','Queda alta.','Segura o braço; ícone fica vermelho se grave/múltiplas.','Coma/moa khat ou use cavalinha. Evite quedas.'],
+['Intoxicação alimentar','Fruta verde/podre, frutinha errada, fungo de caverna.','Segura a barriga, tosse, vomita; stamina cai mais rápido.','Água doce e coco. Cogumelos, caramujos e mel também citados.'],
+['Frio','Chuva.','Ícone de frio; perde energia e coordenação.','Abrigo da chuva. Khat e cavalinha dão resistência.'],
+['Calor','Sol forte (savana).','Ícone de superaquecimento.','Beber água, aplicar babosa ou pasta de babosa.'],
+['Doença','—','—','Nenhuma doença separada além das condições acima foi confirmada nas fontes. '+UV]];
+
+const HUD=[
+['Olho (inferior esquerdo)','Humor: Calmo, Vigilante, Alerta, Pânico. Pânico = dopamina acabou.'],
+['Orbe de vitalidade (centro inferior)','Combina expectativa de vida, vigor (stamina) e energia.'],
+['Blocos de condição (ao lado do olho)','Sede, fratura, frio, veneno, sangramento etc. Fundo sombreado = contagem até passar. Ícone com escudo = proteção/resistência ativa.'],
+['Círculo do clã (inferior direito)','Membros, bebês, grávidas (pontinho laranja dentro do branco) e o personagem atual.'],
+['Centro do minimapa','Mistura de fome, sede e exaustão.'],
+['Prompts de botão','Aparecem perto do item/ação. No PC, às vezes mostram o botão do controle (bug citado em review).']];
+
+const CTL=[
+['Mover','W A S D','Analógico esquerdo'],['Câmera','Mouse','Analógico direito'],['Sentidos','Q','Segurar X / □'],['Inteligência','E',UV],['Comunicação (clã)','Botão direito do mouse',UV],['Soltar / arremessar / dar / cancelar','C',UV],['Trocar de mão','X',UV],['Entrar em altercação (esquiva/contra-ataque)','Espaço — segure e solte no som','A / X — solte no som'],['Vigilante','Ctrl',UV],['Alerta','Caps Lock',UV],['Pular cena','Tab',UV],['Pausa / Ajuda','Esc','Menu'],['Abrir Evolução (deitado)',UV,'Y / △'],['Aplicar remédio no corpo','segurar ação '+UV,'segurar A'],['Pegar com mão esquerda/direita','botões do mouse '+UV,'gatilhos '+UV]];
+
+// [nome PT, nome jogo, tipo, onde, uso, efeito, riscos, problemas[], verificado]
+const IT=[
+['Fibra de Kapok','Kapok Fiber','remédio','Selva — alto nas árvores de kapok','Aplicar no corpo (segurar ação)','Para sangramento','Escalada alta; águia bateleur ataca nas árvores',['sangramento'],1],
+['Cavalinha (folha/pasta)','Horsetail','remédio','Comum; chão, perto de água','Moer em pasta e aplicar','Sangramento; ajuda em fratura e frio','—',['sangramento','fratura','frio'],1],
+['Babosa (seiva/pasta)','Aloe','remédio','Chão (savana/áreas secas) '+UV,'Descascar/moer e aplicar','Sangramento; calor','—',['sangramento','calor'],1],
+['Khat','Khat','remédio','Arbusto '+UV,'Comer ou moer','Fratura e frio (resistência ao comer moído)','—',['fratura','frio'],1],
+['Lama','Mud','remédio','Margens de água '+UV,'Aplicar no corpo','Citada como cura de sangramento (1 fonte). Esconder cheiro de predador: não confirmado','—',['sangramento'],0],
+['Mel','Honey','comida','Colmeias em árvores / sob pedras (relatos)','Comer','Tira fome; aumenta resistência a veneno; citado para intoxicação e sangramento','Abelhas '+UV,['fome','veneno','intoxicação'],1],
+['Água doce','Fresh Water','especial','Rios, lagos, cachoeiras','Beber','Sede; cura veneno na hora e intoxicação (guias)','Crocodilos na margem',['sede','veneno','intoxicação','calor'],1],
+['Coco','Coconut','comida','Coqueiros (costa/selva)','Quebrar com pedra ou machado; beber e comer','Fome e sede; cura intoxicação/excesso de frutinha vermelha','Precisa de ferramenta',['fome','sede','intoxicação'],1],
+['Ovos','Eggs','comida','Ninhos '+UV,'Comer','Fome; aumenta capacidade de dopamina','—',['fome','medo'],1],
+['Carne de mamífero','Mammal meat','comida','Caça/carcaças '+UV,'Comer','Aumenta vitalidade','Precisa de neurônio onívoro '+UV,['fome'],1],
+['Sabugueiro','Elderberry','comida','Great Lake, savana, bosque','Comer madura','Fome e um pouco de sede','Verde ou passada = intoxicação',['fome','sede'],1],
+['Frutinhas claras / escuras','Berries','comida','Arbustos','Comer','Um tipo é comida, outro dá intoxicação leve (fontes divergem)','Intoxicação',['fome'],0],
+['Fruta-milagrosa','Taami Berry','comida','Arbusto '+UV,'Comer','Fome '+UV,'—',['fome'],0],
+['Manga-africana','African Mango','comida','Árvore '+UV,'Comer','Fome','Verde/podre = intoxicação',['fome'],1],
+['Tâmaras','Dates','comida','Palmeiras '+UV,'Comer','Fome','—',['fome'],1],
+['Melão-do-deserto','Desert Melon','comida','Áreas secas '+UV,'Comer','Fome '+UV,'—',['fome','sede'],1],
+['Fruta do baobá','Monkey Bread','comida','Baobá (savana) '+UV,'Comer','Fome','—',['fome'],1],
+['Cogumelos','Mushrooms','remédio','Chão úmido / cavernas '+UV,'Comer','Citado para intoxicação','Tipos variam '+UV,['intoxicação'],0],
+['Caramujo-gigante','African Giant Land Snail','comida','Chão, sob pedras','Comer','Comida e remédio (citado p/ intoxicação e veneno)','—',['fome','intoxicação','veneno'],0],
+['Escorpião','Scorpion','comida','Sob pedras '+UV,'Comer','Comida e remédio '+UV,'Picada '+UV,['fome'],0],
+['Cupins','Termite mound','comida','Cupinzeiros','Usar graveto afiado no cupinzeiro','Fome','—',['fome'],1],
+['Insetos presos','Trapped insects','comida','Troncos/pedras '+UV,'Pegar e comer','Fome','—',['fome'],1],
+['Fungo entomopatogênico','African Entomopathogenic Fungus','especial','Paredes de caverna','Pegar e comer','Conta como comida/remédio','SEMPRE dá intoxicação',[],1],
+['Peixe (black bass)','Bass','comida','Rios e lagos','Pescar com graveto afiado','Fome','Crocodilo',['fome'],1],
+['Lagostim','Crayfish','comida','Água rasa','Pegar','Fome','—',['fome'],1],
+['Pinha','Pine cone','especial','—','—','Não encontrado em nenhuma fonte. Talvez nem exista no jogo','—',[],0],
+['Galho morto','Dead Branch','material','Chão da selva/bosque','Pegar; descascar (modificar)','Base do graveto afiado; arma improvisada','—',[],1],
+['Pedra','Rock','material','Chão, em todo lugar','Bater em outro item','Quebra coco, afia galho, arma de arremesso/contra-ataque','—',[],1],
+['Basalto','Basalt','material','Áreas rochosas '+UV,'Modificar com pedra','Vira Basalt Chopper','—',[],1],
+['Obsidiana','Obsidian','material','Principalmente cavernas','Modificar com pedra','Vira raspador/entalhador de obsidiana','—',[],1],
+['Pedra de meteorito','Meteorite rock','especial','Locais de impacto','Pegar e examinar; usar como arma','Muito forte contra píton e javali','—',[],1],
+['Ossos','Bones','material','—','—','Não confirmado como item útil nas fontes','—',[],0]];
+
+const PROBS=['sangramento','veneno','fratura','intoxicação','fome','sede','frio','calor','medo'];
+
+const TOOLS=[
+['Galho descascado (Stripped Branch)','Galho morto + modificar (arrancar galhinhos).','Etapa do graveto; arma fraca.'],
+['Graveto afiado (Sharpened Stick)','Galho descascado numa mão, pedra na outra, ~5 golpes. Uma segunda modificação longa deixa mais afiado.','Espantar predador, pegar insetos/cupins, mover pedras, pescar.'],
+['Basalt Chopper','Basalto modificado com qualquer pedra.','A melhor ferramenta: descasca galho num golpe, afia em ~3 golpes, quebra coco.'],
+['Raspador de obsidiana (Obsidian Scraper/Carver)','Obsidiana (cavernas) modificada com pedra.','Substituto mais barato do chopper.'],
+['Pedra','Pegue do chão.','Quebrar coco, afiar, arma de contra-ataque.'],
+['Pasta (cavalinha/babosa)','Moer a planta com pedra '+UV,'Remédio aplicado no corpo; conta como descoberta.']];
+
+const PRED=[
+['Machairodus (dentes-de-sabre)','Golden, Black e White Machairodus','Todos os biomas; sempre no Canyon; bebem no Savanna\'s Border Oasis','Esquive no som e contra-ataque com arma. Evite o oásis da borda da savana e o canyon sem grupo.'],
+['Crocodilo','Thorbjarnarson\'s Crocodile','Selva, lago, bosque (e listado na savana); margens e pântanos','Não fique parado na margem; beba rápido. Esquive se pular da água.'],
+['Águia bateleur','Bateleur Eagle','Selva, alto nas árvores','Cuidado ao pegar kapok lá em cima. Esquive e desça.'],
+['Hiena','Hyena','Savana, bosque (às vezes no canyon)','Ande em grupo, arma na mão, intimide.'],
+['Javali-gigante','Giant Warthog','Savana','Precisa de vários golpes; pedra de meteorito ajuda.'],
+['Píton','African Rock Python','Savana; mais em pântanos','Vários golpes; pedra de meteorito ajuda.'],
+['Mambas','Black Mamba, Eastern Green Mamba','Savana; mais na selva (pântanos)','Mamba verde morre com 1 golpe. Picada = veneno: beba água.'],
+['Centopeia-gigante','Giant centipede','Cavernas','Esquive as presas; picada envenena.'],
+['Chacal','Jackal','Citado por fontes; bioma '+UV,'Mesma tática: grupo e arma.']];
+
+const REG=[
+{id:'selva',n:'Selva (Jungle)',c:'#4f9a5a',d:'M40 250 C40 170 120 140 200 150 C260 160 290 220 280 290 C270 360 190 400 120 390 C60 380 40 320 40 250Z',tx:150,ty:270,
+ r:'Início do jogo. Kapok, cavalinha, frutas, cupins, coqueiros perto da água.',p:'Crocodilo e cobras (pântanos), águia nas árvores, machairodus.',m:'Hidden Waterfall (oásis) → dispara Swamp Meteorite.'},
+{id:'lago',n:'Grande Lago (Great Lake)',c:'#4c8fc2',d:'M290 150 C330 100 420 100 450 150 C480 200 440 250 380 250 C320 250 270 210 290 150Z',tx:370,ty:180,
+ r:'Água doce, peixes, lagostins, sabugueiro. Corredeiras e cachoeiras.',p:'Crocodilo.',m:'Split Waterfall Oasis, Under-The-Falls Oasis; Lakeside Meteorite (via Highland Peak).'},
+{id:'bosque',n:'Bosque (Woodland)',c:'#8aa64a',d:'M290 260 C340 250 420 260 440 310 C460 360 400 410 330 400 C280 390 270 330 290 260Z',tx:360,ty:330,
+ r:'Sabugueiro, galhos, pedras.',p:'Hiena, crocodilo, machairodus.',m:'—'},
+{id:'savana',n:'Savana',c:'#c9a646',d:'M460 160 C520 140 580 170 585 240 C590 330 540 400 460 400 C470 330 470 250 460 160Z',tx:525,ty:280,
+ r:'Babosa, baobá, sabugueiro. Calor forte.',p:'Hiena, javali, píton, mambas, machairodus.',m:'Savanna\'s Border Oasis (machairodus bebem ali).'},
+{id:'canyon',n:'Canyon',c:'#c2734a',d:'M330 30 C400 10 500 20 540 60 C560 100 520 130 460 130 C400 130 340 100 330 30Z',tx:435,ty:75,
+ r:'Pedras, basalto '+UV+'.',p:'Machairodus SEMPRE presentes; hienas de passagem.',m:'Rockslide Meteorite (via Highland Peak) '+UV+' (local exato).'},
+{id:'cavernas',n:'Cavernas',c:'#7d7a8c',d:'M60 60 C120 30 230 40 280 80 C300 120 250 140 190 140 C120 140 60 110 60 60Z',tx:170,ty:95,
+ r:'Obsidiana, fungo de caverna, cogumelos '+UV+'.',p:'Centopeia-gigante (veneno).',m:'Deep Enclave Oasis, Butterfly Tree Oasis; meteorito perto do marco Over-The-Cave.'},
+{id:'oceano',n:'Costa / Oceano',c:'#3a6f8f',d:'M20 400 C120 420 300 430 430 420 C500 415 560 420 590 440 L590 455 L20 455Z',tx:300,ty:445,
+ r:'Coqueiros '+UV+'.',p:UV,m:'Mangue: não confirmado como bioma; a selva tem pântanos.'}];
+
+const FAQ=[
+['Não estou evoluindo','Você precisa de bebê por perto para a energia neuronal contar. Carregue 1–2 bebês, use Q/E, ande em pé, fabrique. Depois deite num local de dormir e gaste a energia.'],
+['Meu clã está morrendo','Pare de explorar sozinho. Trate sangramento na hora (kapok/cavalinha/babosa). Ande em grupo com arma na mão. Volte a dormir na base. Recrute e acasale para repor.'],
+['Não acho ninguém pra recrutar','Forasteiro só aparece com menos de 6 adultos, normalmente perto da base. Use Q (sentidos) e procure cheiros/sons. Resolva o problema que ele mostra.'],
+['A tela ficou estranha (piscando, cinza)','É medo do desconhecido. Volte para área conhecida, identifique coisas com E, coma algo. Veja a aba Efeitos.'],
+['Não consigo contra-atacar no teclado','Precisa de arma na mão. Segure W na direção do animal + Espaço e solte no som/flash.'],
+['O casal não acasala','Só adultos sem parentesco. Faça grooming primeiro para formar o casal; coloque bebê no chão antes de chamar o parceiro.'],
+['Perdi meus neurônios','Na troca de geração só ficam os reforçados. Sempre gaste os reforços antes de trocar.'],
+['Vale explorar o mapa?','Sim, mas por etapas: memorize locais de dormir na rota, leve o grupo. Marcos disparam meteoritos.']];
+
+const SRC=[
+['TrueAchievements — walkthrough (dicas, evolução, história, mapa)','https://www.trueachievements.com/game/Ancestors-The-Humankind-Odyssey/walkthrough/2'],
+['Ancestors Wiki (Fandom)','https://ancestors.fandom.com/wiki/Food'],
+['Steam — A General Guide / Tips','https://steamcommunity.com/app/536270/discussions/0/1637543304829015989'],
+['Steam — Ancestors Explained','https://steamcommunity.com/sharedfiles/filedetails/?id=2276546156'],
+['Shacknews — controles e esquiva/contra-ataque','https://www.shacknews.com/article/113628/ancestors-the-humankind-odyssey-console-controls-pc-key-bindings'],
+['Magic Game World — controles PC','https://www.magicgameworld.com/ancestors-the-humankind-odyssey-pc-keyboard-controls/'],
+['TheGamer — como parar sangramento','https://www.thegamer.com/ancestors-the-humankind-odyssey-stop-bleeding-clotting-items/'],
+['GameRevolution — ferramentas','https://www.gamerevolution.com/guides/587029-ancestors-the-humankind-odyssey-tool-list-and-uses'],
+['PC Invasion — medo do desconhecido','https://www.pcinvasion.com/ancestors-the-humankind-odyssey-fear-of-the-unknown/'],
+['Prodigy Gamers — energia neuronal','https://prodigygamers.com/2019/09/01/ancestors-the-humankind-odyssey-how-to-gain-increase-farm-neuronal-energy/']];
+
+let IDX=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// render
+const done=store.get('anc-loop',[]);
+$('#loop').innerHTML=LOOP.map((s,i)=>`<li id="lp${i}" class="${done.includes(i)?'done':''}"><input type="checkbox" data-i="${i}" ${done.includes(i)?'checked':''} aria-label="Feito: ${s[0]}"><div><h3>${i+1}. ${s[0]}</h3>${s[1]}</div></li>`).join('');
+const prog=()=>{const n=document.querySelectorAll('#loop input:checked').length;$('#pb').style.width=n/LOOP.length*100+'%';$('#pt').textContent=`${n} de ${LOOP.length} passos feitos`};
+$('#loop').addEventListener('change',e=>{const i=+e.target.dataset.i;const a=[...document.querySelectorAll('#loop input:checked')].map(x=>+x.dataset.i);e.target.closest('li').classList.toggle('done',e.target.checked);store.set('anc-loop',a);prog()});
+prog();
+
+$('#fx').innerHTML=FX.map(f=>`<div class="card"><h3>${f[0]}</h3><dl class="k"><dt>Causa</dt><dd>${f[1]}</dd><dt>Sinal</dt><dd>${f[2]}</dd><dt>O que fazer</dt><dd>${f[3]}</dd></dl></div>`).join('');
+$('#hudg').innerHTML=HUD.map(h=>`<div class="card"><h3>${h[0]}</h3>${h[1]}</div>`).join('');
+$('#ctl').innerHTML=CTL.map(c=>`<tr><td>${c[0]}</td><td>${c[1].includes('<')?c[1]:'<kbd>'+c[1]+'</kbd>'}</td><td>${c[2]}</td></tr>`).join('');
+$('#tl').innerHTML=TOOLS.map(t=>`<tr><td><b>${t[0]}</b></td><td>${t[1]}</td><td>${t[2]}</td></tr>`).join('');
+$('#pd').innerHTML=PRED.map(p=>`<div class="card"><h3 class="danger">${p[0]}</h3><dl class="k"><dt>No jogo</dt><dd>${p[1]}</dd><dt>Onde</dt><dd>${p[2]}</dd><dt>Como lidar</dt><dd>${p[3]}</dd></dl></div>`).join('');
+$('#fq').innerHTML=FAQ.map(f=>`<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
+$('#src').innerHTML=SRC.map(s=>`<li><a href="${s[1]}" target="_blank" rel="noopener">${s[0]}</a></li>`).join('');
+
+// items
+let prob=store.get('anc-prob','');
+$('#prob').innerHTML=['todos',...PROBS].map(p=>`<button data-p="${p==='todos'?'':p}">${p}</button>`).join('');
+const rItems=()=>{IDX=null;const q=$('#fi').value.toLowerCase(),t=$('#ft').value;
+ const rows=IT.filter(r=>(!t||r[2]===t)&&(!prob||r[7].includes(prob))&&(!q||r.join(' ').toLowerCase().includes(q)));
+ $('#it').innerHTML=rows.map(r=>`<tr><td><b>${r[0]}</b><br><span class="note">${r[1]}</span>${r[8]?'':' '+UV}</td><td><span class="tag">${r[2]}</span></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td></tr>`).join('')||'<tr><td colspan="6">Nada encontrado.</td></tr>';
+ $('#ic').textContent=`${rows.length} de ${IT.length} itens${prob?' que ajudam em: '+prob:''}`;
+ document.querySelectorAll('#prob button').forEach(b=>b.classList.toggle('on',b.dataset.p===prob));};
+$('#prob').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;prob=b.dataset.p;store.set('anc-prob',prob);rItems()});
+$('#fi').addEventListener('input',rItems);$('#ft').addEventListener('change',rItems);rItems();
+
+// map
+const svg=$('#svg');
+svg.innerHTML=REG.map(r=>`<g class="rg" data-id="${r.id}" tabindex="0" role="button" aria-label="${r.n}"><path d="${r.d}" fill="${r.c}"/><text x="${r.tx}" y="${r.ty}" text-anchor="middle">${r.n.split(' (')[0]}</text></g>`).join('');
+const pick=id=>{const r=REG.find(x=>x.id===id);if(!r)return;document.querySelectorAll('.rg').forEach(g=>g.classList.toggle('on',g.dataset.id===id));
+ $('#mi').innerHTML=`<h3>${r.n}</h3><dl class="k"><dt>Recursos</dt><dd>${r.r}</dd><dt>Perigos</dt><dd class="danger">${r.p}</dd><dt>Marcos</dt><dd>${r.m}</dd></dl>`;store.set('anc-reg',id)};
+svg.addEventListener('click',e=>{const g=e.target.closest('.rg');if(g)pick(g.dataset.id)});
+svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const g=e.target.closest('.rg');if(g){e.preventDefault();pick(g.dataset.id)}}});
+pick(store.get('anc-reg','selva'));
+
+// tabs
+const secs=[...document.querySelectorAll('main section')];
+$('#nav').innerHTML=secs.map(s=>`<a href="#${s.id}" data-id="${s.id}">${s.dataset.t}</a>`).join('');
+const show=id=>{if(!secs.some(s=>s.id===id))id='comece';secs.forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav a').forEach(a=>{const on=a.dataset.id===id;a.classList.toggle('on',on);if(on)a.scrollIntoView({block:'nearest',inline:'nearest'})})};
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+show(location.hash.slice(1));
+
+// global search
+const idx=()=>{const out=[];secs.forEach(s=>s.querySelectorAll('.card,tr,li,details,dl').forEach(el=>{if(el.closest('thead'))return;if(el.tagName==='DL'&&el.closest('.card'))return;out.push({el,sec:s,t:el.textContent.replace(/\s+/g,' ').trim()})}));return out};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+$('#q').addEventListener('input',e=>{const q=norm(e.target.value.trim());const res=$('#res');
+ if(q.length<2){res.classList.remove('on');res.innerHTML='';return}
+ if(!IDX){$('#fi').value='';$('#ft').value='';prob='';rItems();IDX=idx()}
+ const hits=IDX.filter(x=>norm(x.t).includes(q)).slice(0,25);
+ res.classList.add('on');
+ res.innerHTML=`<p class="note">${hits.length?hits.length+' resultado(s)':'Nada encontrado'} — toque para abrir</p>`+hits.map((h,i)=>`<button class="hit" data-i="${i}"><b>${esc(h.sec.dataset.t)}</b>${esc(h.t.slice(0,150))}${h.t.length>150?'…':''}</button>`).join('');
+ res.onclick=ev=>{const b=ev.target.closest('.hit');if(!b)return;const h=hits[+b.dataset.i];location.hash=h.sec.id;show(h.sec.id);res.classList.remove('on');e.target.value='';
+  const d=h.el.closest('details');if(d)d.open=true;
+  h.el.classList.add('mark');h.el.scrollIntoView({block:'center'});setTimeout(()=>h.el.classList.remove('mark'),2500)};
+});
+}
+</script>
+</body>
+</html>
