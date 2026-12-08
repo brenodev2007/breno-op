@@ -10,7 +10,7 @@ import { volumeMesa } from '../som.js';
 import { teclaValida } from '../grid/cinema.js';
 import { corDe } from '../grid/Apontar.jsx';
 import { guardarVolta, lerVolta, limparVolta, quemSaiu } from '../grid/volta.js';
-import PainelCinema from '../grid/PainelCinema.jsx';
+import PainelCinema, { EFEITOS_HORROR } from '../grid/PainelCinema.jsx';
 import { preferenciaLeve, definirLeve } from '../grid/leve.js';
 import { useProgress } from '@react-three/drei';
 import Cena from '../grid/Cena.jsx';
@@ -24,6 +24,7 @@ import { useTabuleiro } from '../grid/useTabuleiro.js';
 import { garantirCenas, novaCena, trocarCena, renomearCena, apagarCena, nomeCenaAtiva } from '../grid/cenas.js';
 import { AMBIENTES } from '../grid/Cena.jsx';
 import { MAPAS, aplicarPreset, casaLivre } from '../grid/mapas.js';
+import { MISSOES } from '../grid/basesCruachan.js';
 import { abrirSessao, encerrarSessao, minhaSessao, lerSessoes, usePedidos, codigoMesa, TIPOS_PEDIDO } from '../grid/sessaoMesa.js';
 import Espera, { AberturaSessao } from '../grid/Espera.jsx';
 import Elenco, { LugaresJogadores, useArquivosNoElenco } from '../grid/Elenco.jsx';
@@ -703,7 +704,7 @@ function Tabuleiro(props) {
       {prefs.jogadores && !cinema && <NaMesa online={aoVivo.online} local={local} eu={eu} nomeEu={nuvem.user ? null : 'Você'} corMao={corMao} pintar={euMestre && !local ? pintarMao : null} />}
       {config && <ConfigMesa fechar={() => setConfig(false)} prefs={prefs} euMestre={euMestre} verNomes={verNomes} alternarNomes={alternarNomes} verCasas={verCasas} alternarCasas={alternarCasas} ajuda={() => { setConfig(false); setGuia(true); }} />}
       {guia && !cinema && <Guia euMestre={euMestre} tecla={prefs.teclaApontar.toUpperCase()} fechar={() => { setGuia(false); try { localStorage.setItem('rpgfichas:guia', '1'); } catch { /* ok */ } }} />}
-      {euMestre && filme && !abertura && <PainelCinema tab={tab} ocultos={ocultos} editar={editar} revelar={(l) => revelarElenco(l.map((t) => t.id.slice(PREFIXO.length)))} enquadrar={enquadrar} />}
+      {euMestre && filme && !abertura && <PainelCinema tab={tab} ocultos={ocultos} editar={editar} revelar={(l) => revelarElenco(l.map((t) => t.id.slice(PREFIXO.length)))} enquadrar={enquadrar} horror={horror} assustar={assustar} />}
       {cinema && <button type="button" className={'tt-sair-cinema' + (dica ? ' on' : '')} onClick={() => setTela('')}>{filme ? 'Sair do cinema' : 'Mostrar os botões'} <kbd>{filme ? 'C' : 'H'}</kbd></button>}
       <div className={'g-palco sessao-palco' + (soltando ? ' g-soltando' : '') + (horror.tremor ? ' horror-tremor' : '')}
           onDragOver={(e) => { const ts = [...(e.dataTransfer.types || [])]; if (!(euMestre ? ts.includes(TIPO_ARRASTO) || ts.includes(TIPO_NPC) || ts.includes('Files') : ts.includes(TIPO_MEU))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!soltando) setSoltando(true); }}
@@ -839,7 +840,7 @@ function Tabuleiro(props) {
               <section className="panel stack s">
                 <span className="plate">Efeitos de horror</span>
                 <p className="muted small">Todos na mesa veem o efeito na hora.</p>
-                <div className="horror-grade">{[['piscar', 'Luz piscando', 'As luzes falham por alguns segundos'], ['tremor', 'Tremor', 'A câmera treme e a terra ronca'], ['vulto', 'Vulto', 'Algo passa na frente da tela'], ['sussurro', 'Sussurros', 'A visão escurece e vozes cochicham']].map(([k, n, d]) => <button key={k} type="button" className={'btn' + (horror[k] ? ' on' : '')} onClick={() => assustar(k)}><b>{n}</b><span className="muted small">{d}</span></button>)}</div>
+                <div className="horror-grade">{EFEITOS_HORROR.map(([k, n, d]) => <button key={k} type="button" className={'btn' + (horror[k] ? ' on' : '')} onClick={() => assustar(k)}><b>{n}</b><span className="muted small">{d}</span></button>)}</div>
                 <button type="button" className={'btn' + (horror.blackout ? ' on' : '')} aria-pressed={!!horror.blackout} onClick={() => assustar('blackout', { ligado: !horror.blackout })}>{horror.blackout ? 'Acender as luzes' : 'Blackout'}</button>
               </section>
             )}
@@ -1327,6 +1328,16 @@ function MapasPainel({ tab, editar }) {
         })}
       </ul>
       <div className="mapas-modelos">
+        <span className="cap small">Missões prontas</span>
+        {Object.entries(MISSOES).map(([k, m]) => (
+          <button key={k} type="button" className="mapas-modelo" onClick={async () => {
+            if (!(await dialog.confirmar({ titulo: m.nome, ok: 'Criar os mapas', mensagem: `Cria ${m.cenas.length} mapas, um para cada cena (${m.cenas.map((c) => c[1]).join(', ')}). Os mapas que você já tem continuam aqui.` }))) return;
+            editar((t) => { let primeiro = null; m.cenas.forEach(([mapa, nomeCena]) => { novaCena(t, nomeCena); aplicarPreset(t, mapa); if (!primeiro) primeiro = t.cenaAtiva; }); trocarCena(t, primeiro); });
+          }}>
+            <span className={'ms-arte mini ' + m.cenas[1][0]} aria-hidden="true" />
+            <span><b>{m.nome}</b><span className="muted small">{m.cenas.length} mapas, um para cada cena · Ordem Paranormal II</span></span>
+          </button>
+        ))}
         <span className="cap small">Modelos prontos</span>
         {Object.entries(MAPAS).filter(([, pr]) => pr.editavel).map(([k, pr]) => (
           <button key={k} type="button" className="mapas-modelo" onClick={() => editar((t) => { novaCena(t, nome.trim() || pr.nome); aplicarPreset(t, k);

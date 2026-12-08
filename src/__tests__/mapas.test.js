@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { CATALOGO } from '../grid/catalogo.js';
-import { BASES, MATERIAIS, casasDaPeca } from '../grid/construcao.js';
+import { BASES as BASES0, MATERIAIS, casasDaPeca } from '../grid/construcao.js';
+import { BASES_CRUACHAN, MISSOES } from '../grid/basesCruachan.js';
+const BASES = { ...BASES0, ...BASES_CRUACHAN };
 import { aberturas, fumacaViva, aquecer } from '../grid/lanterna.js';
 import { bloqueios } from '../grid/mapas.js';
 import { MAPAS, bloqueiosDe, caminho, ajustarMapa, aplicarPreset, casaLivre } from '../grid/mapas.js';

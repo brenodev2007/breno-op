@@ -13,6 +13,7 @@ import { ELEMENTOS as EL } from './Elementos.jsx';
 import { ALDEIA } from './Aldeia.jsx';
 import { LUZ_NUVEM, PANTANO, TextoPlaca, VIVOS_PANTANO } from './Pantano.jsx';
 import { BREJO } from './Brejo.jsx';
+import { CRUACHAN, VIVOS_CRUACHAN } from './Cruachan.jsx';
 import { CASAS, fogosDe, moveisDe } from './Casas.jsx';
 import { Fogo, Relogio, foto, matPuro } from './Kit.jsx';
 import Fundido from './Fundir.jsx';
@@ -20,9 +21,9 @@ import { Fagulhas, Luzes } from './Fogos.jsx';
 import { ANIMAIS, Animal } from './Animais.jsx';
 import { useArquivo } from './arquivoLocal.js';
 
-const ELEMENTOS = { ...EL, ...ALDEIA, ...PANTANO, ...BREJO, ...CASAS };
+const ELEMENTOS = { ...EL, ...ALDEIA, ...PANTANO, ...BREJO, ...CRUACHAN, ...CASAS };
 // estes se mexem ou usam linhas/brilhos: continuam um a um
-const VIVOS = new Set([...VIVOS_PANTANO, 'fogo_fatuo', 'nevoa_baixa', 'nevoa_toxica', 'tentaculos', 'casulo', 'olhos', 'portal', 'teia', 'ritual_sangue', 'ritual_brilho', 'ritual_velas']);
+const VIVOS = new Set([...VIVOS_PANTANO, ...VIVOS_CRUACHAN, 'fogo_fatuo', 'nevoa_baixa', 'nevoa_toxica', 'tentaculos', 'casulo', 'olhos', 'portal', 'teia', 'ritual_sangue', 'ritual_brilho', 'ritual_velas']);
 // nomes que mudaram: mapas já salvos mostram a peça de hoje
 const ANTIGAS = { arvore: 'conifera', arvore_grito: 'arvore_gigante', arvore_lamento: 'arvore_figueira', arvore_pendurados: 'arvore_cipos' };
 const CONIFERA = { conifera: [1, 0], conifera_alta: [1.5, 0], conifera_jovem: [0.55, 0], conifera_esguia: [1.2, 1] };
@@ -91,7 +92,7 @@ function Peca({ p, pos, sel, onPegar, onTirar }) {
 }
 function Gerado({ k }) { const C = ELEMENTOS[k]; return <C />; }
 
-const FOGO = /pira|oferendas|ermo|lanterna_chao|velas|poste_medieval|chandelier|totem|cabana|casa_|forja|tocha|braseiro|vela|altar|estaca|lustre_roda|fire|candle|diya|oil_lamp|Lantern/;
+const FOGO = /fogueira|pira|oferendas|ermo|lanterna_chao|velas|poste_medieval|chandelier|totem|cabana|casa_|forja|tocha|braseiro|vela|altar|estaca|lustre_roda|fire|candle|diya|oil_lamp|Lantern/;
 function fontesDe(pecas, pos) {
   return pecas.filter((p) => CATALOGO[p.k] && CATALOGO[p.k].luz).map((p) => {
     const l = CATALOGO[p.k].luz, [x, y, z] = pos(p), casa = CATALOGO[p.k].tipo === 'casas' && p.k !== 'forja', frente = casa && !CATALOGO[p.k].oco ? CATALOGO[p.k].d * ESCALA_M * 0.5 + 0.35 : 0, s = p.s || 1, r = p.r || 0, dx = p.k === 'poste_moderno' ? 0.9 : p.k === 'poste_medieval' ? 0.58 : 0;

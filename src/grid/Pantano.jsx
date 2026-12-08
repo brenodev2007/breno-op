@@ -19,14 +19,14 @@ const ferro = () => liso('#23262a', { metalness: 0.8, roughness: 0.42 });
 const pano = () => uma('pano', () => { const m = mat('tecido', 2, 2, { color: '#b8621f', side: THREE.DoubleSide }); return m; });
 
 // ---------- pedra com musgo em cima ----------
-function matPedra(cor = '#ffffff', musgo = 1) {
-  return uma('pedra' + cor + musgo, () => {
-    const m = new THREE.MeshStandardMaterial({ color: cor, map: foto('penedo', 'c', 0.5, 0.5), normalMap: foto('penedo', 'n', 0.5, 0.5), roughnessMap: foto('penedo', 'r', 0.5, 0.5) }), u = { tMus: { value: foto('terra', 'c', 1, 1) }, uMus: { value: musgo } };
+export function matPedra(cor = '#ffffff', musgo = 1, pe = 1) { // pe: quanto escurece o pé da pedra (0 nas lajes rasas)
+  return uma('pedra' + cor + musgo + (pe === 1 ? '' : '/' + pe), () => {
+    const m = new THREE.MeshStandardMaterial({ color: cor, map: foto('penedo', 'c', 0.5, 0.5), normalMap: foto('penedo', 'n', 0.5, 0.5), roughnessMap: foto('penedo', 'r', 0.5, 0.5) }), u = { tMus: { value: foto('terra', 'c', 1, 1) }, uMus: { value: musgo }, uPe: { value: pe } };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; varying vec3 vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position; vNo = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vO; varying vec3 vNo; uniform sampler2D tMus; uniform float uMus; float qMus, qBase;
+          varying vec3 vO; varying vec3 vNo; uniform sampler2D tMus; uniform float uMus, uPe; float qMus, qBase;
           vec3 pesos(){ vec3 b = pow(abs(normalize(vNo)), vec3(5.)); return b/(b.x+b.y+b.z); }
           vec4 tri(sampler2D t, float e){ vec3 b = pesos(); return texture2D(t, vO.zy*e)*b.x + texture2D(t, vO.xz*e)*b.y + texture2D(t, vO.xy*e)*b.z; }`)
         .replace('#include <map_fragment>', `vec3 ta = tri(map, .55).rgb, tb = tri(map, .17).rgb;
@@ -35,7 +35,7 @@ function matPedra(cor = '#ffffff', musgo = 1) {
           qMus = smoothstep(.3, .78, normalize(vNo).y*.8 + (mu.g-.25)*1.1 + ng*1.2) * uMus;
           diffuseColor.rgb = mix(diffuseColor.rgb, mu*vec3(.8,1.02,.55), qMus*.88);
           // pé da pedra: barro úmido, mais escuro
-          qBase = 1. - smoothstep(-.05, .55 + ng*.8, vO.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.4,.37,.3), qBase*.85);`)
+          qBase = (1. - smoothstep(-.05, .55 + ng*.8, vO.y))*uPe; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.4,.37,.3), qBase*.85);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.86, .97, qMus), .5, qBase*.7);')
         .replace('#include <normal_fragment_maps>', `{ vec3 b = pesos(); vec2 nx = texture2D(normalMap, vO.zy*.55).xy*2.-1., ny = texture2D(normalMap, vO.xz*.55).xy*2.-1., nz = texture2D(normalMap, vO.xy*.55).xy*2.-1.;
           vec3 d = vec3(0., nx.y, nx.x)*b.x + vec3(ny.x, 0., ny.y)*b.y + vec3(nz.x, nz.y, 0.)*b.z; normal = normalize(normal + mat3(viewMatrix)*d*mix(1., .45, qMus)); }`);
@@ -47,7 +47,7 @@ function matPedra(cor = '#ffffff', musgo = 1) {
 // projeta a textura pelos três lados (sem esticar)
 function uvCaixa(g, e = 1) { const p = g.attributes.position, n = g.attributes.normal, u = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const a = Math.abs(n.getX(i)), b = Math.abs(n.getY(i)), c = Math.abs(n.getZ(i)); u[i * 2] = (a > b && a > c ? p.getZ(i) : p.getX(i)) * e; u[i * 2 + 1] = (b >= a && b >= c ? p.getZ(i) : p.getY(i)) * e; } g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); return g; }
 // rocha talhada: uma esfera cortada por planos
-function rocha(sem, sx = 1, sy = 1, sz = 1, cortes = 11) {
+export function rocha(sem, sx = 1, sy = 1, sz = 1, cortes = 11) {
   return uma(`r${sem}/${sx}/${sy}/${sz}`, () => {
     const r = sorteio(sem * 7 + 3), g = new THREE.IcosahedronGeometry(1, 7), p = g.attributes.position, v = V(), pl = Array.from({ length: cortes }, () => [V(r() - 0.5, r() - 0.4, r() - 0.5).normalize(), 0.5 + r() * 0.3]);
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); pl.forEach(([n, d]) => { const k = v.dot(n) - d; if (k > 0) v.addScaledVector(n, -k * 0.96); }); v.addScaledVector(v.clone().normalize(), Math.sin(v.x * 9 + sem) * Math.sin(v.y * 11) * Math.sin(v.z * 8) * 0.018); p.setXYZ(i, v.x * sx, v.y * sy, v.z * sz); }
@@ -58,7 +58,7 @@ function rocha(sem, sx = 1, sy = 1, sz = 1, cortes = 11) {
     return uvCaixa(g, 1.1);
   });
 }
-const Pedra = ({ sem = 1, s = [1, 1, 1], p = [0, 0, 0], rot = [0, 0, 0], m = matPedra(), e = 1 }) => <mesh geometry={rocha(sem, ...s)} material={m} position={p} rotation={rot} scale={e} castShadow receiveShadow />;
+export const Pedra = ({ sem = 1, s = [1, 1, 1], p = [0, 0, 0], rot = [0, 0, 0], m = matPedra(), e = 1 }) => <mesh geometry={rocha(sem, ...s)} material={m} position={p} rotation={rot} scale={e} castShadow receiveShadow />;
 // laje: placa irregular de pedra, gasta nas bordas
 function laje(sem, r0 = 1.6, h = 0.09) {
   return uma('l' + sem + r0 + h, () => {
@@ -103,7 +103,7 @@ const TIPOS = { a: { sem: 4, alt: 4.6, raio: 0.36, fios: 5, giro: 3.6, inclina: 
 const Contorcida = ({ t, cor }) => <mesh geometry={contorcida(TIPOS[t])} material={cascaViva(cor)} castShadow receiveShadow />;
 
 // ---------- folhagem ----------
-function texFolhas(espinho) {
+export function texFolhas(espinho) {
   return uma('tf' + espinho, () => {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = sorteio(espinho ? 8 : 5);
     const folha = (x, y, a, t) => { g.save(); g.translate(x, y); g.rotate(a); const q = g.createLinearGradient(0, 0, t, 0), k = 130 + r() * 90; q.addColorStop(0, `rgb(${k * 0.5},${k * 0.75},${k * 0.5})`); q.addColorStop(1, `rgb(${k * 0.85},${k * 1.12},${k * 0.72})`); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(t * 0.25, -t * (espinho ? 0.2 : 0.42), t * 0.8, -t * 0.3, t, 0); g.bezierCurveTo(t * 0.8, t * 0.3, t * 0.25, t * (espinho ? 0.2 : 0.42), 0, 0); g.fill(); g.strokeStyle = 'rgba(20,40,25,.45)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(t * 0.9, 0); g.stroke(); g.restore(); };
@@ -143,7 +143,7 @@ const Pontuda = () => <><Pedra sem={5} s={[0.55, 1.7, 0.5]} p={[0, 0.95, 0]} rot
 const PedraGrande = ({ sem = 8 }) => <><Pedra sem={sem} s={[1.7, 0.95, 1.25]} p={[0, 0.5, 0]} rot={[0.05, 0.5, 0.06]} /><Pedra sem={sem + 1} s={[0.7, 0.45, 0.6]} p={[1.35, 0.15, 0.75]} rot={[0.1, 1, 0]} /></>;
 const PedrasSoltas = () => <>{pingos(9, 13, (r, i) => <Pedra key={i} sem={60 + (i % 6)} s={[1, 0.6, 0.8]} e={0.12 + r() * 0.24} p={[(r() - 0.5) * 2.4, 0.05, (r() - 0.5) * 2]} rot={[r(), r() * 6, r() * 0.4]} />)}</>;
 const LajesQuebradas = () => <><Laje sem={3} r={1.2} h={0.16} p={[0, 0.1, 0]} rot={[0.1, 0.3, 0.07]} /><Laje sem={4} r={0.85} h={0.15} p={[1.1, 0.16, 0.45]} rot={[-0.22, 1.4, 0.2]} /><Laje sem={5} r={0.5} h={0.12} p={[-1, 0.04, 0.8]} rot={[0.05, 2, -0.1]} /></>;
-const blocoR = (i, p, s, rot) => <mesh key={i} geometry={uma('bl' + s.join(), () => { const g = new THREE.BoxGeometry(...s, 5, 5, 5), q = g.attributes.position; for (let k = 0; k < q.count; k++) { const a = Math.sin(q.getX(k) * 31 + q.getY(k) * 17 + q.getZ(k) * 23) * 0.016; q.setXYZ(k, q.getX(k) + a, q.getY(k) + a, q.getZ(k) - a); } g.computeVertexNormals(); return uvCaixa(g, 0.9); })} material={matPedra('#b9b2a0', 0.8)} position={p} rotation={rot} castShadow receiveShadow />;
+export const blocoR = (i, p, s, rot) => <mesh key={i} geometry={uma('bl' + s.join(), () => { const g = new THREE.BoxGeometry(...s, 5, 5, 5), q = g.attributes.position; for (let k = 0; k < q.count; k++) { const a = Math.sin(q.getX(k) * 31 + q.getY(k) * 17 + q.getZ(k) * 23) * 0.016; q.setXYZ(k, q.getX(k) + a, q.getY(k) + a, q.getZ(k) - a); } g.computeVertexNormals(); return uvCaixa(g, 0.9); })} material={matPedra('#b9b2a0', 0.8)} position={p} rotation={rot} castShadow receiveShadow />;
 const MuroRuina = () => <group>{[[6, 0], [6, 1], [5, 2], [3, 3], [1, 4]].flatMap(([n, f]) => Array.from({ length: n }, (_, i) => blocoR(f + '-' + i, [-1.35 + i * 0.54 + (f % 2) * 0.2, 0.17 + f * 0.34, 0], [0.52, 0.33, 0.42], [0, ((i * 7 + f) % 5 - 2) * 0.02, 0])))}{[[1.5, 0.12, 0.5, 0.4], [1.05, 0.12, 0.65, 1.3], [0.4, 0.1, -0.6, 2]].map(([x, y, z, a], i) => blocoR('q' + i, [x, y, z], [0.52, 0.33, 0.42], [0.2, a, 0.15]))}</group>;
 const ArcoPedra = () => <group>{[-1.05, 1.05].flatMap((x) => [0, 1, 2, 3, 4].map((f) => blocoR(x + '' + f, [x + ((f * 3) % 2) * 0.02, 0.2 + f * 0.38, 0], [0.5, 0.37, 0.52], [0, f * 0.03, 0])))}{Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return i === 6 ? null : blocoR('a' + i, [Math.cos(a) * 1.05, 2.02 + Math.sin(a) * 0.95, 0], [0.42, 0.4, 0.5], [0, 0, a]); })}{blocoR('c', [1.6, 0.14, 0.7], [0.42, 0.4, 0.5], [0.3, 0.6, 0.2])}</group>;
 const Coluna = () => <group>{blocoR('b', [0, 0.14, 0], [0.85, 0.28, 0.85], [0, 0, 0])}{[0, 1, 2, 3].map((i) => <mesh key={i} position={[((i * 5) % 3 - 1) * 0.015, 0.5 + i * 0.46, 0]} rotation={[0, i, 0]} geometry={uma('col', () => uvCaixa(new THREE.CylinderGeometry(0.29, 0.31, 0.46, 14, 3)))} material={matPedra('#b9b2a0', 0.8)} castShadow receiveShadow />)}<group position={[0.85, 0.28, 0.3]} rotation={[0, 0.6, Math.PI / 2]}><mesh geometry={uma('col2', () => uvCaixa(new THREE.CylinderGeometry(0.28, 0.28, 0.8, 14, 3)))} material={matPedra('#b9b2a0', 0.8)} castShadow receiveShadow /></group></group>;
@@ -213,7 +213,7 @@ export const LUZ_NUVEM = { value: 1 };
 const texNuvem = () => uma('tn', () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = sorteio(14); for (let i = 0; i < 190; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 70, x = 128 + Math.cos(a) * d, y = 135 + Math.sin(a) * d * 0.72, q = 10 + r() * 30 * (1 - d / 110), l = Math.round(150 + (1 - (y - 60) / 150) * 100 + r() * 20), gr = g.createRadialGradient(x - q * 0.2, y - q * 0.3, 0, x, y, q); gr.addColorStop(0, `rgba(${l},${l},${l},.34)`); gr.addColorStop(0.65, `rgba(${l * 0.86},${l * 0.86},${l * 0.86},.2)`); gr.addColorStop(1, 'rgba(120,120,120,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; });
 const VN = 'attribute vec4 aI; attribute float aF; uniform float t, deriva; varying vec2 vU; varying float vF; void main(){ vU = uv; vF = aF; vec3 c = aI.xyz; c.x += sin(t*.16 + aF*6.)*deriva; c.z += cos(t*.12 + aF*9.)*deriva; float e = length(modelMatrix[0].xyz); vec4 m = modelViewMatrix*vec4(c,1.); float s = aI.w*e*(1.+.05*sin(t*.3+aF*20.)); m.xy += position.xy*vec2(s, s*.66); gl_Position = projectionMatrix*m; }';
 const FN = 'uniform sampler2D mapa; uniform vec3 cor; uniform float op, luz; varying vec2 vU; varying float vF; void main(){ vec2 u = vF > .5 ? vec2(1.-vU.x, vU.y) : vU; vec4 k = texture2D(mapa, u); gl_FragColor = vec4(cor*k.rgb*luz*1.35, k.a*op*smoothstep(.0,.28,vU.y)); }';
-function Nuvem({ n, d, tam, cor, op, sem = 3, deriva = 0.35 }) {
+export function Nuvem({ n, d, tam, cor, op, sem = 3, deriva = 0.35 }) {
   const geo = useMemo(() => { const r = sorteio(sem * 31), b = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('uv', b.attributes.uv); const A = [], F = []; for (let i = 0; i < n; i++) { A.push((r() - 0.5) * d[0], tam * 0.16 + r() * d[1], (r() - 0.5) * d[2], tam * (0.6 + r() * 0.7)); F.push(r()); } g.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('aF', new THREE.InstancedBufferAttribute(new Float32Array(F), 1)); g.instanceCount = n; g.boundingSphere = new THREE.Sphere(V(), Math.max(...d) + tam); return g; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const m = useMemo(() => new THREE.ShaderMaterial({ vertexShader: VN, fragmentShader: FN, transparent: true, depthWrite: false, uniforms: { mapa: { value: texNuvem() }, cor: { value: new THREE.Color(cor) }, op: { value: op }, luz: LUZ_NUVEM, t: { value: 0 }, deriva: { value: deriva } } }), [cor, op, deriva]);
   useEffect(() => () => { geo.dispose(); m.dispose(); }, [geo, m]);

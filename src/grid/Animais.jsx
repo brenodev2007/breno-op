@@ -68,8 +68,9 @@ function corpo(k, v) {
     g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
     const U = g.attributes.uv; for (let i = 0; i < n; i++) U.setXY(i, P.getZ(i) * 5 / A.altura, (P.getY(i) + Math.abs(P.getX(i)) * 0.6) * 5 / A.altura);
   }
-  const h = g.clone(), P = h.attributes.position, K0 = h.attributes.color, c = new THREE.Color(), oc = new THREE.Color();
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); oc.setRGB(K0.getX(i), K0.getY(i), K0.getZ(i)); c.copy(base); A.pinta(c, x, y, z, v); const s = 1 + ru(x, y, z, 38 / A.altura) * 0.09 - (y < A.altura * 0.55 ? 0.08 : 0); c.multiply(oc).multiplyScalar(s); K0.setXYZ(i, c.r, c.g, c.b); }
+  // cor final: pelagem, lama nas patas e o dorso um pouco mais claro
+  const h = g.clone(), P = h.attributes.position, K0 = h.attributes.color, c = new THREE.Color(), oc = new THREE.Color(), lama = C('#4a3a2a');
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); oc.setRGB(K0.getX(i), K0.getY(i), K0.getZ(i)); c.copy(base); A.pinta(c, x, y, z, v); const s = 1 + ru(x, y, z, 38 / A.altura) * 0.09 + ru(x, y, z, 11 / A.altura) * 0.06 - (y < A.altura * 0.55 ? 0.08 : 0) + Math.max(0, (y - A.altura * 0.85) / A.altura) * 0.12; c.lerp(lama, Math.max(0, 1 - y / (A.altura * 0.2)) * 0.5); c.multiply(oc).multiplyScalar(s); K0.setXYZ(i, c.r, c.g, c.b); }
   return (corpos[id] = h);
 }
 // pelo curto: fios finos que seguem o corpo
@@ -77,7 +78,8 @@ let mPelo; const matPelo = () => {
   if (mPelo) return mPelo; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = sorteio(27); g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 5200; i++) { const x = r() * 256, y = r() * 256, l = 5 + r() * 11, v = Math.round(70 + r() * 140); g.strokeStyle = `rgba(${v},${v},${v},.5)`; g.lineWidth = 0.6 + r() * 0.7; g.beginPath(); g.moveTo(x, y); g.lineTo(x - l, y - l * (0.15 + r() * 0.35)); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  return (mPelo = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, bumpMap: t, bumpScale: 1.6, envMapIntensity: 0.7 }));
+  // brilho aveludado nas bordas (sheen), como o pelo de verdade contra a luz
+  return (mPelo = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, bumpMap: t, bumpScale: 2.2, sheen: 0.7, sheenRoughness: 0.7, sheenColor: new THREE.Color('#d9cfbd'), envMapIntensity: 0.55 }));
 };
 const mOlho = new THREE.MeshStandardMaterial({ color: '#120b07', roughness: 0.06 }), gOlho = new THREE.SphereGeometry(1, 14, 10);
 const fiosMat = {}; const matFio = (cor) => (fiosMat[cor] = fiosMat[cor] || new THREE.MeshStandardMaterial({ color: cor, roughness: 0.75, side: THREE.DoubleSide }));

@@ -20,6 +20,6 @@ describe('câmera que acompanha o mestre', () => {
   it('mensagem fora de ordem ou estragada é ignorada', () => { const T = criarTrilho(); T.por(1000, [NaN, 0, 0], [0, 0, 1], 1000); expect(T.vazio).toBe(true); T.por(2000, [1, 0, 0], [0, 0, 1], 2000); T.por(1500, [9, 0, 0], [0, 0, 1], 2010); expect(T.em(5000).p[0]).toBe(1); });
 });
 describe('preferências', () => {
-  it('a tecla de apontar não rouba outra função', () => { expect(teclaValida('f')).toBe(true); expect(teclaValida('x')).toBe(true); ['w', 'h', 'c', 'G', '1', ''].forEach((k) => expect(teclaValida(k)).toBe(false)); });
+  it('a tecla de apontar não rouba outra função', () => { expect(teclaValida('f')).toBe(true); expect(teclaValida('b')).toBe(true); ['w', 'h', 'c', 'z', 'x', 'G', '1', ''].forEach((k) => expect(teclaValida(k)).toBe(false)); });
   it('toda cor de cena está completa', () => Object.values(TONS).forEach((t) => { expect(t.tom).toHaveLength(3); expect(t.sat).toBeGreaterThan(0); }));
 });

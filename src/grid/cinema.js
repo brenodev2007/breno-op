@@ -1,7 +1,8 @@
 // Câmera de cinema: o que a cena e o compositor precisam saber, sem passar pelo React a cada quadro.
 // filme: 0–1 (entra e sai aos poucos) · veu: 0–1 (névoa que cobre o corte) · foco: distância nítida
 // guiado: a câmera está com o mestre (o mouse, o teclado e o modo seguir não mexem nela)
-export const CINE = { filme: 0, veu: 0, foco: 10, guiado: false };
+// tombo: inclinação lateral da câmera (radianos), tomboAlvo: para onde ela vai aos poucos
+export const CINE = { filme: 0, veu: 0, foco: 10, guiado: false, tombo: 0, tomboAlvo: 0 };
 
 // aproximação que não depende dos quadros por segundo: k maior = mais rápido
 export const suave = (k, dt) => 1 - Math.exp(-k * dt);
@@ -48,5 +49,5 @@ export const TONS = {
 };
 
 // teclas que já têm função na mesa
-export const TECLAS_USADAS = 'wasdqecgnhrvl';
+export const TECLAS_USADAS = 'wasdqecgnhrvlzx'; // z/x: tombar a câmera no cinema
 export const teclaValida = (k) => /^[a-z]$/.test(k) && !TECLAS_USADAS.includes(k);

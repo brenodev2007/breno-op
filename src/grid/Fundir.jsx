@@ -21,7 +21,7 @@ const limpa = (g0, cor) => {
 function fundir(raiz) {
   raiz.updateWorldMatrix(true, true);
   const inv = raiz.matrixWorld.clone().invert(), por = new Map(), soltos = [], m = new THREE.Matrix4(), im = new THREE.Matrix4(), cor = new THREE.Color();
-  const poe = (mat, sombra, colorido, g) => { const k = mat.uuid + sombra + colorido; if (!por.has(k)) por.set(k, { mat, sombra, colorido, gs: [] }); por.get(k).gs.push(g); };
+  const poe = (mat, sombra, colorido, g, recebe = true) => { const k = mat.uuid + sombra + colorido + recebe; if (!por.has(k)) por.set(k, { mat, sombra, colorido, recebe, gs: [] }); por.get(k).gs.push(g); }; // recebe: sombra por cima (pontas finas ficam sem, senão a sombra das tochas serrilha)
   raiz.traverse((o) => {
     if (!o.isMesh || !o.visible) return;
     m.multiplyMatrices(inv, o.matrixWorld);
@@ -30,21 +30,21 @@ function fundir(raiz) {
     if (o.isInstancedMesh) {
       const base = limpa(o.geometry), n = base.attributes.position.count, col = !!o.instanceColor;
       for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, im); const g = base.clone().applyMatrix4(im.premultiply(m)); if (col) { o.getColorAt(i, cor); const c = new Float32Array(n * 3); for (let k = 0; k < n; k++) cor.toArray(c, k * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); } poe(o.material, o.castShadow, col, g); }
-    } else { const c = !!(o.material.vertexColors && o.geometry.attributes.color); poe(o.material, o.castShadow, c, limpa(o.geometry, c).applyMatrix4(m)); }
+    } else { const c = !!(o.material.vertexColors && o.geometry.attributes.color); poe(o.material, o.castShadow, c, limpa(o.geometry, c).applyMatrix4(m), !o.userData.semSombra); }
   });
-  const partes = [...por.values()].map(({ mat, sombra, colorido, gs }) => { let mt = mat; if (colorido && !mat.vertexColors) { mt = mat.clone(); mt.vertexColors = true; if (mat.userData.vento) { mt.onBeforeCompile = mat.onBeforeCompile; mt.customProgramCacheKey = mat.customProgramCacheKey; } } return { geo: mergeGeometries(gs), mat: mt, sombra }; });
+  const partes = [...por.values()].map(({ mat, sombra, colorido, recebe, gs }) => { let mt = mat; if (colorido && !mat.vertexColors) { mt = mat.clone(); mt.vertexColors = true; if (mat.userData.vento) { mt.onBeforeCompile = mat.onBeforeCompile; mt.customProgramCacheKey = mat.customProgramCacheKey; } } return { geo: mergeGeometries(gs), mat: mt, sombra, recebe }; });
   return { partes, soltos: soltos.map((s) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Vector3(); s.m.decompose(p, q, e); return { geo: s.geo, mat: s.mat, p, s: e.x }; }) };
 }
 const pronto0 = (k) => (prontos[k] ? prontos[k].partes.reduce((s, x) => s + x.geo.index.count / 3, 0) : 1e9);
 // coisa pequena e longe ocuparia poucos pixels: não é desenhada
 const centro = new THREE.Vector3();
 export function sumirLonge(im, camera, raio) { if (!im || !im.boundingSphere) return; const d = camera.position.distanceTo(centro.copy(im.boundingSphere.center)) - im.boundingSphere.radius; im.visible = d < 12 || raio / d > (im.visible ? 0.011 : 0.0125); }
-function Instancias({ geo, mat, sombra, itens }) {
+function Instancias({ geo, mat, sombra, recebe = true, itens }) {
   const ref = useRef(), cabe = Math.ceil(itens.length / 16) * 16; // folga: mudar a quantidade não recria o lote
   const raio = useMemo(() => { if (!geo.boundingSphere) geo.computeBoundingSphere(); return geo.boundingSphere.radius * Math.max(...itens.map((i) => i.s)); }, [geo, itens]);
   useFrame(({ camera }) => sumirLonge(ref.current, camera, raio));
   useLayoutEffect(() => { const o = new THREE.Object3D(); itens.forEach((it, i) => { o.position.set(...it.p); o.rotation.set(0, it.r, 0); o.scale.setScalar(it.s); o.updateMatrix(); ref.current.setMatrixAt(i, o.matrix); }); ref.current.count = itens.length; ref.current.instanceMatrix.needsUpdate = true; ref.current.computeBoundingSphere(); }, [itens, cabe]);
-  return <instancedMesh ref={ref} args={[geo, mat, cabe]} castShadow={sombra} receiveShadow raycast={() => null} />;
+  return <instancedMesh ref={ref} args={[geo, mat, cabe]} castShadow={sombra} receiveShadow={recebe} raycast={() => null} />;
 }
 // itens: { id, p: [x, y, z], r, s }
 export default function Fundido({ k, Comp, itens, sombra = true }) {

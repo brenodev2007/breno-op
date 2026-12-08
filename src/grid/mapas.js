@@ -2,6 +2,7 @@
 // Fica separado dos modelos para a lista de mesas não precisar carregar o three.js.
 
 import { BASES, bloqueiosConstrucao } from './construcao.js';
+import { BASES_CRUACHAN, MAPAS_CRUACHAN } from './basesCruachan.js';
 import { sobe } from './relevo.js';
 
 export const VERSAO_MAPA = 2; // 2 = mapas grandes
@@ -93,8 +94,10 @@ export const MAPAS = {
   mansao: { nome: 'Mansão abandonada', desc: 'Salão, sala, quarto, biblioteca e jantar', cols: 36, rows: 26, ambiente: 'noite', som: 'vento', brilho: 1.7, entrada: [18, 23],
     npcs: [npc('Mordomo', '#1f1f1f', 18, 8, { altura: 1.1, cabelo: '#8e8e8e' })] },
   laboratorio: { nome: 'Laboratório', desc: 'Pesquisa, servidores, tanques e contenção', cols: 36, rows: 26, ambiente: 'interior', som: 'zumbido', entrada: [18, 24],
-    npcs: [npc('Pesquisadora', '#e8e2d0', 4, 6, { cabelo: '#c9a15a' }), npc('Agente', '#2a2a30', 25, 22)] }
+    npcs: [npc('Pesquisadora', '#e8e2d0', 4, 6, { cabelo: '#c9a15a' }), npc('Agente', '#2a2a30', 25, 22)] },
+  ...MAPAS_CRUACHAN
 };
+export const BASE_DE = (k) => BASES[k] || BASES_CRUACHAN[k];
 export const TAMANHOS = [['Médio', 32, 24], ['Grande', 48, 36], ['Enorme', 72, 54]];
 
 const dentro = (t, x, z) => x >= 0 && z >= 0 && x < t.cols && z < t.rows;
@@ -151,10 +154,12 @@ export function caminho(mapa, de, para) {
 export function aplicarPreset(t, k) {
   const pr = MAPAS[k];
   ['piso', 'pisos', 'agua', 'aguaAndar', 'relevo', 'muros', 'pecas', 'muroAlt', 'fogLanterna', 'luzNaNevoa', 'entorno', 'entAlt', 'mataDens', 'mataTipo', 'vegeta', 'clima', 'panorama', 'panoGiro', 'lugares', 'tom'].forEach((c) => { delete t[c]; });
-  if (BASES[k]) Object.assign(t, BASES[k]());
-  Object.assign(t, { preset: BASES[k] ? null : k, cols: pr.cols, rows: pr.rows, ambiente: pr.ambiente, brilho: pr.brilho || 1, grade: true, mapa: null, mapa3d: null, som: pr.som, somVol: 0.5, entrada: pr.entrada, nevoa: [], marcas: [], luzes: [], vMapa: VERSAO_MAPA });
+  const base = BASE_DE(k);
+  if (base) Object.assign(t, base());
+  Object.assign(t, { preset: base ? null : k, cols: pr.cols, rows: pr.rows, ambiente: pr.ambiente, brilho: pr.brilho || 1, grade: true, mapa: null, mapa3d: null, som: pr.som, somVol: 0.5, entrada: pr.entrada, nevoa: [], marcas: [], luzes: [], vMapa: VERSAO_MAPA });
   const pjs = t.tokens.filter((x) => x.tipo === 'pj');
-  t.tokens = []; // mapa novo: só os PJs, sem bonecos de exemplo
+  t.tokens = []; // mapa novo: só os PJs, sem bonecos de exemplo (a não ser os da própria aventura)
+  if (pr.missao) (pr.npcs || []).forEach((n, i) => t.tokens.push({ id: 'n' + k + i + Date.now().toString(36), tipo: 'npc', ...n }));
   pjs.forEach((p) => { const c = casaLivre(t, { x: pr.entrada[0], z: pr.entrada[1] }); t.tokens.push({ ...p, ...c }); });
   return t;
 }

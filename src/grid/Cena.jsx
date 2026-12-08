@@ -202,20 +202,23 @@ const digitando = () => { const a = document.activeElement; return a && (a.isCon
 function Direcao({ onPose, cinema, retrato }) {
   const { camera, controls } = useThree();
   const voo = useRef(null), ult = useRef(''), quando = useRef(0), deriva = useRef(0), trilho = useMemo(criarTrilho, []), corte = useRef(null), v0 = useMemo(() => new THREE.Vector3(), []);
+  const tk = useRef(null), aux = useMemo(() => ({ o: new THREE.Vector3(), f: new THREE.Vector3(), d: new THREE.Vector3(), u: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), []); // tk: o movimento de câmera em andamento (giro, travelling, grua…)
   useEffect(() => {
     const f = (e) => { if (!controls) return; const d = e.detail || {}; if (!d.p || !d.a) return; voo.current = { p0: camera.position.clone(), a0: controls.target.clone(), p1: new THREE.Vector3(...d.p), a1: new THREE.Vector3(...d.a), t: 0, dur: Math.max(0.05, d.dur || 1.5) }; };
     const pose = (e) => { if (!controls) return; e.detail.pose = { p: camera.position.toArray().map((v) => +v.toFixed(3)), a: controls.target.toArray().map((v) => +v.toFixed(3)) }; };
-    const chega = (e) => { const c = e.detail; trilho.por(+c.t || c.em, c.p, c.a, performance.timeOrigin + performance.now()); };
+    const chega = (e) => { const c = e.detail; trilho.por(+c.t || c.em, c.p, c.a, performance.timeOrigin + performance.now()); CINE.tomboAlvo = Number.isFinite(+c.r) ? +c.r : 0; };
+    // movimentos de cinema pedidos pelo painel do mestre
+    const take = (e) => { const d = e.detail || {}; if (d.tipo === 'tombar') { CINE.tomboAlvo = Math.max(-0.6, Math.min(0.6, +d.valor || 0)); return; } if (d.tipo === 'parar') { if (tk.current && tk.current.parando === undefined) tk.current.parando = 0; return; } /* parar: freia aos poucos */ if (!controls) return; voo.current = null; tk.current = { ...d, t: 0, p0: camera.position.clone(), a0: controls.target.clone() }; };
     const fim = () => trilho.limpar();
     // corte pela névoa: o véu cobre a tela, a câmera muda de lugar e o véu abre
     const cortar = (e) => { corte.current = { ...e.detail, t: 0, feito: false }; voo.current = null; };
     // plano próximo: de frente para o rosto, um pouco de lado e na altura dos olhos
     const perto = (e) => { if (!controls || !retrato || CINE.guiado) return; const { x, y, z, olhar, alt } = e.detail, g = olhar + 0.5, d = Math.max(1.9, alt * 1.55), a = new THREE.Vector3(x, y + alt * 0.76, z), p = new THREE.Vector3(x + Math.sin(g) * d, y + alt * 0.84, z + Math.cos(g) * d); if (camera.position.distanceTo(p) > 26) corte.current = { p: p.toArray(), a: a.toArray(), t: 0, feito: false }; else voo.current = { p0: camera.position.clone(), a0: controls.target.clone(), p1: p, a1: a, t: 0, dur: 2.2 }; };
-    const l = [['rpg:irPara', f], ['rpg:pose', pose], ['rpg:trilho', chega], ['rpg:trilhoFim', fim], ['rpg:corte', cortar], ['rpg:retrato', perto]];
+    const l = [['rpg:irPara', f], ['rpg:pose', pose], ['rpg:trilho', chega], ['rpg:trilhoFim', fim], ['rpg:corte', cortar], ['rpg:retrato', perto], ['rpg:take', take]];
     l.forEach(([k, g]) => window.addEventListener(k, g)); return () => l.forEach(([k, g]) => window.removeEventListener(k, g));
   }, [camera, controls, trilho, retrato]);
-  useEffect(() => { if (!cinema) { trilho.limpar(); corte.current = null; } }, [cinema, trilho]);
-  useEffect(() => () => { CINE.filme = 0; CINE.veu = 0; CINE.guiado = false; }, []);
+  useEffect(() => { if (!cinema) { trilho.limpar(); corte.current = null; tk.current = null; CINE.tomboAlvo = 0; } }, [cinema, trilho]);
+  useEffect(() => () => { CINE.filme = 0; CINE.veu = 0; CINE.guiado = false; CINE.tombo = 0; CINE.tomboAlvo = 0; camera.up.set(0, 1, 0); }, [camera]);
   useFrame((st, dt) => {
     if (!controls) return; dt = Math.min(dt, 0.1);
     CINE.filme += ((cinema ? 1 : 0) - CINE.filme) * suave(cinema ? 1.6 : 3.2, dt); if (CINE.filme < 0.002) CINE.filme = 0;
@@ -235,16 +238,27 @@ function Direcao({ onPose, cinema, retrato }) {
       v.t += dt / v.dur; const x = Math.min(1, v.t), e = x * x * x * (x * (x * 6 - 15) + 10); // acelera e freia sem tranco
       camera.position.lerpVectors(v.p0, v.p1, e); controls.target.lerpVectors(v.a0, v.a1, e); controls.update();
       if (x >= 1) voo.current = null;
+    } else if (cinema && tk.current) { // giro, travelling, grua e câmera baixa: suaves, sem tranco
+      const T = tk.current, o = aux.o; let f = 1; if (T.parando !== undefined) { T.parando += dt; const x = Math.min(1, T.parando / 1.4); f = 1 - x * x * (3 - 2 * x); if (f < 0.002) tk.current = null; } T.t += dt * f; const ease = (dur) => { const x = Math.min(1, T.t / dur); return [x * x * (3 - 2 * x), x >= 1]; };
+      if (T.tipo === 'giro') { o.copy(camera.position).sub(controls.target).applyAxisAngle(aux.up, (T.valor || 1) * 0.2 * dt * f * (T.t < 1.5 ? (T.t / 1.5) * (T.t / 1.5) * (3 - 2 * T.t / 1.5) : 1)); camera.position.copy(controls.target).add(o); }
+      else if (T.tipo === 'aproximar' || T.tipo === 'afastar') { const [e, fim] = ease(6); o.copy(T.p0).sub(T.a0).multiplyScalar(1 + ((T.tipo === 'aproximar' ? 0.4 : 2.1) - 1) * e); camera.position.copy(controls.target).add(o); if (fim) tk.current = null; }
+      else if (T.tipo === 'grua' || T.tipo === 'descer') { const [e, fim] = ease(7), alvo = T.tipo === 'grua' ? T.p0.y + 6 : Math.max(T.a0.y + 0.4, T.p0.y - 6); camera.position.y = T.p0.y + (alvo - T.p0.y) * e; if (fim) tk.current = null; }
+      else if (T.tipo === 'baixa') { const [e, fim] = ease(4.5); controls.target.y = T.a0.y + 1.3 * e; o.copy(T.p0).sub(T.a0); o.y = 0; const d0 = o.length() || 1; if (o.lengthSq() < 1e-6) o.set(0, 0, 1); o.setLength(d0 + (Math.max(2.2, Math.min(d0, 7)) - d0) * e); camera.position.set(T.a0.x + o.x, T.p0.y + (T.a0.y + 0.35 - T.p0.y) * e, T.a0.z + o.z); if (fim) tk.current = null; }
+      else tk.current = null;
+      controls.update();
     } else if (cinema) { // câmera "na mão": um balanço quase imperceptível
       deriva.current += dt; const w = deriva.current;
       camera.position.x += Math.cos(w * 0.31) * dt * 0.035; camera.position.y += Math.cos(w * 0.23 + 1) * dt * 0.02;
     }
+    // câmera tombada (plano holandês): gira em volta do eixo do olhar, só no cinema
+    CINE.tombo += ((cinema ? CINE.tomboAlvo : 0) - CINE.tombo) * suave(2.4, dt); if (Math.abs(CINE.tombo) < 1e-4) CINE.tombo = 0;
+    if (CINE.tombo || camera.up.y !== 1) { if (!CINE.tombo) camera.up.set(0, 1, 0); else { const f = aux.f.copy(controls.target).sub(camera.position).normalize(), d = aux.d.crossVectors(f, aux.up).normalize(), u = aux.u.crossVectors(d, f); camera.up.copy(u).multiplyScalar(Math.cos(CINE.tombo)).addScaledVector(d, Math.sin(CINE.tombo)); } camera.lookAt(controls.target); }
     CINE.foco += (camera.position.distanceTo(controls.target) - CINE.foco) * suave(5, dt);
     const agora = performance.now();
     if (onPose && agora - quando.current > 88 && !(k && !k.feito)) {
       quando.current = agora;
-      const p = camera.position.toArray().map((x) => +x.toFixed(3)), a = controls.target.toArray().map((x) => +x.toFixed(3)), c = p.join() + a.join();
-      if (c !== ult.current) { ult.current = c; onPose({ p, a, t: Math.round(performance.timeOrigin + agora) }); }
+      const p = camera.position.toArray().map((x) => +x.toFixed(3)), a = controls.target.toArray().map((x) => +x.toFixed(3)), r = +CINE.tombo.toFixed(3), c = p.join() + a.join() + r;
+      if (c !== ult.current) { ult.current = c; onPose({ p, a, r, t: Math.round(performance.timeOrigin + agora) }); }
     }
   });
   return null;
@@ -662,7 +676,7 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
       <CameraTeclado filme={!!filme} limite={maior * 0.75} semAndar={!!seguido} onPasso={passo} />
       <Seguir posRef={posSeguir} ativo={!!seguido} filme={!!filme} />
       <Projetor telaRef={telaRef} cols={cols} rows={rows} H={H} />
-      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis && !onApontar} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar * (filme ? 0.4 : 1)} zoomSpeed={prefs.zoom * (filme ? 0.45 : 1)} panSpeed={prefs.arrastar * (filme ? 0.45 : 1)} dampingFactor={filme ? 0.04 : Math.min(0.3, 0.12 / prefs.suave)} />
+      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis && !onApontar} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={filme ? Math.PI * 0.6 : Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar * (filme ? 0.4 : 1)} zoomSpeed={prefs.zoom * (filme ? 0.45 : 1)} panSpeed={prefs.arrastar * (filme ? 0.45 : 1)} dampingFactor={filme ? 0.04 : Math.min(0.3, 0.12 / prefs.suave)} />
     </Canvas>
   );
 }

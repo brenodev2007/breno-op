@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // Esculturas por campo de distância: as formas se fundem como argila (sem emendas) e viram malha uma vez só.
 // Usado em crânios, ossos e corpos, que com esferas e caixas pareciam brinquedo.
 
-const mistura = (a, b, k) => { const h = Math.max(0, Math.min(1, 0.5 + (0.5 * (b - a)) / k)); return b + (a - b) * h - k * h * (1 - h); }; // união suave
-const corta = (a, b, k) => -mistura(-a, b, k); // tira b de a, com a borda arredondada
-const elip = (x, y, z, c, r) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], k0 = Math.hypot(a, b, d), k1 = Math.hypot(a / r[0], b / r[1], d / r[2]); return k1 ? (k0 * (k0 - 1)) / k1 : -Math.min(...r); };
-const caps = (x, y, z, a, b, ra, rb = ra) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - (ra + (rb - ra) * t); };
-const ruido = (x, y, z, f) => Math.sin(x * f + 1.3) * Math.sin(y * f * 1.13 + 2.1) * Math.sin(z * f * 0.93 + 0.4);
+export const mistura = (a, b, k) => { const h = Math.max(0, Math.min(1, 0.5 + (0.5 * (b - a)) / k)); return b + (a - b) * h - k * h * (1 - h); }; // união suave
+export const corta = (a, b, k) => -mistura(-a, b, k); // tira b de a, com a borda arredondada
+export const elip = (x, y, z, c, r) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], k0 = Math.hypot(a, b, d), k1 = Math.hypot(a / r[0], b / r[1], d / r[2]); return k1 ? (k0 * (k0 - 1)) / k1 : -Math.min(...r); };
+export const caps = (x, y, z, a, b, ra, rb = ra) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - (ra + (rb - ra) * t); };
+export const ruido = (x, y, z, f) => Math.sin(x * f + 1.3) * Math.sin(y * f * 1.13 + 2.1) * Math.sin(z * f * 0.93 + 0.4);
 
 // Surface nets: uma malha lisa a partir do campo. Cor do vértice = sujeira nas cavidades.
 export function esculpir(f, min, max, n, { suja = '#3a2c1b', limpa = '#ffffff', alcance = 0.02, tinta } = {}) {

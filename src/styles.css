@@ -1687,4 +1687,7 @@ body.modo-leve .tema-sanidade::after{filter:none}
 @keyframes ab-linha{to{width:min(260px,60vw)}}
 @keyframes ab-mapa{from{opacity:0;letter-spacing:.22em;filter:blur(14px);transform:scale(1.06)}55%{opacity:1;filter:none}to{opacity:1;letter-spacing:.02em;transform:none}}
 @keyframes ab-pisca{from{opacity:.35}to{opacity:.9}}
-@media (prefers-reduced-motion:reduce){.ab-num,.ab-mapa,.ab-titulo{animation:none;opacity:1}.ab-linha{animation:none;width:min(260px,60vw)}.ab-espera{animation:none}.ab-sessao.sai .ab-mapa,.ab-sessao.sai .ab-titulo,.ab-sessao.sai .ab-num{transform:none;filter:none}}
+@media (prefers-reduced-motion:reduce){.ab-num,.ab-mapa,.ab-titulo{animation:none;opacity:1}.ab-linha{animation:none;width:min(260px,60vw)}.ab-espera{animation:none}.ab-sessao.sai .ab-mapa,.ab-sessao.sai .ab-titulo,.ab-sessao.sai .ab-num{transform:none;filter:none}}.ms-arte.ballynyr,.ms-arte.cruachan_mata,.ms-arte.cruachan_gruta{background-size:cover;background-position:center;background-color:#1d2420}
+.ms-arte.ballynyr{background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-ballynyr.webp)}
+.ms-arte.cruachan_mata{background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-cruachan_mata.webp)}
+.ms-arte.cruachan_gruta{background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-cruachan_gruta.webp)}

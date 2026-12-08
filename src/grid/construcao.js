@@ -12,6 +12,7 @@ export const AGUAS = {
   rio: { nome: 'Rio', cor: '#0d2f33', raso: '#4f6b5c', rug: 0.05, onda: 1.15, vel: 0.55, opaca: 0.8, espuma: 0.85, fundo: 0.95, bloqueia: true },
   raso: { nome: 'Água rasa', cor: '#2b5f5c', raso: '#8fa58c', rug: 0.05, onda: 0.55, vel: 0.12, opaca: 0.5, espuma: 0.2, fundo: 0.38 },
   pantano: { nome: 'Pântano', cor: '#1a2412', raso: '#4d4e2c', rug: 0.26, onda: 0.16, vel: 0.04, opaca: 2.2, espuma: 0.08, fundo: 0.42 },
+  mistica: { nome: 'Água mística', cor: '#0b4a44', raso: '#3fe0c0', rug: 0.08, onda: 0.4, vel: 0.22, opaca: 0.55, espuma: 0.15, fundo: 0.3 },
   sangue: { nome: 'Sangue', cor: '#2a0202', raso: '#5a0808', rug: 0.1, onda: 0.25, vel: 0.05, opaca: 4, espuma: 0, fundo: 0.3 }
 };
 
@@ -78,7 +79,7 @@ export function bloqueiosConstrucao(tab) {
 }
 
 // ---- mapas-base: prontos para usar e para o mestre modificar ----
-function obra() {
+export function obra() {
   const t = { pecas: [], muros: {}, pisos: {}, agua: {}, relevo: {} }; let n = 0;
   const ret = (o, m, x0, z0, x1, z1) => { for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) o[x + ',' + z] = m; };
   return {
