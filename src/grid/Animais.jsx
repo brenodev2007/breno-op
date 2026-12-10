@@ -79,7 +79,7 @@ let mPelo; const matPelo = () => {
   for (let i = 0; i < 5200; i++) { const x = r() * 256, y = r() * 256, l = 5 + r() * 11, v = Math.round(70 + r() * 140); g.strokeStyle = `rgba(${v},${v},${v},.5)`; g.lineWidth = 0.6 + r() * 0.7; g.beginPath(); g.moveTo(x, y); g.lineTo(x - l, y - l * (0.15 + r() * 0.35)); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   // brilho aveludado nas bordas (sheen), como o pelo de verdade contra a luz
-  return (mPelo = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, bumpMap: t, bumpScale: 2.2, sheen: 0.7, sheenRoughness: 0.7, sheenColor: new THREE.Color('#d9cfbd'), envMapIntensity: 0.55 }));
+  return (mPelo = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, bumpMap: t, bumpScale: 2.2, envMapIntensity: 0.55 }));
 };
 const mOlho = new THREE.MeshStandardMaterial({ color: '#120b07', roughness: 0.06 }), gOlho = new THREE.SphereGeometry(1, 14, 10);
 const fiosMat = {}; const matFio = (cor) => (fiosMat[cor] = fiosMat[cor] || new THREE.MeshStandardMaterial({ color: cor, roughness: 0.75, side: THREE.DoubleSide }));

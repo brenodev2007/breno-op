@@ -12,7 +12,8 @@ export const ENTORNOS = {
   precipicio: { nome: 'Precipício', desc: 'No alto de um platô' },
   ilha: { nome: 'Ilha', desc: 'Cercada de água' },
   pantano: { nome: 'Pântano', desc: 'Água parada e ilhotas até sumir na névoa' },
-  abismo: { nome: 'Abismo', desc: 'Bordas que caem num vazio de névoa' }
+  abismo: { nome: 'Abismo', desc: 'Bordas que caem num vazio de névoa' },
+  caverna: { nome: 'Caverna', desc: 'Fechado: nada além das bordas do mapa' }
 };
 const suave = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const h2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -63,7 +64,7 @@ export function criarAltura(tab) {
   const solo = (x, z) => { const f = fora(x, z), s = f > 0 ? 1 - suave(0, 9, f) : 1; return (s ? ler(R, x, z) * s : 0) + paisagem(tipo, amp, f, x, z); };
   const corte = (x, z) => { const f = fora(x, z), s = f > 0 ? 1 - suave(6, 16, f) : 1; return s && A ? ler(A, x, z) * s : 0; };
   let topo = 0, base = 0; if (R) R.forEach((v) => { topo = Math.max(topo, v); base = Math.min(base, v); });
-  return { em: (x, z) => solo(x, z) - corte(x, z), solo, leito: (x, z) => (L ? ler(L, x, z) * (1 - suave(6, 16, fora(x, z))) : 0), topo, base, fora, alagado: tipo === 'pantano', longe: tipo + amp + ':' + cols + 'x' + rows };
+  return { em: (x, z) => solo(x, z) - corte(x, z), solo, leito: (x, z) => (L ? ler(L, x, z) * (1 - suave(6, 16, fora(x, z))) : 0), topo, base, fora, alagado: tipo === 'pantano', fechado: tipo === 'caverna', longe: tipo + amp + ':' + cols + 'x' + rows };
 }
 // um boneco não sobe um paredão: só degraus de até 1
 export const sobe = (tab, ax, az, bx, bz) => { const r = tab.relevo; return !r || Math.abs((+r[ax + ',' + az] || 0) - (+r[bx + ',' + bz] || 0)) <= DEGRAU + 0.01; };

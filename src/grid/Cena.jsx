@@ -218,7 +218,12 @@ function Direcao({ onPose, cinema, retrato }) {
     l.forEach(([k, g]) => window.addEventListener(k, g)); return () => l.forEach(([k, g]) => window.removeEventListener(k, g));
   }, [camera, controls, trilho, retrato]);
   useEffect(() => { if (!cinema) { trilho.limpar(); corte.current = null; tk.current = null; CINE.tomboAlvo = 0; } }, [cinema, trilho]);
-  useEffect(() => () => { CINE.filme = 0; CINE.veu = 0; CINE.guiado = false; CINE.tombo = 0; CINE.tomboAlvo = 0; camera.up.set(0, 1, 0); }, [camera]);
+  useEffect(() => () => { CINE.filme = 0; CINE.veu = 0; CINE.guiado = false; CINE.tombo = 0; CINE.tomboAlvo = 0; }, []);
+  // câmera tombada (plano holandês): o giro em volta do olhar entra só na hora de desenhar e sai no começo do quadro seguinte,
+  // então a órbita, o teclado e o seguir nunca veem a câmera torta (mexer em camera.up entortava a órbita inteira)
+  const tombada = useRef(0);
+  useFrame(({ camera: c }) => { if (tombada.current) { c.rotateZ(-tombada.current); tombada.current = 0; } }, -3);
+  useFrame(({ camera: c }) => { if (CINE.tombo) { c.rotateZ(CINE.tombo); tombada.current = CINE.tombo; c.updateMatrixWorld(); } }, 0.9);
   useFrame((st, dt) => {
     if (!controls) return; dt = Math.min(dt, 0.1);
     CINE.filme += ((cinema ? 1 : 0) - CINE.filme) * suave(cinema ? 1.6 : 3.2, dt); if (CINE.filme < 0.002) CINE.filme = 0;
@@ -252,7 +257,8 @@ function Direcao({ onPose, cinema, retrato }) {
     }
     // câmera tombada (plano holandês): gira em volta do eixo do olhar, só no cinema
     CINE.tombo += ((cinema ? CINE.tomboAlvo : 0) - CINE.tombo) * suave(2.4, dt); if (Math.abs(CINE.tombo) < 1e-4) CINE.tombo = 0;
-    if (CINE.tombo || camera.up.y !== 1) { if (!CINE.tombo) camera.up.set(0, 1, 0); else { const f = aux.f.copy(controls.target).sub(camera.position).normalize(), d = aux.d.crossVectors(f, aux.up).normalize(), u = aux.u.crossVectors(d, f); camera.up.copy(u).multiplyScalar(Math.cos(CINE.tombo)).addScaledVector(d, Math.sin(CINE.tombo)); } camera.lookAt(controls.target); }
+    // ângulo máximo da órbita: no cinema dá para filmar de baixo; ao sair, volta aos poucos (sem pulo)
+    { const mp = cinema ? Math.PI * 0.6 : Math.PI / 2.06; controls.maxPolarAngle = controls.maxPolarAngle > 3 ? mp : controls.maxPolarAngle + (mp - controls.maxPolarAngle) * suave(1.5, dt); }
     CINE.foco += (camera.position.distanceTo(controls.target) - CINE.foco) * suave(5, dt);
     const agora = performance.now();
     if (onPose && agora - quando.current > 88 && !(k && !k.feito)) {
@@ -676,7 +682,7 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
       <CameraTeclado filme={!!filme} limite={maior * 0.75} semAndar={!!seguido} onPasso={passo} />
       <Seguir posRef={posSeguir} ativo={!!seguido} filme={!!filme} />
       <Projetor telaRef={telaRef} cols={cols} rows={rows} H={H} />
-      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis && !onApontar} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} maxPolarAngle={filme ? Math.PI * 0.6 : Math.PI / 2.06} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar * (filme ? 0.4 : 1)} zoomSpeed={prefs.zoom * (filme ? 0.45 : 1)} panSpeed={prefs.arrastar * (filme ? 0.45 : 1)} dampingFactor={filme ? 0.04 : Math.min(0.3, 0.12 / prefs.suave)} />
+      <OrbitControls makeDefault enabled={!arrasto && !movendo} enableRotate={!pintaveis && !onApontar} target={[0, 0, 0]} enablePan={!seguido} screenSpacePanning={false} minDistance={1.8} maxDistance={maior * 1.7} enableDamping rotateSpeed={prefs.girar * (filme ? 0.4 : 1)} zoomSpeed={prefs.zoom * (filme ? 0.45 : 1)} panSpeed={prefs.arrastar * (filme ? 0.45 : 1)} dampingFactor={filme ? 0.04 : Math.min(0.3, 0.12 / prefs.suave)} />
     </Canvas>
   );
 }

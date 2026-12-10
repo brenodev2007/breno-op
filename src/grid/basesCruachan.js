@@ -120,42 +120,46 @@ export const BASES_CRUACHAN = {
   // ---------- Cenas 2 e 3: a gruta sagrada dos druidas ----------
   cruachan_gruta: () => {
     const o = obra(), W = 56, D = 60, CX = 28, CZ = 27, { r, por, espalhar, cada, ocup } = kit(o, W, D, 4421);
-    Object.assign(o.t, { piso: 'rocha', entorno: 'vale', entAlt: 1, mataDens: 0, vegeta: 0, clima: 'limpo', tom: 'musgo' });
-    // o salão tem forma de coração: largo no fundo, afunilando até a passagem estreita da entrada (dois de largura)
-    const borda = (a) => 1 + Math.sin(a * 3 + 0.5) * 0.04 + Math.sin(a * 7) * 0.025 + Math.sin(a * 13 + 2) * 0.015;
-    const salao = (x, z) => Math.hypot((x - CX) / 23, (z - CZ) / 21) < borda(Math.atan2(z - CZ, x - CX)) || (z > 40 && z < 53 && Math.abs(x - 27.5) < 9 - (z - 40) * 0.62);
-    const entrada = (x, z) => z >= 51 && (x === 27 || x === 28);
+    Object.assign(o.t, { piso: 'rocha', entorno: 'caverna', entAlt: 1, mataDens: 0, vegeta: 0, clima: 'limpo', tom: 'musgo' });
+    // a gruta ocupa o mapa inteiro: só uma borda irregular de rocha nas beiradas, com a passagem estreita da entrada ao sul (dois de largura)
+    const beira = (x, z) => Math.min(x, z, W - 1 - x, D - 1 - z) - (Math.sin(x * 0.7 + z * 0.3) + Math.sin(z * 0.9 - x * 0.4)) * 0.45;
+    const entrada = (x, z) => z >= D - 3 && (x === 27 || x === 28);
+    const salao = (x, z) => beira(x, z) >= 1.2;
+    const antigo = (x, z) => Math.hypot((x - CX) / 23, (z - CZ) / 21) < 1 || (z > 40 && Math.abs(x - 27.5) < 9 - (z - 40) * 0.62); // o salão principal (o resto são galerias laterais)
     const PLAT = (x, z) => Math.hypot(x - 42, z - 15) < 5.3; // 4. a plataforma de 4 m (só escalando)
     const ALCOVA = (x, z) => Math.hypot((x - 14) / 6, (z - 18) / 5) < 1; // 5. o patamar de lajes da alcova
     const DEGRAU = { 21: 1.5, 22: 1, 23: 0.5 }; // a escadaria natural, de três degraus
-    const riachoX = (z) => { const a = 35 - (z - 21) * 0.3 + Math.sin(z * 0.45) * 1.3; return z < 44 ? a : 29.2 + (28 - 29.2) * Math.min(1, (z - 44) / 8); };
+    const riachoX = (z) => { const a = 35 - (z - 21) * 0.3 + Math.sin(z * 0.45) * 1.3; return z < 44 ? a : 29.2 + (28 - 29.2) * Math.min(1, (z - 44) / 10); };
     const agua = (x, z) => Math.hypot(x - 21, (z - 27) * 1.3) < 2.3 || Math.hypot(x - 35, (z - 21) * 1.2) < 2.6 || (z > 21 && Math.abs(x - riachoX(z)) < 1.05);
     cada((x, z) => {
       const k = K(x, z);
-      if (!salao(x, z) && !entrada(x, z)) { o.t.relevo[k] = 8; return; }
+      if (!salao(x, z) && !entrada(x, z)) { o.t.relevo[k] = 6; o.piso('penedo', x, z, x, z); return; }
       if (PLAT(x, z)) { o.t.relevo[k] = 2.75; return; }
       if (ALCOVA(x, z)) { o.t.relevo[k] = 2; o.piso('cascalho', x, z, x, z); return; }
       if (z >= 17 && z <= 19 && DEGRAU[x]) { o.t.relevo[k] = DEGRAU[x]; return; }
       if (agua(x, z)) { o.t.agua[k] = 'mistica'; return; }
       const d = Math.hypot(x - CX, z - 25), m = Math.sin(x * 0.55 + z * 0.4) + Math.sin(x * 0.21 - z * 0.33) * 0.8;
-      if (d < 8 && m > 0) o.piso('terra', x, z, x, z); else if (m > 0.9) o.piso('cascalho', x, z, x, z); else if (m < -1.1) o.piso('penedo', x, z, x, z);
+      if (d < 8 && m > 0) o.piso('terra', x, z, x, z); else if (m > 0.9 || !antigo(x, z)) o.piso(m > 0 ? 'cascalho' : 'penedo', x, z, x, z); else if (m < -1.1) o.piso('penedo', x, z, x, z);
     });
-    // o contorno: paredões altos e recortados em volta do salão
-    for (let a = 0; a < Math.PI * 2; a += 0.105) {
-      const b = borda(a), x = Math.round(CX + Math.cos(a) * 23 * b * 0.97), z = Math.round(CZ + Math.sin(a) * 21 * b * 0.97);
-      if (z > 40) continue; const atras = Math.abs(x - CX) < 6 && z < 12; // atrás da parede dos nichos: mais para trás e afundado
-      por(Math.floor(a * 10) % 2 ? 'paredao_gruta' : 'paredao_gruta2', x, atras ? z - 2 : z, (Math.atan2(CX - x, CZ - z) * 180) / Math.PI + r() * 40, { s: z > 32 ? 0.65 + r() * 0.2 : 1 + r() * 0.35, ...(atras ? { y: -5 } : {}) });
+    // as paredes da gruta: paredões altos e recortados ao longo das beiradas do mapa (fora dele não há nada)
+    const per = 2 * (W + D);
+    for (let s = 0; s < per; s += 3.4) {
+      let x, z; if (s < W) { x = s; z = 0; } else if (s < W + D) { x = W - 1; z = s - W; } else if (s < 2 * W + D) { x = W - 1 - (s - W - D); z = D - 1; } else { x = 0; z = D - 1 - (s - 2 * W - D); }
+      x = Math.round(Math.max(1, Math.min(W - 2, x))); z = Math.round(Math.max(1, Math.min(D - 2, z)));
+      if (z >= D - 3 && Math.abs(x - 27.5) < 4) continue; // a boca da entrada fica aberta
+      por(Math.round(s) % 2 ? 'paredao_gruta' : 'paredao_gruta2', x, z, (Math.atan2(CX - x, CZ - z) * 180) / Math.PI + r() * 40, { s: 1.05 + r() * 0.4, y: -1.5 });
     }
-    for (let z = 41; z <= 51; z += 2) for (const s of [-1, 1]) { const x = Math.round(27.5 + s * (9.4 - (z - 40) * 0.62)); por(z % 4 ? 'paredao_gruta' : 'paredao_gruta2', x, z, s * 90 + r() * 40, { s: 0.5 + r() * 0.2 }); }
+    // os cantos e as galerias laterais: estalagmites, blocos caídos e cogumelos
+    espalhar(['estalagmites_escuras', 'estalagmites', 'pedregulho', 'estalagmites_escuras', 'pedra_pontuda'], 46, (x, z) => salao(x, z) && !antigo(x, z) && !PLAT(x, z) && !ALCOVA(x, z) && !o.t.agua[K(x, z)], (i) => ({ s: 0.8 + (i % 3) * 0.3 }), 1);
     // 7. a parede dos nichos, com a faixa de runas e o pórtico de fitas à frente; o feixe de sol cai por uma fenda
     por('parede_nichos', CX, 7); por('portico_fitas', CX, 11, 0, { s: 0.85 }); por('feixe_sol', CX, 12); por('tocha_chao', 22, 11); por('tocha_chao', 34, 11);
     // 1. altar das vinhas, com o crânio de Muc Druídech · 2. a laje do buraco das raízes · 3. a pilha de cinzas e o X
     por('altar_vinhas', CX, 24, 0, { s: 1.35 }); por('buraco_raizes', CX, 31, 0, { s: 1.5 }); por('pilha_cinzas', 39, 38, 20, { s: 1.3 }); por('tocha_chao', 42, 36);
     // 4. plataforma elevada (4 m): o baú romano; 4.2 o nicho da névoa congelante na parede do fundo
-    por('plataforma_gruta', 42, 15, 0, { y: -2.75 }); por('treasure_chest', 42, 16, -20, { s: 1.2 }); por('nicho_nevoa', 42, 12, -20); por('estalagmites', 39, 13, 0, { s: 0.55 }); por('estalagmites', 45, 18, 70, { s: 0.5 }); por('tocha_parede', 40, 11, 15);
+    por('plataforma_gruta', 42, 15, 0, { y: -2.75 }); por('treasure_chest', 42, 16, -20, { s: 1.2 }); por('nicho_nevoa', 42, 12, -20); por('estalagmites', 39, 13, 0, { s: 0.55 }); por('estalagmites', 45, 18, 70, { s: 0.5 }); por('tocha_chao', 40, 12);
     // 5. o patamar de lajes da alcova e a escadaria: 5.1 o painel e a inscrição antiga, 5.2 os potes de argila
     por('patamar_lajes', 14, 18, 0, { y: -2 }); por('escada_lajes', 23, 18, 90, { y: -0.45 });
-    por('painel_runico', 11, 15, 25); por('inscricao_antiga', 16, 14, -10); por('potes_argila', 13, 16, 20); por('tocha_parede', 9, 17, 70); por('tocha_parede', 18, 15, -30); por('cogumelos_ruivos', 10, 20); por('estalagmites', 17, 21, 0, { s: 0.5 });
+    por('painel_runico', 11, 15, 25); por('inscricao_antiga', 16, 14, -10); por('potes_argila', 13, 16, 20); por('tocha_chao', 9, 17); por('tocha_chao', 18, 15); por('cogumelos_ruivos', 10, 20); por('estalagmites', 17, 21, 0, { s: 0.5 });
     // as pedras altas ao lado da alcova
     por('monolito', 21, 13, 10, { s: 1.35 }); por('monolito', 24, 22, -20, { s: 1.05 });
     // 6. o monólito pesado, caído rente à parede (o nicho fica atrás dele)
@@ -180,7 +184,7 @@ export const MAPAS_CRUACHAN = {
   ballynyr: { nome: 'Ballynyr', desc: 'A vila reunida na clareira central, entre montanhas, numa manhã cinzenta (introdução)', editavel: true, missao: 'cruachan', cols: 60, rows: 52, ambiente: 'dia', brilho: 0.95, som: 'vila', entrada: [30, 36],
     npcs: [] },
   cruachan_mata: { nome: 'Mata de Cruachan', desc: 'Cena 1: a borda da mata, o bosque dos espinheiros, o rio de brumas e a encosta escura até a gruta', editavel: true, missao: 'cruachan', cols: 50, rows: 96, ambiente: 'dia', brilho: 0.85, som: 'floresta', entrada: [25, 93], npcs: [] },
-  cruachan_gruta: { nome: 'Gruta sagrada de Cruachan', desc: 'Cenas 2 e 3: os enigmas druídicos e as crianças da floresta', editavel: true, missao: 'cruachan', cols: 56, rows: 60, ambiente: 'interior', brilho: 1.45, som: 'vento', entrada: [27, 57], npcs: [] }
+  cruachan_gruta: { nome: 'Gruta sagrada de Cruachan', desc: 'Cenas 2 e 3: os enigmas druídicos e as crianças da floresta', editavel: true, missao: 'cruachan', cols: 56, rows: 60, ambiente: 'interior', brilho: 1.45, som: 'vento', entrada: [27, 58], npcs: [] }
 };
 // a missão inteira: um mapa para cada cena, na ordem
 export const MISSOES = {

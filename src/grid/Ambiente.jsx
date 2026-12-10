@@ -14,7 +14,7 @@ const ICONE = {
   chuvoso: 'M7 15a4 4 0 1 1 .6-8A5.5 5.5 0 0 1 18 8.5 3.3 3.3 0 0 1 17 15zM8 18l-1 3M12 18l-1 3M16 18l-1 3', tempestade: 'M7 14a4 4 0 1 1 .6-8A5.5 5.5 0 0 1 18 7.5 3.3 3.3 0 0 1 17 14M13 11l-3 5h4l-3 5',
   neblina: 'M4 8h13M7 12h13M4 16h11M9 20h9', quente: 'M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0zM12 9v8', frio: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9 4l3 2 3-2M9 20l3-2 3 2', nevando: 'M7 14a4 4 0 1 1 .6-8A5.5 5.5 0 0 1 18 7.5 3.3 3.3 0 0 1 17 14zM8 18h.01M12 20h.01M16 18h.01M10 22h.01M14 22h.01',
   mofo: 'M5 10c0-4 3-7 7-7s7 3 7 7zM10 10v9M14 10v9M8 6h.01M14 6h.01M3 20h18', cinzas: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-5 1-9zM4 20h.01M20 18h.01M19 5h.01', sangue: 'M12 3c3 5 6 8 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z', abismo: 'M2 8h6l2 12M22 8h-6l-2 12M11 12h2',
-  plano: 'M2 16h20', colinas: 'M2 18c3-6 6-6 9 0M9 18c3-9 8-9 13 0', montanhas: 'M2 19l6-11 4 6 3-5 7 10z', vale: 'M2 5c5 1 5 12 10 12S17 6 22 5M2 20h20', precipicio: 'M2 8h11v12M13 20h9', ilha: 'M6 14c2-5 10-5 12 0zM2 17c3 2 5-2 8 0s5-2 8 0 3 0 4 0'
+  plano: 'M2 16h20', colinas: 'M2 18c3-6 6-6 9 0M9 18c3-9 8-9 13 0', montanhas: 'M2 19l6-11 4 6 3-5 7 10z', vale: 'M2 5c5 1 5 12 10 12S17 6 22 5M2 20h20', precipicio: 'M2 8h11v12M13 20h9', ilha: 'M6 14c2-5 10-5 12 0zM2 17c3 2 5-2 8 0s5-2 8 0 3 0 4 0', caverna: 'M3 20V11c2-6 16-6 18 0v9M8 20v-4M16 20v-5M12 7v3'
 };
 const Ic = ({ k }) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONE[k]} /></svg>;
 
@@ -63,7 +63,7 @@ export default function Ambiente({ tab, editar, naNuvem, eu, limparOrfao = () =>
       {!tab.preset && <section className="panel stack s">
         <span className="plate">Paisagem em volta</span>
         <div className="am-grade" role="radiogroup" aria-label="Relevo em volta do mapa">{Object.entries(ENTORNOS).map(([k, c]) => <button key={k} type="button" role="radio" aria-checked={entorno === k} className={entorno === k ? 'on' : ''} title={c.desc} onClick={() => por({ entorno: k })}><Ic k={k} />{c.nome}</button>)}</div>
-        {entorno !== 'plano' && entorno !== 'ilha' && barra('Altura', 'entAlt', 0.2, 2, 1)}
+        {entorno !== 'plano' && entorno !== 'ilha' && entorno !== 'caverna' && barra('Altura', 'entAlt', 0.2, 2, 1)}
         <label className="lbl">Tipo de mata em volta<select className="field" value={tab.mataTipo || 'mista'} onChange={(e) => por({ mataTipo: e.target.value })}><option value="mista">Mista</option><option value="coniferas">Só pinheiros</option><option value="frondosa">Frondosa</option><option value="retorcida">Árvores retorcidas e moitas</option></select></label>
         {barra('Árvores em volta', 'mataDens', 0, 2, 1)}
         {barra('Capim e plantas no chão', 'vegeta', 0, 2, 1)}

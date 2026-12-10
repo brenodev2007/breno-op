@@ -1,3 +1,4 @@
+import { teclaValida } from './cinema.js';
 import { useEffect, useState } from 'react';
 
 // Preferências da mesa de cada pessoa. Ficam só neste aparelho: não mexem na mesa dos outros.
@@ -21,6 +22,8 @@ let atual = null;
 export function lerPrefs() {
   if (atual) return atual;
   try { atual = { ...PREFS_PADRAO, ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { atual = { ...PREFS_PADRAO }; }
+  // tecla de apontar gravada antes de Z/X virarem atalhos do cinema: volta para a padrão
+  if (!teclaValida(atual.teclaApontar)) atual.teclaApontar = PREFS_PADRAO.teclaApontar;
   return atual;
 }
 export function mudarPrefs(patch) {

@@ -58,7 +58,8 @@ const PERTO = 20;
 export function Terreno({ H, cols, rows, piso, clima, sumir, ...eventos }) {
   const ant = useRef(null);
   const geo = useMemo(() => {
-    const eixo = (n) => { const d = []; for (let v = -n / 2 - 8; v <= n / 2 + 8.01; v += 0.5) d.push(v); const f = []; let p = 1, v = n / 2 + 8; while (v < 460) { v += p; p *= 1.115; f.push(v); } return [...f.map((k) => -k).reverse(), ...d, ...f]; };
+    // caverna: o chão acaba nas bordas do mapa (fora dele não há nada)
+    const eixo = (n) => { const d = []; if (H.fechado) { for (let v = -n / 2; v <= n / 2 + 0.01; v += 0.5) d.push(v); return d; } for (let v = -n / 2 - 8; v <= n / 2 + 8.01; v += 0.5) d.push(v); const f = []; let p = 1, v = n / 2 + 8; while (v < 460) { v += p; p *= 1.115; f.push(v); } return [...f.map((k) => -k).reverse(), ...d, ...f]; };
     const X = eixo(cols), Z = eixo(rows), n = X.length * Z.length, P = new Float32Array(n * 3), U = new Float32Array(n * 2), L = new Float32Array(n), F = new Float32Array(n), I = new Uint32Array((X.length - 1) * (Z.length - 1) * 6);
     const v = ant.current && ant.current.k === H.longe ? ant.current : null;
     let i = 0; Z.forEach((z) => X.forEach((x) => { P[i * 3] = x; P[i * 3 + 1] = v && H.fora(x, z) > PERTO ? v.P[i * 3 + 1] : H.em(x, z); P[i * 3 + 2] = z; U[i * 2] = x; U[i * 2 + 1] = -z; L[i] = H.leito(x, z); F[i] = H.fora(x, z); i++; }));
