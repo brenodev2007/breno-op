@@ -14,6 +14,8 @@ import { ChamaTocha, CorpoTocha } from './ChamaTocha.jsx';
 
 // Converte célula do grid → posição no mundo (centro da célula)
 export const celulaParaMundo = (x, z, cols, rows) => [x - cols / 2 + 0.5, z - rows / 2 + 0.5];
+// onde cada boneco está agora (já animado): quem carrega algo na mão segue o corpo, não a casa
+export const ONDE = new Map();
 
 const PELES = ['#f1c9a5', '#d9a77c', '#b07a52', '#7b4f32', '#4f3222'];
 const ALTURA_BASE = 1.3; // altura de uma pessoa, em casas
@@ -45,6 +47,7 @@ class Reserva extends Component {
 // Aparência: boneco humano (padrão), imagem recortada em pé (token) ou modelo 3D (.glb).
 export default function Boneco({ token, cols, rows, selecionado, meu, podeMover, arrasto, agiu, onSelecionar, onArrastar, gravidade = GRAVIDADE_PADRAO, cairAoEntrar = false, mapa, posRef, chao = () => 0, verNome = false }) {
   const raiz = useRef();
+  useEffect(() => () => { ONDE.delete(token.id); }, [token.id]);
   const mov = useRef({ andando: false, fase: 0 }); // lido pelas aparências para animar
   const [alvoX, alvoZ] = celulaParaMundo(token.x, token.z, cols, rows);
   const inicial = useRef(null);
@@ -111,6 +114,7 @@ export default function Boneco({ token, cols, rows, selecionado, meu, podeMover,
     // respiração: o corpo enche e esvazia a partir dos pés. Ferido ou andando respira mais rápido; caído, devagar e fundo
     if (peito.current && token.tipo !== 'objeto') { const ferido = token.pvMax > 0 && token.pv > 0 ? 1 - token.pv / token.pvMax : 0, morto = token.pvMax > 0 && token.pv <= 0; folego.current += dt * (morto ? 0.7 : caido ? 1.1 : 1.65 + ferido * 1.7 + (mov.current.andando ? 1.6 : 0)) * RITMO.respira; const s = Math.sin(folego.current), q = s * 0.5 + Math.sin(folego.current - 0.9) * 0.5, f = morto ? 0.4 : 1 + ferido * 0.6; mov.current.sopro = q * f; peito.current.scale.set(1 + q * 0.011 * f, 1 + q * 0.013 * f, 1 + q * 0.018 * f); peito.current.rotation.z = mov.current.andando || caido ? 0 : Math.sin(folego.current * 0.31) * 0.012; }
     if (posRef) posRef.current = r.position;
+    ONDE.set(token.id, r);
     let ax = alvoX, az = alvoZ;
     if (rota.current.length) {
       [ax, az] = celulaParaMundo(rota.current[0].x, rota.current[0].z, cols, rows);

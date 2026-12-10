@@ -49,5 +49,5 @@ export const TONS = {
 };
 
 // teclas que já têm função na mesa
-export const TECLAS_USADAS = 'wasdqecgnhrvlzx'; // z/x: tombar a câmera no cinema
+export const TECLAS_USADAS = 'wasdqecgnhrvlzxt'; // z/x: tombar a câmera no cinema · t: pegar/encaixar runa
 export const teclaValida = (k) => /^[a-z]$/.test(k) && !TECLAS_USADAS.includes(k);

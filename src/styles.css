@@ -1691,3 +1691,31 @@ body.modo-leve .tema-sanidade::after{filter:none}
 .ms-arte.ballynyr{background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-ballynyr.webp)}
 .ms-arte.cruachan_mata{background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-cruachan_mata.webp)}
 .ms-arte.cruachan_gruta{background-image:linear-gradient(transparent 40%,rgba(0,0,0,.65)),url(/panoramas/mapa-cruachan_gruta.webp)}
+/* enigma das runas: a dica sobre a pedra, a bolsa do personagem e o placar do mestre */
+.runa-dica{font:600 13px Barlow,sans-serif;color:#f6efe0;background:rgba(14,18,20,.82);border:1px solid rgba(143,216,255,.45);padding:4px 10px 4px 6px;border-radius:99px;white-space:nowrap;box-shadow:0 0 16px rgba(110,200,255,.25);animation:runa-surge .35s ease-out}
+.runa-dica kbd,.runas-dica kbd{display:inline-block;min-width:18px;margin-right:4px;padding:0 5px;border:1px solid rgba(255,255,255,.35);border-radius:4px;font:700 11px Barlow,sans-serif;text-align:center;color:#ffe3a6}
+@keyframes runa-surge{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.runas-painel{position:absolute;left:50%;bottom:88px;transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;max-width:calc(100% - 24px)}
+.runas-painel>*{pointer-events:auto}
+.runas-aviso{font:600 13px Barlow,sans-serif;color:#fff2da;background:rgba(40,22,16,.88);border:1px solid rgba(255,160,90,.45);padding:6px 12px;border-radius:10px;animation:runa-surge .3s ease-out}
+.runas-bolsa,.runas-mestre{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;padding:6px 10px;border-radius:14px;background:rgba(12,15,17,.84);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.45);color:#ece6d6}
+.runas-titulo{opacity:.7;text-transform:uppercase;letter-spacing:.08em;font-size:10.5px}
+.runa-chip{display:inline-flex;align-items:stretch;border-radius:10px;border:1px solid rgba(143,216,255,.25);background:rgba(143,216,255,.06);overflow:hidden}
+.runa-chip.on{border-color:rgba(143,216,255,.8);box-shadow:0 0 12px rgba(110,200,255,.35)}
+.runa-pedra{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 4px;background:none;border:0;color:inherit;cursor:pointer;font:inherit}
+.runa-pedra canvas{background:radial-gradient(circle,#8f8090 0,#5d5160 100%);border-radius:7px 7px 5px 5px}
+.runa-largar{border:0;border-left:1px solid rgba(255,255,255,.12);background:none;color:#cfc6b4;padding:0 8px;cursor:pointer;font-size:15px}
+.runa-largar:hover,.runa-pedra:hover{background:rgba(255,255,255,.08)}
+.runas-dica{opacity:.75;flex-basis:100%;text-align:center}
+.runas-nichos{display:inline-flex;gap:3px}
+.runas-nicho{width:20px;height:24px;border-radius:10px 10px 3px 3px;background:#0b0907;border:1px solid rgba(239,231,214,.35);display:inline-flex;align-items:center;justify-content:center}
+.runas-nicho.cheio{background:#3c3440}
+.runas-certo{color:#ffd27a}
+.tt.cinema .runa-dica{display:none!important}
+@media (max-width:560px){.runas-painel{bottom:120px}.runas-dica{display:none}}
+
+/* pontos de interesse do livro (só o mestre vê) */
+.poi{pointer-events:auto;display:flex;align-items:center;gap:6px;cursor:help;user-select:none}
+.poi-num{min-width:26px;height:26px;padding:0 6px;border-radius:13px;display:grid;place-items:center;background:rgba(14,12,10,.82);color:#f3e6c8;border:2px solid #e9d7ae;font:700 12px/1 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.poi.aberto .poi-num{background:#e9d7ae;color:#1b1610}
+.poi-nota{max-width:240px;padding:6px 9px;border-radius:8px;background:rgba(14,12,10,.92);color:#f3e6c8;font:500 12px/1.35 system-ui,sans-serif;white-space:normal;width:max-content;box-shadow:0 4px 14px rgba(0,0,0,.5)}

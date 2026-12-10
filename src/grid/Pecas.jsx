@@ -20,6 +20,7 @@ import Fundido from './Fundir.jsx';
 import { Fagulhas, Luzes } from './Fogos.jsx';
 import { ANIMAIS, Animal } from './Animais.jsx';
 import { useArquivo } from './arquivoLocal.js';
+import { ehRuna } from './runas.js';
 
 const ELEMENTOS = { ...EL, ...ALDEIA, ...PANTANO, ...BREJO, ...CRUACHAN, ...CASAS };
 // estes se mexem ou usam linhas/brilhos: continuam um a um
@@ -92,7 +93,7 @@ function Peca({ p, pos, sel, onPegar, onTirar }) {
 }
 function Gerado({ k }) { const C = ELEMENTOS[k]; return <C />; }
 
-const FOGO = /fogueira|pira|oferendas|ermo|lanterna_chao|velas|poste_medieval|chandelier|totem|cabana|casa_|forja|tocha|braseiro|vela|altar|estaca|lustre_roda|fire|candle|diya|oil_lamp|Lantern/;
+const FOGO = /painel_runico|fogueira|pira|oferendas|ermo|lanterna_chao|velas|poste_medieval|chandelier|totem|cabana|casa_|forja|tocha|braseiro|vela|altar|estaca|lustre_roda|fire|candle|diya|oil_lamp|Lantern/;
 function fontesDe(pecas, pos) {
   return pecas.filter((p) => CATALOGO[p.k] && CATALOGO[p.k].luz).map((p) => {
     const l = CATALOGO[p.k].luz, [x, y, z] = pos(p), casa = CATALOGO[p.k].tipo === 'casas' && p.k !== 'forja', frente = casa && !CATALOGO[p.k].oco ? CATALOGO[p.k].d * ESCALA_M * 0.5 + 0.35 : 0, s = p.s || 1, r = p.r || 0, dx = p.k === 'poste_moderno' ? 0.9 : p.k === 'poste_medieval' ? 0.58 : 0;
@@ -168,12 +169,12 @@ function Construcao({ tab, H, pecaSel, onPegar, escondidas, movendo, abertas = '
   const { cols, rows } = tab, clima = tab.clima;
   const muros = useMemo(() => (escondidas && tab.muros ? Object.fromEntries(Object.entries(tab.muros).filter(([k]) => !escondidas.has(k))) : tab.muros), [tab.muros, escondidas]);
   // o que está na fumaça nem é desenhado para o jogador; o elemento arrastado segue o cursor
-  const vistas = useMemo(() => (tab.pecas || []).filter((p) => !(escondidas && escondidas.has(p.x + ',' + p.z))).map((p) => ({ ...p, k: ANTIGAS[p.k] || p.k })), [tab.pecas, escondidas]);
+  const vistas = useMemo(() => (tab.pecas || []).filter((p) => !(escondidas && escondidas.has(p.x + ',' + p.z)) && !(ehRuna(p) && (p.com || p.parede != null))).map((p) => ({ ...p, k: ANTIGAS[p.k] || p.k })), [tab.pecas, escondidas]);
   const pecas = useMemo(() => (movendo ? vistas.map((p) => (p.id === movendo.id ? { ...p, x: movendo.x, z: movendo.z } : p)) : vistas), [vistas, movendo]);
   const pos = useMemo(() => (p) => { if (p._p) return p._p; const c = CATALOGO[p.k], [x, z] = celulaParaMundo(...centroDaPeca(p), cols, rows); return [x, (c && c.ponte ? H.solo(x, z) : H.em(x, z)) + (p.y || 0), z]; }, [H, cols, rows]);
   const grupos = useMemo(() => { const g = {}; pecas.forEach((p) => { if (CATALOGO[p.k] && !ELEMENTOS[p.k] && !CONIFERA[p.k] && !ANIMAIS[p.k]) (g[p.k] = g[p.k] || []).push(p); if (ELEMENTOS[p.k + '_topo']) moveisDe(p, pos(p)).forEach((q) => (g[q.k] = g[q.k] || []).push(q)); }); return Object.entries(g); }, [pecas, pos]);
   useFrame(() => { LUZ_NUVEM.value = 0.85 - 0.45 * LUZ.escuro; });
-  const fundidos = useMemo(() => { const g = {}; pecas.forEach((p) => { if (ELEMENTOS[p.k] && !VIVOS.has(p.k)) (g[p.k] = g[p.k] || []).push({ id: p.id, p: pos(p), r: p.r || 0, s: p.s || 1 }); }); return Object.entries(g); }, [pecas, pos]);
+  const fundidos = useMemo(() => { const g = {}; pecas.forEach((p) => { if (ELEMENTOS[p.k] && !VIVOS.has(p.k) && !ehRuna(p)) (g[p.k] = g[p.k] || []).push({ id: p.id, p: pos(p), r: p.r || 0, s: p.s || 1 }); }); return Object.entries(g); }, [pecas, pos]);
   const topos = useMemo(() => { const ab = new Set(abertas.split(' ')), g = {}; pecas.forEach((p) => { if (ELEMENTOS[p.k + '_topo'] && !ab.has(p.id) && p.id !== vista) (g[p.k + '_topo'] = g[p.k + '_topo'] || []).push({ id: p.id, p: pos(p), r: p.r || 0, s: p.s || 1 }); }); return Object.entries(g); }, [pecas, pos, abertas, vista]);
   // aberto, o telhado some mas continua tapando o sol: quem ilumina o cômodo é o fogo e a lanterna
   const sombras = useMemo(() => { const ab = new Set(abertas.split(' ')); return pecas.filter((p) => ELEMENTOS[p.k + '_topo'] && (ab.has(p.id) || p.id === vista)).map((p) => ({ id: p.id, k: p.k, p: pos(p), r: p.r || 0, s: p.s || 1 })); }, [pecas, pos, abertas, vista]);

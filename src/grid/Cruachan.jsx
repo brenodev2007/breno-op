@@ -7,6 +7,7 @@ import { Bloco, Cil, Fogo, Torno, brilho, foto, liso, mat } from './Kit.jsx';
 import { sorteio } from './mapas.js';
 import { Nuvem, Pedra, blocoR, matPedra, rocha, texFolhas, tubo } from './Pantano.jsx';
 import { caps, corta, elip, esculpir, mistura, ruido } from './Ossos.jsx';
+import { RUNAS } from './runas.js';
 
 // Missão de Cruachan (Ordem Paranormal II, playtest): a gruta sagrada dos druidas, o caminho pela mata e o Ellén Trechend.
 // Medidas em casas (uma pessoa tem 1,3). Frente = +z.
@@ -47,16 +48,15 @@ function quadro(k, w, h, f) {
 const decal = (t, op = 0.92) => uma('d' + t.uuid + op, () => new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.95 }));
 const Decal = ({ t, w, h, p, rot = [0, 0, 0], op }) => <mesh position={p} rotation={rot} material={decal(t, op)} raycast={() => null}><planeGeometry args={[w, h]} /></mesh>;
 
-// as seis runas da gruta (pág. 62)
-export const RUNAS = { terra: 'Terra', rio: 'Rio', arvore: 'Árvore', montanha: 'Montanha', nuvem: 'Nuvem', sol: 'Sol' };
-function runa(g, tipo, cx, cy, s) {
+// as seis runas da gruta (pág. 62), como aparecem nas pedras: sol, nuvem, montanha, árvore, terra e rio
+export function desenharRuna(g, tipo, cx, cy, s) {
   g.beginPath();
-  if (tipo === 'terra') { g.moveTo(cx - s * 0.62, cy - s * 0.52); g.lineTo(cx + s * 0.58, cy - s * 0.6); g.lineTo(cx + s * 0.66, cy + s * 0.55); g.lineTo(cx - s * 0.55, cy + s * 0.6); g.closePath(); g.moveTo(cx - s * 0.45, cy); g.lineTo(cx + s * 0.48, cy + s * 0.02); }
-  if (tipo === 'rio') { g.moveTo(cx - s * 0.75, cy); for (let i = 1; i <= 24; i++) { const t = i / 24; g.lineTo(cx - s * 0.75 + t * s * 1.5, cy + Math.sin(t * Math.PI * 4) * s * 0.18); } }
-  if (tipo === 'arvore') { g.moveTo(cx, cy + s * 0.75); g.lineTo(cx, cy - s * 0.75); [[-0.45, -0.15], [0.45, -0.15]].forEach(([dx]) => { g.moveTo(cx, cy - s * 0.3); g.lineTo(cx + dx * s, cy - s * 0.72); g.moveTo(cx, cy); g.lineTo(cx + dx * s * 1.05, cy - s * 0.4); g.moveTo(cx, cy + s * 0.3); g.lineTo(cx + dx * s * 1.1, cy - s * 0.08); }); }
-  if (tipo === 'montanha') { g.moveTo(cx - s * 0.72, cy + s * 0.55); g.lineTo(cx - s * 0.1, cy - s * 0.55); g.moveTo(cx + s * 0.06, cy - s * 0.62); g.lineTo(cx + s * 0.72, cy + s * 0.55); g.lineTo(cx - s * 0.72, cy + s * 0.55); }
-  if (tipo === 'nuvem') { g.moveTo(cx - s * 0.7, cy + s * 0.3); g.bezierCurveTo(cx - s * 0.9, cy - s * 0.2, cx - s * 0.45, cy - s * 0.55, cx - s * 0.15, cy - s * 0.3); g.bezierCurveTo(cx, cy - s * 0.75, cx + s * 0.55, cy - s * 0.6, cx + s * 0.45, cy - s * 0.15); g.bezierCurveTo(cx + s * 0.95, cy - s * 0.1, cx + s * 0.85, cy + s * 0.4, cx + s * 0.5, cy + s * 0.35); g.bezierCurveTo(cx + s * 0.2, cy + s * 0.5, cx - s * 0.3, cy + s * 0.45, cx - s * 0.7, cy + s * 0.3); }
-  if (tipo === 'sol') { g.arc(cx, cy, s * 0.35, 0, Math.PI * 2); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.moveTo(cx + Math.cos(a) * s * 0.48, cy + Math.sin(a) * s * 0.48); g.lineTo(cx + Math.cos(a) * s * 0.7, cy + Math.sin(a) * s * 0.7); } }
+  if (tipo === 'terra') { g.rect(cx - s * 0.5, cy - s * 0.42, s, s * 0.84); g.moveTo(cx - s * 0.32, cy); g.lineTo(cx + s * 0.32, cy); }
+  if (tipo === 'rio') { g.moveTo(cx - s * 0.66, cy); for (let i = 1; i <= 32; i++) { const t = i / 32; g.lineTo(cx - s * 0.66 + t * s * 1.32, cy - Math.sin(t * Math.PI * 4) * s * 0.14); } }
+  if (tipo === 'arvore') { g.moveTo(cx, cy + s * 0.72); g.lineTo(cx, cy - s * 0.7); [-1, 1].forEach((d) => [[-0.5, 0.42], [-0.18, 0.5], [0.14, 0.56], [0.44, 0.5]].forEach(([y, l]) => { g.moveTo(cx, cy + y * s + s * 0.16); g.lineTo(cx + d * l * s * 0.72, cy + y * s - s * 0.16); })); }
+  if (tipo === 'montanha') { g.moveTo(cx, cy - s * 0.62); g.lineTo(cx + s * 0.6, cy + s * 0.5); g.lineTo(cx - s * 0.6, cy + s * 0.5); g.closePath(); g.moveTo(cx - s * 0.2, cy - s * 0.1); g.lineTo(cx + s * 0.2, cy - s * 0.1); }
+  if (tipo === 'nuvem') { g.moveTo(cx - s * 0.6, cy + s * 0.28); g.bezierCurveTo(cx - s * 0.82, cy - s * 0.1, cx - s * 0.45, cy - s * 0.45, cx - s * 0.18, cy - s * 0.25); g.bezierCurveTo(cx - s * 0.05, cy - s * 0.62, cx + s * 0.5, cy - s * 0.55, cx + s * 0.42, cy - s * 0.12); g.bezierCurveTo(cx + s * 0.8, cy - s * 0.08, cx + s * 0.78, cy + s * 0.36, cx + s * 0.45, cy + s * 0.32); g.lineTo(cx - s * 0.6, cy + s * 0.28); }
+  if (tipo === 'sol') { g.arc(cx, cy, s * 0.3, 0, Math.PI * 2); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.moveTo(cx + Math.cos(a) * s * 0.42, cy + Math.sin(a) * s * 0.42); g.lineTo(cx + Math.cos(a) * s * 0.6, cy + Math.sin(a) * s * 0.6); } }
   g.stroke();
 }
 // letras ogâmicas e rúnicas inventadas, em fila
@@ -73,9 +73,20 @@ function letras(g, x0, y0, w, h, r, n) {
   }
 }
 
-// ---------- pedras rúnicas: do tamanho de um punho, com a runa entalhada numa face ----------
-const texRuna = (tipo) => quadro('runa' + tipo, 128, 128, (g) => { g.strokeStyle = 'rgba(30,18,22,.95)'; g.lineWidth = 9; runa(g, tipo, 64, 64, 52); g.strokeStyle = 'rgba(255,230,210,.25)'; g.lineWidth = 2; g.translate(2, 2); runa(g, tipo, 64, 64, 52); });
-const PedraRunica = ({ tipo }) => <group><Pedra sem={40 + tipo.length * 3} s={[0.26, 0.2, 0.22]} p={[0, 0.16, 0]} m={matPedra('#9a8a96', 0.1)} /><Decal t={texRuna(tipo)} w={0.26} h={0.26} p={[0, 0.17, 0.215]} rot={[-0.1, 0, 0]} /></group>;
+// ---------- pedras rúnicas: tabuletas de pedra arroxeada, de topo arredondado, com a runa entalhada na frente ----------
+export const RUNA_A = 0.42, RUNA_L = 0.36; // altura e largura da tabuleta
+const texRuna = (tipo) => quadro('runa' + tipo, 128, 128, (g) => { g.strokeStyle = 'rgba(28,18,24,.95)'; g.lineWidth = 7; desenharRuna(g, tipo, 64, 64, 64); g.strokeStyle = 'rgba(255,236,220,.22)'; g.lineWidth = 2; g.translate(2, 2.5); desenharRuna(g, tipo, 64, 64, 64); });
+// só o traço, branco (para acender a runa)
+export const texRunaLuz = (tipo) => quadro('rluz' + tipo, 128, 128, (g) => { g.strokeStyle = '#fff'; g.lineWidth = 8; g.shadowColor = '#fff'; g.shadowBlur = 10; desenharRuna(g, tipo, 64, 64, 64); });
+export const geoTabuleta = () => uma('tabuleta', () => {
+  const w = RUNA_L / 2, h = RUNA_A, s = new THREE.Shape(); s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w, h - w * 0.9); s.quadraticCurveTo(w, h, 0, h); s.quadraticCurveTo(-w, h, -w, h - w * 0.9); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 3, curveSegments: 10 }).translate(0, 0, -0.035), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = Math.sin(x * 31 + y * 17) * Math.sin(y * 23 - x * 11) * 0.008; p.setXYZ(i, x + n, y + n * 0.7, z + n * (z > 0 ? 0.4 : 1)); }
+  g.computeVertexNormals(); return g;
+});
+// cinza-arroxeado claro; um fio de brilho próprio para não sumir no fundo escuro do nicho
+export const matTabuleta = () => uma('mtab', () => { const m = matPedra('#d2c2dc', 0.04, 0); m.emissive = new THREE.Color('#3a3046'); m.emissiveIntensity = 0.5; return m; });
+export const PedraRunica = ({ tipo }) => <group><mesh geometry={geoTabuleta()} material={matTabuleta()} castShadow receiveShadow /><Decal t={texRuna(tipo)} w={RUNA_L * 0.78} h={RUNA_L * 0.78} p={[0, RUNA_A * 0.46, 0.063]} /></group>;
 
 // ---------- crânio de Muc Druídech: porco pesado, órbitas triangulares e pontudas, presas ----------
 const porco = (x0, y, z) => {
@@ -98,7 +109,13 @@ const porco = (x0, y, z) => {
 const geoPorco = () => uma('porco', () => esculpir(porco, [-0.15, -0.005, -0.27], [0.15, 0.27, 0.39], 54, { suja: '#25140c', limpa: '#f2dcc0', alcance: 0.035, tinta: (c, x, y, z, ny, man) => { if (Math.abs(x) > 0.05 && y > 0.04 && z > 0.12 && Math.hypot(Math.abs(x) - 0.072, y - 0.11, z - 0.18) < 0.07) { c.set('#efe3c6'); return; } c.lerp(new THREE.Color('#8c6444'), 0.3 + man * 0.25); } }));
 const matPorco = () => uma('mporco', () => new THREE.MeshStandardMaterial({ color: '#e0cdb0', roughness: 0.75, vertexColors: true }));
 const texEntalhes = () => quadro('crRunas', 128, 64, (g, w, h, r) => { g.strokeStyle = 'rgba(40,14,6,.9)'; g.lineWidth = 3; letras(g, 8, 10, 112, 40, r, 6); });
-export const CranioPorco = ({ e = 1, aceso }) => <group scale={e}><mesh geometry={geoPorco()} material={matPorco()} castShadow receiveShadow /><Decal t={texEntalhes()} w={0.16} h={0.08} p={[0, 0.235, -0.06]} rot={[-1.35, 0, 0]} op={0.8} />{aceso && <><Fogo p={[0, 0.32, -0.04]} s={0.55} /><Fogo p={[0.06, 0.26, 0.06]} s={0.3} /><mesh position={[0.09, 0.155, 0]} material={brilho('#ffc94a', 4)}><sphereGeometry args={[0.02, 8, 6]} /></mesh><mesh position={[-0.09, 0.155, 0]} material={brilho('#ffc94a', 4)}><sphereGeometry args={[0.02, 8, 6]} /></mesh></>}</group>;
+const Ferramenta = () => <group position={[0.02, 0.055, 0.2]} rotation={[0, 0.35, 0.06]}>
+  <mesh rotation={[0, 0, Math.PI / 2]} position={[0.16, 0, 0]} material={liso('#2b4fc9', { metalness: 0.6, roughness: 0.35 })} castShadow><cylinderGeometry args={[0.014, 0.014, 0.5, 10]} /></mesh>
+  <mesh rotation={[0, Math.PI / 2, 0]} position={[-0.04, 0, 0]} material={liso('#2242b0', { metalness: 0.6, roughness: 0.35 })}><cylinderGeometry args={[0.045, 0.045, 0.03, 18]} /></mesh>
+  <mesh rotation={[0, Math.PI / 2, 0]} position={[0.22, 0, 0]} material={liso('#3a5fd8', { metalness: 0.7, roughness: 0.3 })}><torusGeometry args={[0.03, 0.008, 6, 16]} /></mesh>
+  <mesh rotation={[0, 0, Math.PI / 2]} position={[0.43, 0, 0]} material={liso('#a12a22', { roughness: 0.5 })}><cylinderGeometry args={[0.02, 0.02, 0.07, 10]} /></mesh>
+</group>;
+export const CranioPorco = ({ e = 1, aceso, ferramenta }) => <group scale={e}><mesh geometry={geoPorco()} material={matPorco()} castShadow receiveShadow />{ferramenta && <Ferramenta />}<Decal t={texEntalhes()} w={0.16} h={0.08} p={[0, 0.235, -0.06]} rot={[-1.35, 0, 0]} op={0.8} />{aceso && <><Fogo p={[0, 0.32, -0.04]} s={0.55} /><Fogo p={[0.06, 0.26, 0.06]} s={0.3} /><mesh position={[0.09, 0.155, 0]} material={brilho('#ffc94a', 4)}><sphereGeometry args={[0.02, 8, 6]} /></mesh><mesh position={[-0.09, 0.155, 0]} material={brilho('#ffc94a', 4)}><sphereGeometry args={[0.02, 8, 6]} /></mesh></>}</group>;
 
 // ---------- folhagem e raízes que cobrem as pedras ----------
 const matFolhas = () => uma('mfo', () => comVento(new THREE.MeshStandardMaterial({ map: texFolhas(false), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9, color: '#9ab07e' }), { alt: 1.5, amp: 0.02 }));
@@ -113,7 +130,7 @@ const Altar = () => {
     <Pedra sem={91} s={[1.15, 0.62, 0.75]} p={[0, 0.48, 0]} m={matPedra('#b8b2a2', 0.55)} />
     {blocoR('al1', [0.55, 0.3, 0.42], [0.5, 0.42, 0.4], [0.1, 0.3, -0.06])}{blocoR('al2', [-0.62, 0.2, -0.35], [0.4, 0.34, 0.38], [0, -0.4, 0.1])}
     <mesh geometry={fol} material={matFolhas()} castShadow /><mesh geometry={rz} material={mat('casca', 1, 1, { color: '#4b3324' })} scale={[0.92, 1, 0.92]} castShadow receiveShadow />
-    <group position={[0.05, 1.04, 0.02]} rotation={[0.05, -0.5, 0]}><CranioPorco e={0.85} /></group>
+    <group position={[0.05, 1.04, 0.02]} rotation={[0.05, -0.5, 0]}><CranioPorco e={0.85} ferramenta /></group>
   </group>;
 };
 
@@ -192,24 +209,31 @@ const Plataforma = ({ R = 5.3, A = 2.75 }) => {
   const l = useMemo(() => { const r = sorteio(77), o = []; for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283 + (r() - 0.5) * 0.12, q = R - 0.55 + (r() - 0.5) * 0.3; o.push([a, q + 0.75, A * 0.66 + r() * 0.22, 1.25 + r() * 0.4, i]); } return o; }, [R, A]);
   return <group>
     {l.map(([a, q, sy, sx, i]) => <Lasca key={i} sem={300 + i} s={[sx, sy, 0.85]} p={[Math.cos(a) * q, -0.15, Math.sin(a) * q]} rot={[0, -a, 0]} m={i % 4 ? rochaGruta() : rochaEscura()} />)}
-    <mesh geometry={aba('plat' + R, R + 0.9, (R - 0.9) / (R + 0.9), 9)} position={[0, A - 0.36, 0]} material={matPedra('#b9b09e', 0.2, 0)} castShadow receiveShadow />
+    <mesh geometry={aba('plat' + R, R + 0.9, 0, 9)} position={[0, A - 0.42, 0]} material={matPedra('#b9b09e', 0.2, 0)} castShadow receiveShadow />
     <mesh geometry={espetos('platE' + R, 40, (r, i) => { const a = (i / 40) * 6.283 + r() * 0.1, q = R + 0.55 + r() * 0.3; return [Math.cos(a) * q, Math.sin(a) * q, 0.25 + r() * r() * 1.5, 0.06 + r() * 0.1, 1]; })} position={[0, A - 0.3, 0]} material={matPedra('#8f887b', 0.05)} castShadow />
   </group>;
 };
 // patamar de lajes empilhadas (a alcova da escadaria): camadas de pedra clara, cada uma um pouco desalinhada
 const Patamar = ({ rx = 6.9, rz = 5.9, A = 2 }) => {
   const n = Math.round(A / 0.4);
-  return <group>{Array.from({ length: n }, (_, k) => { const e = 1 + Math.sin(k * 2.3) * 0.035 - k * 0.012; return <mesh key={k} geometry={placa(60 + k, rx * e, rz * e, 0.34, 0.62)} position={[Math.sin(k * 1.7) * 0.12, k * (A / n) - 0.02, Math.cos(k * 2.1) * 0.1]} rotation={[0, Math.sin(k) * 0.05, 0]} material={k % 2 ? lajeClara() : lajeOcre()} castShadow receiveShadow />; })}</group>;
+  return <group>{Array.from({ length: n }, (_, k) => { const e = 1 + Math.sin(k * 2.3) * 0.035 - k * 0.012; return <mesh key={k} geometry={placa(60 + k, rx * e, rz * e, 0.34, k === n - 1 ? 0 : 0.62)} position={[Math.sin(k * 1.7) * 0.12, k * (A / n) + (k === n - 1 ? 0.05 : -0.02), Math.cos(k * 2.1) * 0.1]} rotation={[0, Math.sin(k) * 0.05, 0]} material={k % 2 ? lajeClara() : lajeOcre()} castShadow receiveShadow />; })}</group>;
 };
 // escada natural: lajes grossas que sobem para trás (−z)
 const EscadaLajes = () => <group>{[0, 1, 2, 3].map((k) => <group key={k}><mesh geometry={placa(80 + k, 1.25 - k * 0.04, 0.85, 0.42)} position={[(k % 2) * 0.18 - 0.09, k * 0.5, -k * 0.95]} rotation={[0, (k % 2 ? 0.12 : -0.08), 0]} material={k % 2 ? lajeClara() : lajeOcre()} castShadow receiveShadow />{k > 0 && <mesh geometry={placa(90 + k, 1.1, 0.7, k * 0.5)} position={[0, 0, -k * 0.95]} material={rochaEscura()} receiveShadow />}</group>)}</group>;
 
+// laje de escalada: um bloco de rocha de topo chato, encostado na plataforma (três em degrau fazem a subida)
+const LajeEscalada = () => <group>
+  <mesh geometry={placa(140, 0.62, 1.55, 3)} position={[0, -3.04, 0]} material={rochaGruta()} castShadow receiveShadow />
+  <Lasca sem={141} s={[0.5, 0.9, 0.6]} p={[0.45, -0.85, -0.9]} rot={[0, 0.7, 0.1]} m={rochaEscura()} />
+  <Lasca sem={142} s={[0.45, 0.7, 0.5]} p={[-0.4, -0.75, 1.0]} rot={[0, 2.1, -0.08]} m={rochaEscura()} />
+</group>;
+
 // ---------- feixe de sol que cai de uma fenda no teto, com poeira dourada ----------
 const FeixeSol = () => {
   const geo = useMemo(() => new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), []);
-  const m = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 u; varying float f; void main(){ u = uv; f = position.x*7.+modelMatrix[3].z; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; varying float f; uniform float t; void main(){ float a = smoothstep(0.,.5,u.x)*smoothstep(1.,.5,u.x)*smoothstep(0.,.3,u.y)*smoothstep(1.,.75,u.y); gl_FragColor = vec4(vec3(1.,.78,.42)*a*(.16+.05*sin(t*.5+f)), 1.); }' }), []);
+  const m = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 u; varying float f; void main(){ u = uv; f = position.x*7.+modelMatrix[3].z; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; varying float f; uniform float t; void main(){ float a = smoothstep(0.,.5,u.x)*smoothstep(1.,.5,u.x)*smoothstep(0.,.3,u.y)*smoothstep(1.,.75,u.y); gl_FragColor = vec4(vec3(1.,.8,.48)*a*(.075+.03*sin(t*.5+f)), 1.); }' }), []);
   useFrame((s, dt) => { m.uniforms.t.value += dt; });
-  return <group rotation={[0.18, 0, 0.12]}>{[[-0.9, 0.2, 1.1], [-0.2, -0.3, 1.6], [0.5, 0.25, 0.9], [1.1, -0.1, 1.3]].flatMap(([x, z, w], i) => [0, 1.57].map((g) => <mesh key={i + '' + g} geometry={geo} material={m} position={[x, -0.1, z]} rotation={[0, g + i * 0.4, 0]} scale={[w, 13, 1]} raycast={() => null} renderOrder={5} />))}</group>;
+  return <group rotation={[0.18, 0, 0.12]}>{[[-0.6, 0.1, 1.6], [0.1, -0.2, 2.3], [0.8, 0.2, 1.4]].flatMap(([x, z, w], i) => [0, 1.57].map((g) => <mesh key={i + '' + g} geometry={geo} material={m} position={[x, -0.1, z]} rotation={[0, g + i * 0.4, 0]} scale={[w, 13, 1]} raycast={() => null} renderOrder={5} />))}</group>;
 };
 const Estalactites = () => <group position={[0, 3.6, 0]}><Pedra sem={46} s={[1.4, 0.35, 1.1]} p={[0, 0.2, 0]} m={pedraEscura()} /><mesh geometry={pontas('esta', 14, (r, i) => { const a = i * 2.4, q = Math.sqrt(i / 14) * 1.1; return [Math.cos(a) * q, Math.sin(a) * q * 0.8, 0.4 + r() * 1.3, 0.08 + r() * 0.1, 1]; })} material={matPedra('#7d7a74', 0.1)} castShadow /></group>;
 // cristais que brilham junto do riacho
@@ -217,8 +241,30 @@ const Cristais = () => <mesh geometry={uma('cri', () => { const r = sorteio(5), 
 // cogumelos ruivos, em tufos
 const Ruivos = () => <group>{[[0, 0, 1.3], [0.2, 0.12, 0.9], [-0.18, 0.1, 1.05], [0.05, -0.2, 0.7], [-0.25, -0.12, 0.55], [0.28, -0.1, 0.6]].map(([x, z, s], i) => <group key={i} position={[x, 0, z]} scale={s} rotation={[0.08 * (i - 2), 0, 0.07 * i]}><Cil p={[0, 0.1, 0]} a={[0.022, 0.03, 0.2, 8]} m={liso('#e9e1d2', { roughness: 0.8 })} /><Torno p={[0, 0.19, 0]} perfil={[[0, 0], [0.09, 0.005], [0.105, 0.03], [0.08, 0.07], [0, 0.085]]} m={liso(i % 2 ? '#a5492b' : '#b8622f', { roughness: 0.65 })} seg={12} /></group>)}</group>;
 
+// ---------- a cascata verde ao lado da alcova: um véu d'água que brilha, caindo da fenda no alto ----------
+const Cascata = ({ A = 5 }) => {
+  const geo = useMemo(() => { const g = new THREE.PlaneGeometry(1.3, A, 8, 24).translate(0, A / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / A, x = p.getX(i); p.setZ(i, Math.pow(1 - y, 2) * 0.55 + Math.sin(x * 4 + y * 9) * 0.03); p.setX(i, x * (0.75 + 0.35 * (1 - y))); } g.computeVertexNormals(); return g; }, [A]);
+  const m = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { t: { value: 0 } },
+    vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'varying vec2 u; uniform float t; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); } float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } void main(){ float s = n(vec2(u.x*14., u.y*5.+t*3.2))*.6 + n(vec2(u.x*30., u.y*9.+t*5.))*.4; float borda = smoothstep(0.,.18,u.x)*smoothstep(1.,.82,u.x); float a = borda*(.35+.5*s)*smoothstep(1.,.9,u.y); vec3 c = mix(vec3(.15,.85,.6), vec3(.75,1.,.9), s*s); gl_FragColor = vec4(c*1.25, a*.85); }' }), []);
+  useFrame((st, dt) => { m.uniforms.t.value += dt; });
+  return <group>
+    <mesh geometry={geo} material={m} raycast={() => null} renderOrder={4} />
+    <mesh position={[0, 0.03, 0.7]} rotation={[-Math.PI / 2, 0, 0]} material={uma('mespuma', () => new THREE.MeshBasicMaterial({ color: '#7dffd0', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))} raycast={() => null}><circleGeometry args={[0.8, 20]} /></mesh>
+    <group position={[0, 0.15, 0.7]}><Nuvem n={10} d={[1.4, 0.5, 0.9]} tam={0.7} cor="#bff5e2" op={0.3} sem={21} deriva={0.4} /></group>
+    {[-1, 1].map((s) => <Lasca key={s} sem={s > 0 ? 641 : 642} s={[0.8, A * 0.62, 0.9]} p={[s * 1.05, -0.2, -0.25]} rot={[0, s, 0]} m={rochaEscura()} />)}
+  </group>;
+};
+// cristais altos e pálidos, de gelo, na saída do riacho
+const CristaisGelo = () => <mesh geometry={uma('crig', () => { const r = sorteio(17), gs = []; for (let i = 0; i < 9; i++) { const h = (i ? 0.7 + r() * 1.3 : 2.2) * 1.1, e = 0.09 + r() * 0.08, g = new THREE.CylinderGeometry(e * 0.15, e, h, 6, 1).translate(0, h / 2, 0).rotateX((r() - 0.5) * 0.5).rotateZ((r() - 0.5) * 0.5).translate((r() - 0.5) * 0.9, 0, (r() - 0.5) * 0.9); gs.push(g.toNonIndexed()); } return mergeGeometries(gs); })} material={uma('mcrig', () => new THREE.MeshStandardMaterial({ color: '#dffbf4', emissive: '#4fe3c6', emissiveIntensity: 0.7, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.88 }))} castShadow />;
+
 // ---------- 5.2 potes de argila: brancos, faixa azul, tampados ----------
-const Pote = ({ p, e = 1 }) => <group position={p} scale={e}><Torno p={[0, 0, 0]} perfil={[[0, 0], [0.18, 0.01], [0.24, 0.16], [0.24, 0.36], [0.19, 0.5], [0.17, 0.56], [0.18, 0.6], [0, 0.6]]} m={liso('#d9c7ad', { roughness: 0.7 })} /><Torno p={[0, 0.4, 0]} perfil={[[0.226, 0], [0.235, 0.05], [0.2, 0.12], [0.185, 0.16]]} m={liso('#4f74b8', { roughness: 0.6 })} /><Torno p={[0, 0.6, 0]} perfil={[[0, 0.12], [0.07, 0.11], [0.19, 0.02], [0.19, 0], [0, 0]]} m={liso('#ece3d2', { roughness: 0.6 })} /></group>;
+const Pote = ({ p, e = 1 }) => <group position={p} scale={e}>
+  <Torno p={[0, 0, 0]} perfil={[[0, 0], [0.16, 0.01], [0.235, 0.14], [0.25, 0.3], [0.22, 0.42], [0, 0.42]]} m={liso('#d8b694', { roughness: 0.75, emissive: '#3a2c22', emissiveIntensity: 0.25 })} />
+  <Torno p={[0, 0.42, 0]} perfil={[[0.22, 0], [0.21, 0.08], [0.2, 0.15], [0.205, 0.17], [0, 0.17]]} m={liso('#5577b8', { roughness: 0.55, emissive: '#1b2c55', emissiveIntensity: 0.4 })} />
+  {[0.545, 0.575].map((y) => <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]} material={liso('#efe3cf', { roughness: 0.5 })}><torusGeometry args={[0.205, 0.008, 6, 28]} /></mesh>)}
+  <Torno p={[0, 0.59, 0]} perfil={[[0, 0.17], [0.05, 0.15], [0.21, 0.025], [0.215, 0], [0, 0]]} m={liso('#f3ece0', { roughness: 0.45, emissive: '#4f5a5a', emissiveIntensity: 0.3 })} />
+</group>;
 const Potes = () => <><Pote p={[-0.2, 0, 0]} /><Pote p={[0.32, 0, -0.08]} e={0.8} /></>;
 
 // ---------- 5.1 inscrição antiga (alcova da escadaria) e estelas ----------
@@ -239,7 +285,15 @@ const texEstela = () => quadro('estela', 256, 384, (g, w, h, r) => {
 const Estela = () => <group rotation={[0, 0, 0.05]}><mesh position={[0, 1.15, 0]} geometry={uma('estela', () => { const s = new THREE.Shape(); s.moveTo(-0.55, 0); s.lineTo(0.55, 0); s.lineTo(0.55, 1.75); s.quadraticCurveTo(0.5, 2.35, 0, 2.4); s.quadraticCurveTo(-0.5, 2.35, -0.55, 1.75); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.28, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3 }).translate(0, -1.15, -0.14); })} material={pedraClara()} castShadow receiveShadow /><Decal t={texEstela()} w={1.05} h={1.6} p={[0, 1.2, 0.2]} /><Pedra sem={86} s={[0.7, 0.25, 0.45]} p={[0, 0.05, 0]} m={pedraEscura()} /></group>;
 // painel grande da alcova, com o losango e o oito
 const texPainel = () => quadro('painel', 256, 384, (g, w, h, r) => { g.strokeStyle = 'rgba(70,30,26,.88)'; g.lineWidth = 3; letras(g, 14, 20, 40, 300, r, 1); letras(g, 200, 20, 40, 300, r, 1); [[60, 30], [60, 330], [180, 30], [180, 330]].forEach(([x, y]) => letras(g, x, y, 30, 14, r, 2)); g.lineWidth = 5; g.beginPath(); g.arc(128, 96, 40, 0, 6.28); g.moveTo(128, 104); g.lineTo(212, 192); g.lineTo(128, 280); g.lineTo(44, 192); g.closePath(); g.moveTo(128, 136); g.quadraticCurveTo(140, 192, 176, 192); g.quadraticCurveTo(140, 192, 128, 248); g.quadraticCurveTo(116, 192, 80, 192); g.quadraticCurveTo(116, 192, 128, 136); g.stroke(); g.beginPath(); g.arc(128, 300, 38, 0, 6.28); g.moveTo(108, 280); g.lineTo(148, 320); g.moveTo(148, 280); g.lineTo(108, 320); g.stroke(); });
-const Painel = () => <group><Bloco p={[0, 1.55, 0]} s={[1.7, 2.9, 0.22]} m={pedraClara()} b={0.06} /><Decal t={texPainel()} w={1.55} h={2.7} p={[0, 1.55, 0.115]} /></group>;
+const TochaPresa = ({ p }) => <group position={p}><mesh rotation={[0.35, 0, 0]} position={[0, -0.12, 0.12]} material={madeira('#4a3221')} castShadow><cylinderGeometry args={[0.035, 0.025, 0.5, 6]} /></mesh><mesh position={[0, 0.1, 0.2]} material={liso('#2c2622', { metalness: 0.5, roughness: 0.6 })}><cylinderGeometry args={[0.06, 0.045, 0.12, 8]} /></mesh><Fogo p={[0, 0.3, 0.22]} s={0.42} /></group>;
+// a pedra fica um pouco atrás do ponto da peça: a luz das tochas (que nasce no ponto) cai na frente do painel
+const Painel = () => <group position={[0, 0, -0.45]}>
+  <Bloco p={[0, 1.55, 0]} s={[1.7, 2.9, 0.22]} m={pedraClara()} b={0.06} /><Decal t={texPainel()} w={1.55} h={2.7} p={[0, 1.55, 0.115]} />
+  {[-1, 1].map((s) => <Lasca key={s} sem={s > 0 ? 621 : 622} s={[0.75, 2.6, 0.9]} p={[s * 1.35, -0.2, -0.15]} rot={[0, s * 0.5, 0]} m={rochaGruta()} />)}
+  <mesh geometry={placa(631, 1.9, 1.05, 0.42)} position={[0, 3.05, 0.2]} rotation={[0.04, 0, 0]} material={lajeOcre()} castShadow receiveShadow />
+  <Lasca sem={623} s={[2.2, 1.2, 1.3]} p={[0, 3.3, -0.4]} m={rochaEscura()} />
+  <TochaPresa p={[-1.12, 1.85, 0.28]} /><TochaPresa p={[1.12, 1.85, 0.28]} />
+</group>;
 
 // ---------- 6. monólito pesado caído rente à parede, com o nicho atrás ----------
 const MonolitoCaido = () => <group>
@@ -250,24 +304,47 @@ const MonolitoCaido = () => <group>
 
 // ---------- 7. a parede dos seis nichos, com a faixa de runas e o trísquele ----------
 const R = 6;
-// vista de dentro do arco (o lado de dentro é o que aparece)
-const dentro = (cor, mus) => uma('dn' + cor, () => { const m = matPedra(cor, mus); m.side = THREE.BackSide; return m; });
+// o lado de dentro do arco é o que aparece: vira a malha (normais para dentro) em vez de desenhar o verso, que fica escuro na luz
+const virada = (g) => { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); return g; };
+const arco = (k, r, h, y, l) => uma('pn' + k, () => virada(new THREE.CylinderGeometry(r, r, h, 64, 1, true, Math.PI - l / 2, l).translate(0, y, 0)));
 const texFaixa = () => quadro('faixa', 2048, 128, (g, w, h, r) => { g.fillStyle = 'rgba(0,0,0,0)'; g.strokeStyle = 'rgba(26,20,16,.95)'; g.lineWidth = 9; letras(g, 30, 22, w - 60, 80, r, 34); });
-const matFaixa = () => uma('mfx', () => new THREE.MeshStandardMaterial({ map: texFaixa(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.BackSide, roughness: 0.9 }));
+// as mesmas letras (a chave tem o mesmo tamanho, então o sorteio é igual), em traço claro, para acender
+const texFaixaLuz = () => quadro('faixL', 2048, 128, (g, w, h, r) => { g.strokeStyle = '#fff'; g.lineWidth = 10; g.shadowColor = '#fff'; g.shadowBlur = 12; letras(g, 30, 22, w - 60, 80, r, 34); });
+const matFaixa = () => uma('mfx', () => new THREE.MeshStandardMaterial({ map: texFaixa(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.9 }));
 const triskele = () => uma('tri', () => { const gs = [0, 1, 2].map((i) => { const a = (i / 3) * Math.PI * 2, c = new THREE.EllipseCurve(0, 0.16, 0.12, 0.2, 0, Math.PI * 2), pts = c.getPoints(40).map((p) => V(p.x, p.y, 0).applyAxisAngle(V(0, 0, 1), a)); return tubo(pts, 0.03, 0.03, 40, 6); }); return mergeGeometries(gs); });
-const ParedeNichos = () => {
-  const L = 1.5, ang = (i) => -0.5 + (i / 5);
+const L_ARCO = 1.5, angNicho = (i) => Math.PI + (-0.5 + i / 5) * L_ARCO * 0.8;
+// boca do nicho: arco de topo redondo e bordas gastas
+const bocaNicho = (w, h) => { const s = new THREE.Shape(), r = w / 2; s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r * 1.02, h - r); s.quadraticCurveTo(r * 0.98, h, 0, h + 0.02); s.quadraticCurveTo(-r * 1.04, h, -r * 0.97, h - r); s.closePath(); return s; };
+const geoBoca = () => uma('boca', () => new THREE.ShapeGeometry(bocaNicho(0.6, 0.78), 8).translate(0, -0.4, 0));
+const geoMoldura = () => uma('moldura', () => { const s = bocaNicho(0.8, 0.94); s.holes.push(new THREE.Path(bocaNicho(0.6, 0.78).getPoints(16).map((p) => new THREE.Vector2(p.x, p.y + 0.06)))); return new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.02, bevelSegments: 2, curveSegments: 8 }).translate(0, -0.46, -0.03); });
+const ParedeNichos = () => <group position={[0, 0, R]}>
+  <mesh geometry={arco('a', R, 3.8, 1.9, L_ARCO)} material={pedraClara()} castShadow receiveShadow />
+  <mesh geometry={uma('pnc2', () => new THREE.CylinderGeometry(R + 0.6, R + 0.6, 3.8, 48, 1, true, Math.PI - L_ARCO / 2, L_ARCO).translate(0, 1.9, 0))} material={rochaGruta()} />
+  <mesh position={[0, 3.82, 0]} rotation={[-Math.PI / 2, 0, 0]} material={pedraClara()}><ringGeometry args={[R, R + 0.6, 48, 1, Math.PI / 2 - L_ARCO / 2, L_ARCO]} /></mesh>
+  {/* rodapé claro e liso, um degrau baixo */}
+  <mesh geometry={arco('rod', R - 0.18, 0.32, 0.16, L_ARCO * 0.98)} material={matPedra('#ece4d4', 0.05, 0)} receiveShadow />
+  <mesh position={[0, 0.32, 0]} rotation={[-Math.PI / 2, 0, 0]} material={matPedra('#ece4d4', 0.05, 0)}><ringGeometry args={[R - 0.18, R, 48, 1, Math.PI / 2 - L_ARCO * 0.49, L_ARCO * 0.98]} /></mesh>
+  {/* a faixa de runas, mais alta e projetada para a frente, com o trísquele no meio */}
+  <mesh geometry={arco('fx', R - 0.9, 0.75, 5.1, L_ARCO * 1.24)} material={matPedra('#f2ecdf', 0.05)} castShadow />
+  <mesh geometry={arco('fxt', R - 0.92, 0.7, 5.1, L_ARCO * 1.24)} material={matFaixa()} />
+  <mesh position={[0, 5.48, 0]} rotation={[-Math.PI / 2, 0, 0]} material={matPedra('#e6e0d0', 0.1)}><ringGeometry args={[R - 0.9, R - 0.4, 48, 1, Math.PI / 2 - L_ARCO * 0.62, L_ARCO * 1.24]} /></mesh>
+  <mesh position={[0, 4.73, 0]} rotation={[Math.PI / 2, 0, 0]} material={matPedra('#cfc6b4', 0.1)}><ringGeometry args={[R - 0.9, R - 0.4, 48, 1, -Math.PI / 2 - L_ARCO * 0.62, L_ARCO * 1.24]} /></mesh>
+  <mesh geometry={triskele()} material={liso('#f4ead2', { roughness: 0.4 })} position={[0, 4.98, -(R - 0.97)]} castShadow />
+  {[-1, 1].map((s) => <Lasca key={s} sem={s > 0 ? 611 : 612} s={[1.1, 4.4, 1.1]} p={[Math.sin(Math.PI + s * L_ARCO * 0.56) * (R - 0.4), -0.3, Math.cos(Math.PI + s * L_ARCO * 0.56) * (R - 0.4)]} rot={[0, s * 0.6, 0]} m={rochaGruta()} />)}
+  {Array.from({ length: 6 }, (_, i) => { const a = angNicho(i); return <group key={i} position={[Math.sin(a) * (R - 0.02), 1.55, Math.cos(a) * (R - 0.02)]} rotation={[0, a + Math.PI, 0]}>
+    <mesh geometry={geoBoca()} position={[0, 0, 0.012]} material={liso('#0b0907', { roughness: 1 })} />
+    <mesh geometry={geoMoldura()} material={matPedra('#efe7d6', 0.02, 0)} castShadow receiveShadow />
+    <mesh position={[0, -0.39, 0.06]} material={liso('#a2683a', { metalness: 0.55, roughness: 0.45 })} castShadow><boxGeometry args={[0.58, 0.035, 0.14]} /></mesh>
+  </group>; })}
+</group>;
+// a parede acesa (enigma resolvido): o trísquele e as letras da faixa brilham em dourado. f de 0 a 1
+const matLuz = (k, t) => uma('ml' + k, () => new THREE.MeshBasicMaterial({ map: t, color: '#ffc45a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+export const ParedeAcesa = ({ f = 0 }) => {
+  const mf = matLuz('fx', texFaixaLuz()), mt = uma('mtrl', () => new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  mf.opacity = Math.min(1, f * 1.3); mt.opacity = f;
   return <group position={[0, 0, R]}>
-    <mesh geometry={uma('pnc1', () => new THREE.CylinderGeometry(R, R, 3.8, 48, 1, true, Math.PI - L / 2, L).translate(0, 1.9, 0))} material={dentro('#e6ddcb', 0.12)} castShadow receiveShadow />
-    <mesh geometry={uma('pnc2', () => new THREE.CylinderGeometry(R + 0.6, R + 0.6, 3.8, 48, 1, true, Math.PI - L / 2, L).translate(0, 1.9, 0))} material={pedraClara()} />
-    <mesh position={[0, 3.82, 0]} rotation={[-Math.PI / 2, 0, 0]} material={pedraClara()}><ringGeometry args={[R, R + 0.6, 48, 1, Math.PI / 2 - L / 2, L]} /></mesh>
-    {/* a faixa de runas, mais alta e projetada para a frente */}
-    <mesh geometry={uma('pnc3', () => new THREE.CylinderGeometry(R - 0.9, R - 0.9, 0.75, 48, 1, true, Math.PI - L * 0.62, L * 1.24).translate(0, 5.1, 0))} material={dentro('#f2ecdf', 0.05)} castShadow />
-    <mesh position={[0, 5.1, 0]} material={matFaixa()}><cylinderGeometry args={[R - 0.92, R - 0.92, 0.7, 48, 1, true, Math.PI - L * 0.62, L * 1.24]} /></mesh>
-    <mesh position={[0, 5.48, 0]} rotation={[-Math.PI / 2, 0, 0]} material={matPedra('#e6e0d0', 0.1)}><ringGeometry args={[R - 0.9, R - 0.4, 48, 1, Math.PI / 2 - L * 0.62, L * 1.24]} /></mesh>
-    <mesh geometry={triskele()} material={liso('#f4ead2', { roughness: 0.4 })} position={[0, 4.98, -(R - 0.97)]} castShadow />
-    {[-1, 1].map((s) => <Talhada key={s} k="pil" w={0.8} h={5.4} d={0.8} afina={0.1} p={[Math.sin(Math.PI + s * L * 0.58) * (R - 0.75), 0, Math.cos(Math.PI + s * L * 0.58) * (R - 0.75)]} rot={[0, s * 0.4, 0]} m={pedraEscura()} />)}
-    {Array.from({ length: 6 }, (_, i) => { const a = Math.PI + ang(i) * L * 0.8, x = Math.sin(a) * (R - 0.02), z = Math.cos(a) * (R - 0.02); return <group key={i} position={[x, 1.55, z]} rotation={[0, a + Math.PI, 0]}><mesh position={[0, 0, -0.1]} material={liso('#0d0b09', { roughness: 1 })}><boxGeometry args={[0.62, 0.8, 0.25]} /></mesh>{[[-0.34, 0, 0.06, 0.95], [0.34, 0, 0.06, 0.95]].map(([px, py, w, hh], j) => <mesh key={j} position={[px, py, 0.02]} material={pedraClara()}><boxGeometry args={[w, hh, 0.1]} /></mesh>)}<mesh position={[0, -0.38, 0.03]} material={liso('#9a6a3f', { metalness: 0.4, roughness: 0.5 })}><boxGeometry args={[0.58, 0.04, 0.16]} /></mesh></group>; })}
+    <mesh geometry={arco('fxl', R - 0.94, 0.7, 5.1, L_ARCO * 1.24)} material={mf} raycast={() => null} />
+    <mesh geometry={triskele()} material={mt} position={[0, 4.98, -(R - 0.99)]} scale={1.12} raycast={() => null} />
   </group>;
 };
 
@@ -439,12 +516,12 @@ const Ellen = () => {
 export const CRUACHAN = {
   cranio_porco: () => <CranioPorco e={1.3} />, cranio_porco_aceso: () => <CranioPorco e={1.3} aceso />,
   altar_vinhas: Altar, buraco_raizes: Buraco, pilha_cinzas: Cinzas, nicho_nevoa: Nicho, estalagmites: Estalagmites, estalagmites_escuras: EstalagmitesEscuras, estalactites: Estalactites,
-  paredao_gruta: () => <Paredao sem={1} />, paredao_gruta2: () => <Paredao sem={2} />, plataforma_gruta: () => <Plataforma />, patamar_lajes: () => <Patamar />, escada_lajes: EscadaLajes, feixe_sol: FeixeSol,
-  cristais: Cristais, cogumelos_ruivos: Ruivos, potes_argila: Potes, inscricao_antiga: Inscricao, estela_runica: Estela, painel_runico: Painel,
+  paredao_gruta: () => <Paredao sem={1} />, paredao_gruta2: () => <Paredao sem={2} />, plataforma_gruta: () => <Plataforma />, patamar_lajes: () => <Patamar />, laje_escalada: LajeEscalada, escada_lajes: EscadaLajes, feixe_sol: FeixeSol,
+  cristais: Cristais, cristais_gelo: CristaisGelo, cascata_verde: () => <Cascata />, cogumelos_ruivos: Ruivos, potes_argila: Potes, inscricao_antiga: Inscricao, estela_runica: Estela, painel_runico: Painel,
   monolito_caido: MonolitoCaido, parede_nichos: ParedeNichos, portico_fitas: Portico, arco_runico: ArcoRunico, tronco_ponte: TroncoPonte, fogueira_grande: Fogueira,
   espinheiro_seco: () => <Espinheiro sem={1} />, espinheiro_torto: () => <Espinheiro sem={2} />, ellen_trechend: Ellen,
   ...Object.fromEntries(Object.keys(RUNAS).map((k) => ['runa_' + k, () => <PedraRunica tipo={k} />]))
 };
 // estes se mexem (fumaça): ficam fora da fusão de malhas
-export const VIVOS_CRUACHAN = ['nicho_nevoa', 'arco_runico', 'cranio_porco_aceso', 'feixe_sol'];
+export const VIVOS_CRUACHAN = ['nicho_nevoa', 'arco_runico', 'cranio_porco_aceso', 'feixe_sol', 'cascata_verde', 'painel_runico'];
 void Cil; void rocha;

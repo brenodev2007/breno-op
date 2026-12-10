@@ -1,3 +1,5 @@
+import Runas from './Runas.jsx';
+import { temRunas } from './runas.js';
 import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line, PerformanceMonitor, useTexture, useGLTF } from '@react-three/drei';
@@ -11,6 +13,8 @@ import { useArquivo } from './arquivoLocal.js';
 import { bloqueios, caminho, alcance } from './mapas.js';
 import { casasDaPeca, casasDePonte, casasInternas, centroDaPeca } from './construcao.js';
 import { criarAltura, acertar, sobe } from './relevo.js';
+import { criarTopos } from './topos.js';
+import PontosInteresse from './PontosInteresse.jsx';
 import { CATALOGO } from './catalogo.js';
 import { CLIMAS } from './clima.js';
 import Clima from './Clima.jsx';
@@ -432,7 +436,7 @@ function CameraDoMapa({ maior, rows }) {
 }
 
 // Cena do tabuleiro: chão, mapa 2D/3D, grid, luzes, bonecos (clicar ou arrastar), régua
-function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose }) {
+function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMover, onErroMapa, ferramenta, onCasa, onLuz, onPintar, onPing, pings = [], verNevoa = 'jogador', agiram, pendente, onGirar, onApagar, onVariar, telaRef, seguirId, pecaSel, onPeca, onMoverPeca, onTirarPeca, onGirarPeca, onLanterna, obra, verCasas = true, verNomes = false, limpo = false, filme = false, setas = [], onApontar, marcos, espia = false, abertas = '' , onPose, runas }) {
   const prefs = usePrefsMesa();
   const { cols, rows } = tab;
   const [dpr, setDpr] = useState(1.5); // cai sozinho em computadores mais fracos
@@ -449,7 +453,9 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
   const H = useMemo(() => criarAltura(tab), [tab.relevo, tab.agua, tab.entorno, tab.entAlt, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const pontes = useMemo(() => casasDePonte(tab), [tab.pecas]); // eslint-disable-line react-hooks/exhaustive-deps
   const internas = useMemo(() => casasInternas(tab), [tab.pecas]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chao = useMemo(() => { const f = (x, z) => { const k = Math.floor(x + cols / 2) + ',' + Math.floor(z + rows / 2), casa = internas.get(k); if (casa) { const [cx, cz] = celulaParaMundo(...centroDaPeca(casa), cols, rows); return H.em(cx, cz) + 0.09; } return (pontes.has(k) ? H.solo(x, z) + 0.12 : Math.max(H.em(x, z), H.leito(x, z) > 0.2 ? H.solo(x, z) - 0.55 : -99)); }; f.sup = (x, z) => (H.leito(x, z) > 0.2 ? Math.max(H.solo(x, z) - 0.12, f(x, z)) : f(x, z)); return f; }, [H, pontes, internas, cols, rows]); // na água funda, o boneco vadeia com água na cintura
+  const topos = useMemo(() => criarTopos(tab.pecas, H, cols, rows), [tab.pecas, H, cols, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chao = useMemo(() => { const f = (x, z) => { const k = Math.floor(x + cols / 2) + ',' + Math.floor(z + rows / 2), casa = internas.get(k); if (casa) { const [cx, cz] = celulaParaMundo(...centroDaPeca(casa), cols, rows); return H.em(cx, cz) + 0.09; } const b = pontes.has(k) ? H.solo(x, z) + 0.12 : Math.max(H.em(x, z), H.leito(x, z) > 0.2 ? H.solo(x, z) - 0.55 : -99); return topos ? Math.max(b, topos(x, z)) : b; }; f.sup = (x, z) => (H.leito(x, z) > 0.2 ? Math.max(H.solo(x, z) - 0.12, f(x, z)) : f(x, z)); return f; }, [H, pontes, internas, topos, cols, rows]); // na água funda, o boneco vadeia com água na cintura
+  const Hr = useMemo(() => ({ ...H, chao }), [H, chao]); // as pedras soltas pousam no mesmo chão dos bonecos
   const cl = CLIMAS[tab.clima] || CLIMAS.limpo;
   useEffect(() => { pedirSombra(2500); }, [tab.tokens, tab.pecas, tab.muros, tab.ambiente, movendo]);
   const [arrasto, setArrasto] = useState(null); // { id, x, z } em coordenadas do mundo
@@ -637,11 +643,13 @@ function CenaPronta({ tab, selecionado, podeMover, souDono, onSelecionar, onMove
       {tab.preset && <CenarioPronto preset={tab.preset} cols={cols} rows={rows} />}
       {(marcos || []).map((m) => { const [x, z] = celulaParaMundo(m.x, m.z, cols, rows); return <group key={m.id} position={[x, chao(x, z) + 0.06, z]}><mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><ringGeometry args={[0.3, 0.46, 32]} /><meshBasicMaterial color="#7fd3ff" transparent opacity={0.8} depthWrite={false} /></mesh><Html position={[0, 0.3, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: 'none' }}><div className="g-marco">{m.nome}</div></Html></group>; })}
       <Marcas marcas={limpo ? null : tab.marcas} cols={cols} rows={rows} chao={chao} />
+      {espia && !limpo && !filme && <PontosInteresse pecas={tab.pecas} cols={cols} rows={rows} chao={chao} />}
       <Pings pings={pings} cols={cols} rows={rows} chao={chao} />
       <LuzesMao leve={leve} />
       <AquecerLanternas />
       <Rastros key={'r' + chaveCena} tab={tab} H={H} cols={cols} rows={rows} chao={chao} leve={leve} />
       <Construcao key={'c' + chaveCena} tab={tab} H={H} pecaSel={pecaSel} onPegar={onPeca && !ferramenta ? pegar : null} onTirar={onTirarPeca && !ferramenta ? tirarP : null} escondidas={escondidas} movendo={movendo} abertas={abertas} espia={espia} leve={leve} />
+      {temRunas(tab) && <Runas key={'ru' + chaveCena} tab={tab} H={Hr} ator={runas && runas.ator} escolhida={runas && runas.escolhida} onPedir={runas ? runas.pedir : () => {}} limpo={!!limpo} editando={!!onPeca} movendo={movendo} escondidas={escondidas} />}
       <Fumaca tab={tab} H={H} mestre={verNevoa === 'mestre'} leve={leve} chave={chaveCena} />
       {tab.grade !== false && !limpo && <LinhasGrid cols={cols} rows={rows} H={H} />}
 

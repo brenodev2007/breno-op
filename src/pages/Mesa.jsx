@@ -33,6 +33,8 @@ import { textoDaPlaca } from '../grid/construcao.js';
 import { EntrarMesa } from '../components/CampanhaBar.jsx';
 import { CATALOGO } from '../grid/catalogo.js';
 import { useAoVivo } from '../grid/aoVivo.js';
+import { aplicarRuna, naMao, temRunas } from '../grid/runas.js';
+import PainelRunas from '../grid/PainelRunas.jsx';
 import { DUR_HORROR, dispararHorror } from '../grid/horror.js';
 import { tocarAmbiente, pararAmbiente, liberarAudio, somHorror } from '../grid/somAmbiente.js';
 import { useBiblioteca, tokenDe, imagensDe } from '../grid/biblioteca.js';
@@ -444,6 +446,20 @@ function Tabuleiro(props) {
   };
   useEffect(() => { if (!euMestre || local) return undefined; const t = setInterval(() => vigia.current(), 1000); return () => clearInterval(t); }, [euMestre, local]);
 
+  // ---- o enigma das runas: quem acha pega, carrega e encaixa nos nichos. O pedido vai pelo canal da sessão e quem grava
+  // no tabuleiro é o mestre (confere se o boneco é de quem pediu e se está perto); sem nuvem, cada aba grava direto ----
+  const runaRef = useRef({}); runaRef.current = { tab, euMestre, naNuvem, eu, editar };
+  const [runaEscolhida, setRunaEscolhida] = useState(null), [avisoRuna, setAvisoRuna] = useState('');
+  useEffect(() => { if (!avisoRuna) return undefined; const t = setTimeout(() => setAvisoRuna(''), 3200); return () => clearTimeout(t); }, [avisoRuna]);
+  useEffect(() => aoVivo.ouvir('runa', (ped) => {
+    const c = runaRef.current; if (!c.tab || !ped || (c.naNuvem && !c.euMestre)) return;
+    if (ped.acao === 'recolocar') { if (c.naNuvem && ped.deId !== c.eu) return; }
+    else { const tok = c.tab.tokens.find((t) => t.id === ped.t); if (!tok || (c.naNuvem && ped.deId !== c.eu && tok.dono !== ped.deId)) return; }
+    if (aplicarRuna(structuredClone({ pecas: c.tab.pecas || [], tokens: c.tab.tokens }), ped)) return; // já mudou (ou não pode): nada a gravar
+    c.editar((n) => { aplicarRuna(n, ped); });
+  }), [aoVivo.ouvir]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pedirRunaRef = useRef(() => {});
+  const pedirRuna = useCallback((a) => pedirRunaRef.current(a), []);
   if (!local && !camp.nuvemId) return <Aviso txt="Esta campanha ainda está sendo enviada para a nuvem. Aguarde alguns segundos…" />;
   if (!euMestre && camp.virtual) return <Aviso txt="Seu personagem não está em nenhuma campanha. Entre com o código do mestre para jogar." link="#mesas" botao="Entrar com o código" />;
   if (!tab) return <div className="stack"><a className="btn voltar" href="#mesas">← Voltar</a><p className="muted">{erro || 'Abrindo o mapa…'}</p></div>;
@@ -612,6 +628,15 @@ function Tabuleiro(props) {
   // meu boneco: o do personagem aberto. Se a ligação com a ficha se perdeu, vale o boneco que é meu
   const doMeu = tab.tokens.find((t) => meuRef && t.ref === meuRef);
   const meuToken = doMeu || (!euMestre && !local ? tab.tokens.find((t) => t.dono && t.dono === eu && !db.lista.some((x) => idNuvemDe(eu, x.id) === t.ref)) : undefined);
+  const atorRuna = (selTok && selTok.tipo !== 'objeto' && podeMover(selTok) ? selTok : meuToken) || null;
+  pedirRunaRef.current = (a) => {
+    if (!a) return; const ped = a.acao === 'recolocar' ? { acao: 'recolocar' } : { ...a, t: atorRuna && atorRuna.id };
+    if (ped.acao !== 'recolocar' && !atorRuna) { setAvisoRuna('Escolha o seu personagem no mapa primeiro.'); return; }
+    const motivo = aplicarRuna(structuredClone({ pecas: tab.pecas || [], tokens: tab.tokens }), ped); if (motivo) { setAvisoRuna(motivo); return; }
+    if (ped.acao === 'por' || ped.acao === 'largar') setRunaEscolhida(null);
+    if (ped.acao === 'pegar') setRunaEscolhida(ped.peca);
+    aoVivo.enviar('runa', ped);
+  };
   const tirarMeu = async (id) => { limparVolta(camp); if (sel === id) setSel(null); setSeguindo(false); setSemAviso(false); await sair(id); };
 
   // formas (imagens) do meu personagem: ficam na ficha e vão junto para o boneco
@@ -730,9 +755,11 @@ function Tabuleiro(props) {
             ferramenta={euMestre || ferramenta === 'colocar' || ferramenta === 'apontar' ? ferramenta : null} setas={Object.values(setas)} onApontar={ferramenta === 'apontar' ? apontar : null} verCasas={verCasas} verNomes={verNomes} onPose={enviarPose} seguirId={alvoSeguir ? alvoSeguir.id : null} obra={obra} pecaSel={construindo ? pecaSel : null} onPeca={construindo ? (id) => { setPecaSel(id); setSel(null); } : null} onTirarPeca={construindo ? tirarComAviso : null} onGirarPeca={(id, a) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) p.r = (p.r || 0) + a; })} onMoverPeca={(id, x, z) => editar((n) => { const p = (n.pecas || []).find((k) => k.id === id); if (p) { p.x = x; p.z = z; } })} onLanterna={lanterna}
             onCasa={clicarCasa} onPintar={pintar} pendente={pendente} pings={pings} agiram={agiram}
             verNevoa={euMestre && !cinema ? 'mestre' : 'jogador'}
+            runas={{ ator: atorRuna ? atorRuna.id : null, escolhida: runaEscolhida, pedir: pedirRuna }}
             onPing={(c) => pode('ping') && aoVivo.enviar('ping', { x: c.x, z: c.z, cor: euMestre ? '#d9b46a' : '#7fd3ff' })}
             onLuz={(id) => editar((n) => { n.luzes = (n.luzes || []).filter((l) => l.id !== id); })}
             onErroMapa={() => dialog.avisar({ titulo: 'Cenário 3D não carregou', mensagem: 'O arquivo pode estar corrompido ou o link expirou.' })} />}
+          {(!cortina || euMestre) && !cinema && temRunas(tab) && <PainelRunas tab={tab} ator={atorRuna} escolhida={runaEscolhida && atorRuna && naMao(tab, atorRuna.id).some((p) => p.id === runaEscolhida) ? runaEscolhida : null} onEscolher={setRunaEscolhida} onPedir={pedirRuna} mestre={euMestre} aviso={avisoRuna} />}
 
           {combate && (
             <div className="sessao-combate" role="status">
